@@ -141,3 +141,40 @@ Pile complète après `down -v` puis `up --build -d` :
   - valider la non-épingle des dépendances transitives ;
   - faire la relecture humaine de la PR, puis le merge.
 - **STOP :** fin de S1. S2 n'est pas commencée.
+
+## 2026-12-15 — Vérification ciblée avant la fusion de S1
+
+- **Demande :** vérifier que les dépendances s'installent et correspondent aux versions annoncées, vérifier les images, confirmer que les vérifications portent sur la dernière version des fichiers. Ne rien modifier sans explication, ne pas commencer S2.
+
+### Dépendances
+
+- **`docker compose build --no-cache` :** les deux images se construisent. Résultat de pip, identique pour les deux : `Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 click-8.5.1 fastapi-0.168.1 h11-0.16.0 idna-3.22 opentelemetry-api-1.46.1 pydantic-2.14.4 pydantic-core-2.50.5 starlette-1.10.0 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.57.0`.
+- **`pip show` dans les conteneurs :** fastapi 0.168.1 et uvicorn 0.57.0, conformes à `requirements.txt`.
+- **`pip check` :** `No broken requirements found.` (backend et frontend).
+- **Constat :** `opentelemetry-api` est installé sans qu'aucun de nos fichiers ne le demande. `pip show` indique `Required-by: fastapi` : c'est une dépendance transitive.
+
+### Images
+
+- **Python :** le `FROM` résolu à la construction est `python:3.12.14-slim@sha256:f77ac9e4...`, et `python --version` donne `Python 3.12.14` dans les deux conteneurs. `docker image inspect python:3.12.14-slim` répond « No such image » : BuildKit garde l'image de base dans son cache de construction, sans tag local.
+- **PostgreSQL :** `postgres --version` donne `17.12 (Debian 17.12-1.pgdg13+1)`, et `show server_version` donne `17.12`. Le digest est `sha256:97fb5337...`.
+
+### Correspondance avec la dernière version des fichiers
+
+- **`git diff --name-only 44b4ebd..HEAD` :** seuls des fichiers de `doc/` ont changé depuis le correctif vérifié ; aucun fichier d'exécution.
+- **`.env` local :** il différait de `.env.example` d'une seule ligne de commentaire (l'emoji corrigé après la copie). Il a été recopié depuis `.env.example` pour rejouer exactement le scénario du professeur. Ce fichier n'est pas versionné.
+- **Série S1 complète rejouée** sur les images reconstruites sans cache, sur HEAD `997f711` :
+
+| Vérification | Résultat réel |
+|---|---|
+| Ordre de démarrage | `db Healthy`, puis `backend Started` |
+| `docker compose ps` | db `postgres:17.12 Up (healthy) 5432/tcp` ; backend `127.0.0.1:8000->8000/tcp` ; frontend `127.0.0.1:8080->8000/tcp` |
+| Backend et frontend | `appuser`, `Python 3.12.14`, `ecriture_ok` |
+| `docker port` du service db | `db_published=[]` |
+| DNS | `db -> 172.24.0.3`, `backend -> 172.24.0.4` |
+| `curl` | backend `404`, frontend `404` (attendu) |
+| Persistance | `1` après `down` et `up` |
+| Retour à zéro | `down -v`, plus aucun volume |
+| `git check-ignore` | `.env` ignoré |
+| Sans `.env` | `docker compose config -q` affiche le message explicite, code 1 |
+
+- **Aucune modification de code ni de configuration versionnée.**
