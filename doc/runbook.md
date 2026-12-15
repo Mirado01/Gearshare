@@ -40,7 +40,7 @@ Les variables `POSTGRES_*` existent **dans** le conteneur `db`, pas dans votre t
 
 ```bash
 docker compose ps                                                     # état : db (healthy), backend (healthy), frontend (Up)
-curl -s 127.0.0.1:8000/health                                         # {"status":"ok"}
+curl -s 127.0.0.1:${BACKEND_PORT:-8000}/health                        # {"status":"ok"} (BACKEND_PORT : voir .env)
 docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backend)   # historique du healthcheck
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select version();"'
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
@@ -80,6 +80,7 @@ docker compose run --build --rm --no-deps backend pytest -v
 ## Choix techniques de S2
 
 - **Client de test `httpx2`** au lieu de `httpx` : `httpx` déclenche une dépréciation de starlette. Voir l'ADR-003, c'est une décision de l'équipe.
+- **`pytest` et `httpx2` sont présents dans l'image du backend**, y compris quand elle sert à exécuter l'application, car une seule image sert à l'exécution et aux tests (choix de S1). C'est sans effet sur le fonctionnement, au prix d'une image un peu plus lourde. Une image d'exécution séparée (build multi-stage, cours p. 4) reste possible plus tard [revue PR S2, point 3].
 
 ## Dépannage
 

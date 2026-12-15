@@ -146,6 +146,8 @@ La règle « route inconnue → 404 en JSON » n'est **pas** un AC, car elle ne 
 - **S3a :**
   - `start_period` sera réévalué, car les migrations allongent le démarrage ;
   - `--no-deps` ne vaudra plus, car les tests auront besoin de la base.
+- **S3a, tests et configuration** [revue PR S2, point 2] : `conftest.py` importe `app.main` au moment de la collecte, et `with TestClient(app)` lance le cycle de démarrage. Si S3a lit la configuration à l'import, ou lance les migrations au démarrage de l'application, **chaque test** en dépendra. S3a devra donc lire la configuration paresseusement (dépendance FastAPI ou fonction de création de l'application), laisser les migrations dans `entrypoint.sh` et non au démarrage de l'application, et remplacer `get_db` dans les tests.
+- **S3b, healthcheck et base indisponible** [revue PR S2, point 8] : quand `/health` renverra 503 (base indisponible, AC-7), le backend passera `unhealthy`. Ce comportement est voulu : il signale honnêtement une dépendance en panne. Il sera confirmé et documenté en S3b, avec le réglage de `start_period`.
 - **S4 :** le choix du client HTTP du frontend (`httpx` ou `httpx2`) sera soumis à notre validation [revue S2, point 1].
 
 **✅ S2 réalisée le 2026-12-15** (branche `chore/socle-s2-api`, sorties dans `doc/agent/journal.md`) :
@@ -154,7 +156,9 @@ La règle « route inconnue → 404 en JSON » n'est **pas** un AC, car elle ne 
 - backend `healthy` (ExitCode 0), `/health` donne `{"status":"ok"}` (200), `/docs` donne 200 en HTML ;
 - contre-preuve : conteneur sans serveur `unhealthy` après 62 s (FailingStreak 5, `Connection refused`).
 
-Aucun écart avec cette section du plan.
+**Écart :** la contre-preuve a utilisé `run -d --rm ... sleep 150` au lieu de `sleep 120`. La marge permet de couvrir les environ 60 s de bascule et le délai de surveillance ; `--rm` supprime le témoin à l'arrêt. Cet écart est sans conséquence. Une première version de cette section affirmait à tort « aucun écart » ; le reviewer l'a relevé [revue PR S2, point 1].
+
+**Après la review du diff :** assertions des tests renforcées [revue PR S2, points 4 à 6] ; toujours 4 tests verts.
 
 **AC couverts :**
 - AC-6 (partiel) : `test_health_retourne_200_et_statut_ok`, `curl` ;
@@ -388,7 +392,7 @@ S'y ajoute un test depuis un clone propre dans un dossier temporaire, avec exact
 
 | AC | Étape | Preuve |
 |---|---|---|
-| AC-1 Démarrage | S1 à S4 | `docker compose ps` : 3 services `healthy` (commande) |
+| AC-1 Démarrage | S1 à S4 | **Vérification manuelle reproductible, sans test pytest** : `docker compose ps` doit montrer les 3 services `healthy`, et `docker inspect ... .State.Health` ; en S2, s'y ajoute la contre-preuve `unhealthy` (commandes dans le runbook et le journal) [revue PR S2, point 9] |
 | AC-2a Persistance | S1 | Commandes `down`/`up` |
 | AC-2b Recréation et migration | S3a | `down -v`, `up`, `alembic current` |
 | AC-3 Isolation réseau | S1 | `docker port $(docker compose ps -q db)` vide, résolution de `db` depuis `backend` (commandes) |

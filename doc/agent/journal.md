@@ -252,3 +252,14 @@ Après `down -v` puis `up --build -d` :
 
 - Runbook : état S2, section « Lancer les tests », healthcheck, dépannage.
 - Plan : S2 cochée.
+
+### Review du diff S2 et corrections
+
+- **Critique du reviewer :** recopiée dans `doc/reviews/PR-SOCLE-S2-review.md`. Elle compte 0 point critique, 3 importants et 7 mineurs. Le reviewer a relancé la suite (4 tests verts) et `docker compose config -q` (code 0).
+- **Erreur de l'agent (trace inexacte) :** la section S2 du plan affirmait « Aucun écart avec cette section du plan », alors que la contre-preuve avait utilisé `sleep 150 --rm` au lieu de `sleep 120`. Le reviewer l'a relevé (point 1), et le plan est corrigé.
+- **Commit `d2aadea` :** assertions renforcées (points 4 à 6). Résultat réel de `docker compose run --build --rm --no-deps backend pytest -v` : `4 passed in 0.09s`.
+- **Corrections de documentation :**
+  - impacts pour S3a et S3b dans le plan (points 2 et 8) ;
+  - AC-1 indiqué comme vérification manuelle dans la traçabilité (point 9) ;
+  - runbook : port paramétrable et dépendances de test présentes dans l'image (points 3 et 7).
+- **STOP :** la PR S2 attend notre relecture humaine et notre décision de fusion.
