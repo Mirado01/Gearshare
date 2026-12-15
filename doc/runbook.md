@@ -18,7 +18,7 @@ docker compose up --build     # ajoutez -d pour rendre la main au terminal
 
 | Service | Rôle | Accès depuis le poste |
 |---|---|---|
-| `db` | PostgreSQL 17, données dans le volume nommé `gearshare_pgdata` | **Aucun.** La base n'est pas publiée. |
+| `db` | PostgreSQL 17, données dans le volume nommé `pgdata` (nom Docker réel : `<projet>_pgdata`, par exemple `gearshare_pgdata`, où le projet est le nom du dossier cloné) | **Aucun.** La base n'est pas publiée. |
 | `backend` | API FastAPI | http://127.0.0.1:8000. En S1, elle répond 404 : aucune route n'existe encore. |
 | `frontend` | Site web Python | http://127.0.0.1:8080. En S1, il répond 404 : aucune page n'existe encore. |
 
@@ -42,7 +42,7 @@ Les variables `POSTGRES_*` existent **dans** le conteneur `db`, pas dans votre t
 docker compose ps                                                     # état : db (healthy), backend, frontend (Up)
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select version();"'
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
-docker port gearshare-db-1                                            # sortie vide : base non publiée
+docker port $(docker compose ps -q db)                                # sortie vide : base non publiée
 docker compose logs -f backend                                        # journaux d'un service
 ```
 
@@ -50,15 +50,15 @@ docker compose logs -f backend                                        # journaux
 
 - **Image et conteneur.** Le `Dockerfile` est la recette ; l'image est le résultat construit ; le conteneur est une image en cours d'exécution. `docker compose up --build` reconstruit les images de `backend` et `frontend`.
 - **Volume nommé (`pgdata`).** C'est un stockage géré par Docker, qui survit à la suppression du conteneur. Sans lui, la base serait perdue à chaque `down`.
-- **Réseau et DNS Compose.** Compose crée un réseau `gearshare_default`. Chaque service y est joignable par son nom (`db`, `backend`), jamais par une IP, car les IP changent à chaque démarrage.
+- **Réseau et DNS Compose.** Compose crée un réseau `<projet>_default` (par exemple `gearshare_default`). Chaque service y est joignable par son nom (`db`, `backend`), jamais par une IP, car les IP changent à chaque démarrage.
 - **`ports` et `EXPOSE`.** `EXPOSE 8000` dans le Dockerfile documente seulement le port. C'est `ports:` dans Compose qui le publie sur le poste, ici limité à `127.0.0.1`. La base n'a pas de `ports:`, donc seul le réseau Docker l'atteint.
 - **Healthcheck et `depends_on`.** `pg_isready` dit si PostgreSQL accepte des connexions. `depends_on: condition: service_healthy` fait attendre le backend jusqu'à ce point. Les healthchecks HTTP du backend (S2) et du frontend (S4) arriveront avec leurs routes.
 
 ## Choix techniques de S1 (décisions de l'agent)
 
-- Images `python:3.12-slim` : Python 3.12 imposé par la stack, variante légère (cours, p. 4).
+- Images `python:3.12.14-slim` et `postgres:17.12`. Les versions mineures sont figées pour que deux clones construisent la même chose. Python 3.12 et PostgreSQL 17 sont imposés par la stack ; la variante `slim` est la variante légère (cours, p. 4). Pour monter de version, il faut modifier ces tags volontairement.
 - **Une seule image par service pour l'exécution et les tests** : elle installe `requirements-dev.txt`, qui inclut `requirements.txt`. C'est plus simple, au prix d'une image un peu plus lourde.
-- **Processus applicatif lancé sous un utilisateur non root (`appuser`)** : c'est une bonne pratique de sécurité. Elle n'est pas exigée par le cours.
+- **Processus applicatif lancé sous un utilisateur non root (`appuser`)** : c'est une bonne pratique de sécurité. Elle n'est pas exigée par le cours. `appuser` possède `/app`, pour que pytest et Alembic puissent y écrire.
 - **Seules les dépendances directes sont épinglées** (`fastapi==0.168.1`, `uvicorn==0.57.0`, résolues le 2026-12-15 sous Python 3.12.14). Les dépendances transitives ne le sont pas. C'est un compromis de simplicité ; un verrouillage complet reste possible plus tard.
 
 ## Dépannage

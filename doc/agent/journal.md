@@ -62,3 +62,82 @@ Une entrée par commande ou demande significative. Nous y notons seulement ce qu
 - **Erreur de manipulation de l'agent :** une première tentative d'écriture dans le dossier temporaire a échoué, car le dossier n'existait pas. Aucun fichier du projet n'a été modifié par cette tentative ; elle a été refaite après création du dossier.
 - **Vérifications :** aucune exécution de code à ce stade, puisque le livrable est documentaire.
 - **STOP :** la fiche et le plan attendent notre validation. Compose v2 est à installer avant S1.
+
+## 2026-12-15 — S1 : conteneurs et réseau (`/bootstrap S1`)
+
+- **Demande :** commencer S1 selon le plan validé et les remarques du reviewer. Ne pas commencer S2. Vérifier pour de vrai et s'arrêter à la fin de S1.
+- **Décision humaine :** nous avons validé la fiche SOCLE-001 et PLAN-SOCLE-001, fusionné `chore/etape-0` (`de43c40`) et installé Compose v2 (2.40.3).
+- **Branche :** `chore/socle-s1-docker`.
+- **Versions résolues pour de vrai** avec `docker run --rm python:3.12-slim pip install fastapi uvicorn` : Python 3.12.14, fastapi 0.168.1, uvicorn 0.57.0 (avec starlette 1.10.0 et pydantic 2.14.4 en dépendances transitives, non épinglées).
+
+### Erreur 1, commise par l'agent
+
+- **Symptôme :** au premier `docker compose config`, l'erreur `yaml: line 9: mapping values are not allowed in this context`.
+- **Cause :** une valeur `${POSTGRES_USER:?Variable ... manquante : copiez ...}` sans guillemets ; le `: ` du message casse le YAML.
+- **Correction :** mettre les valeurs entre guillemets.
+- **Vérification :** sans `.env`, `docker compose config` donne `required variable POSTGRES_USER is missing a value: Variable POSTGRES_USER manquante : copiez .env.example vers .env` (code 1).
+
+### Commit 1 (`1f75b57`) : service `db` seul
+
+| Commande | Résultat réel |
+|---|---|
+| `docker compose up -d`, puis `ps` | `gearshare-db-1 ... Up 11 seconds (healthy)   5432/tcp` |
+| `psql ... select version();` | `PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) ...` |
+| `docker compose port db 5432` | `:0`, code 0. **Écart avec le plan**, qui attendait une sortie vide. |
+| `create table t ...; insert ...`, `down`, `up --wait`, `select * from t;` | `1` (AC-2a : persistance) |
+| `docker compose down -v`, puis `docker volume ls --filter name=gearshare_pgdata -q` | Sortie vide : volume supprimé |
+| `git check-ignore -v .env` | `.gitignore:2:.env	.env` (AC-5) |
+
+### Commit 2 (`d4a90d5`) : images backend et frontend, runbook
+
+Pile complète après `down -v` puis `up --build -d` :
+
+| Commande | Résultat réel |
+|---|---|
+| Ordre de démarrage | `db Waiting`, puis `db Healthy`, puis `backend Starting` : `depends_on: service_healthy` respecté |
+| `docker compose ps` | db `Up (healthy)` `5432/tcp` ; backend `Up` `127.0.0.1:8000->8000/tcp` ; frontend `Up` `127.0.0.1:8080->8000/tcp` |
+| DNS, depuis `backend` | `db -> 172.24.0.3` |
+| DNS, depuis `frontend` | `backend -> 172.24.0.4` |
+| `docker port gearshare-db-1` | Sortie vide (AC-3) |
+| `docker port` backend et frontend | `8000/tcp -> 127.0.0.1:8000` et `8000/tcp -> 127.0.0.1:8080` |
+| `curl localhost:8000/` et `curl localhost:8080/` | `404` et `404`, attendu : aucune route en S1 |
+| `docker compose exec backend whoami` | `appuser` |
+| Logs du backend | `Uvicorn running on http://0.0.0.0:8000` |
+
+- **Écart traité :** `docker compose port` renvoie `:0` pour un port non publié dans Compose 2.40.3. L'AC-3 est vérifié avec `docker port gearshare-db-1` ; c'est noté dans le plan et le runbook.
+- **Healthchecks de `backend` et `frontend` :** ils ne sont pas encore en place. C'est conforme au plan : ils arrivent avec `/health`, en S2 et S4.
+- **Décisions de l'agent**, documentées dans le runbook : utilisateur non root, une image pour l'exécution et les tests, épinglage des seules dépendances directes.
+
+### Review du diff S1 et corrections
+
+- **Critique du reviewer :** recopiée dans `doc/reviews/PR-SOCLE-S1-review.md` (0 point critique, 3 importants, 5 mineurs). Les 8 points sont traités.
+- **Point 2, reproduit avant correction :** `docker compose run --rm --no-deps backend sh -c 'touch /app/essai'` donnait `touch: cannot touch '/app/essai': Permission denied`. Correction `44b4ebd` : `chown appuser:appuser /app` et `COPY --chown`.
+
+### Erreur 2, commise par l'agent pendant la re-vérification
+
+- **Commande :** `docker compose up --build -d --wait db`, puis `docker compose up -d`.
+- **Effet :** seul `db` est concerné par `--build` (et il n'a rien à construire). Le second `up` a donc réutilisé les **anciennes** images de `backend` et `frontend`, et le test d'écriture a de nouveau affiché `Permission denied`.
+- **Détection :** le résultat contredisait la correction, alors que le contenu du `Dockerfile` était le bon.
+- **Correction :** `docker compose build` (tous les services), puis `up -d`.
+- **Leçon :** c'est exactement le piège de l'« image périmée » signalé par la revue du plan (point 5) ; il faut toujours reconstruire tous les services avant de vérifier.
+
+### Re-vérification complète après correction (sorties réelles)
+
+| Vérification | Résultat |
+|---|---|
+| `docker compose build` | `backend Built`, `frontend Built` |
+| `docker compose ps` | db `postgres:17.12 ... Up (healthy) 5432/tcp` ; backend `127.0.0.1:8000->8000/tcp` ; frontend `127.0.0.1:8080->8000/tcp` |
+| Écriture dans `/app` (backend et frontend) | `ecriture_ok` ; `drwxr-xr-x 1 appuser appuser ... /app` ; `appuser` ; `Python 3.12.14` |
+| Version de la base | `PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) ...` |
+| `docker port $(docker compose ps -q db)` | `db_published=[]` |
+| DNS | `db -> 172.24.0.2` et `backend -> 172.24.0.4` |
+| `curl` sur `/` | backend `404` et frontend `404` (pas de route, attendu) |
+| Persistance : `create table`, `down`, `up -d --wait`, `select` | `1` |
+| Retour à zéro | `down -v` |
+
+- **Remarque :** `docker compose up -d --wait` affiche `backend Healthy` alors que le backend n'a pas encore de healthcheck. Compose considère un conteneur sans healthcheck comme prêt dès qu'il tourne : cela ne vaut pas un vrai contrôle de santé.
+- **Points ouverts pour nous :**
+  - valider la modification de la fiche (méthode de vérification de l'AC-3) ;
+  - valider la non-épingle des dépendances transitives ;
+  - faire la relecture humaine de la PR, puis le merge.
+- **STOP :** fin de S1. S2 n'est pas commencée.
