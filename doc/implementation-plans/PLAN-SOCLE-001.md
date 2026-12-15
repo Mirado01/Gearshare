@@ -77,44 +77,93 @@ git check-ignore .env                                         # AC-5
 
 ## S2 — API minimale testée (séances 1 et 2)
 
+> Section précisée le 2026-12-15 après la critique du reviewer (`doc/reviews/PLAN-SOCLE-S2-review.md`) et **validée par nous** (prompt du 2026-12-15 : TDD, `filterwarnings = error`, AC, commits). Le choix de `httpx2` est justifié dans l'ADR-003.
+
 **Notions du cours appliquées :**
-- route REST, statut 200, schéma Pydantic de sortie et `response_model` (p. 4-5) ;
+- une API est un contrat : URL, méthode, statut et format (p. 4) ;
+- `response_model` et schéma Pydantic de sortie (p. 5) ;
 - router par domaine et documentation OpenAPI (p. 5) ;
-- pytest avec TestClient, fixture `client`, motif Given/When/Then (p. 6) ;
+- pytest avec TestClient, fixture `yield`, motif Given/When/Then (p. 6) ;
 - test écrit avant le code (p. 6).
 
 **Utilité dans le projet :** le contrat de l'API est fixé et vérifié automatiquement. C'est le modèle que suivront toutes les routes des fonctionnalités.
 
-**Objectif :** `GET /health` renvoie `{"status": "ok"}`, après un test écrit d'abord et vu en échec. La vérification de la base vient en S3.
+**Fiche de l'étape (extrait de SOCLE-001) :**
 
-**Fichiers :**
-- `backend/pytest.ini` ;
-- `backend/tests/__init__.py`, `backend/tests/conftest.py` (fixture `client`), `backend/tests/test_health.py` ;
-- `backend/app/routers/__init__.py`, `backend/app/routers/health.py` ;
-- `backend/app/schemas/__init__.py`, `backend/app/schemas/health.py` ;
-- `backend/app/main.py` (inclut le router) ;
-- `docker-compose.yml` (healthcheck du backend en Python, faute de `curl` dans l'image slim) ;
-- `doc/runbook.md`.
+| AC | Given | When | Then |
+|---|---|---|---|
+| AC-6 (partiel, sans la base) | le backend démarré | `GET /health` | 200, `application/json`, corps **exactement** `{"status": "ok"}` |
+| AC-8 | le backend démarré | `GET /openapi.json`, `GET /docs` | `GET /health` documentée ; réponse 200 de schéma `HealthRead` (avec sa propriété `status`) ; `/docs` répond 200 en HTML |
+| AC-1 (partiel) | `docker compose up --build -d` | la fin du démarrage | `backend` passe à l'état `healthy` (healthcheck HTTP) |
 
-**Tests, écrits avant le code :**
-- `test_health_retourne_200_et_statut_ok` ;
-- `test_openapi_documente_la_route_health` : `/openapi.json` contient `/health` avec la référence du schéma `HealthRead`, et `/docs` répond 200.
+La règle « route inconnue → 404 en JSON » n'est **pas** un AC, car elle ne teste que FastAPI. Elle fait l'objet d'un simple test de contrat [revue S2, point 3].
 
-**Commits :**
-1. `feat(backend): route GET /health et contrat OpenAPI`. Le test est écrit en premier et lancé en échec, avec la sortie collée dans le journal. Il est commité avec le code, pour que chaque commit laisse une suite verte.
-2. `chore(docker): healthcheck du backend`
+**Choix techniques (décisions de l'agent, validées) :**
+- **Dépendances de test** (`backend/requirements-dev.txt`) : `pytest==9.2.0` et `httpx2==2.18.1`. Voir l'ADR-003. Les dépendances transitives sont relevées par `pip freeze` dans le journal.
+- **`backend/pytest.ini`** :
+  - `testpaths = tests` ;
+  - `pythonpath = .` ;
+  - `addopts = -ra` ;
+  - `filterwarnings = error`. Si une bibliothèque tierce bloque à cause de ce réglage, nous ajouterons une exception ciblée et commentée, jamais une désactivation globale.
+- **`tests/__init__.py` conservé**, ce qui évite les collisions de noms entre fichiers de test [revue S2, point 8].
+- **Route** synchrone (ADR-001) ; schéma `HealthRead` avec `status: Literal["ok"]`.
+- **Healthcheck :**
+  - forme : `["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]` ;
+  - réglages : `interval: 10s`, `timeout: 3s`, `retries: 5`, `start_period: 10s`.
 
-**AC couverts :** AC-6 (sans la base), AC-8, AC-1 (backend sain).
+**Lot 1 : le rouge (pas de commit seul).**
+- **Fichiers :** `requirements-dev.txt`, `pytest.ini`, `tests/__init__.py`, `tests/conftest.py`, `tests/test_health.py`.
+- **Tests :**
+  - `test_health_retourne_200_et_statut_ok` ;
+  - `test_openapi_documente_la_route_health` ;
+  - `test_docs_repond_200_en_html` (contrat) ;
+  - `test_route_inconnue_retourne_404_json` (contrat).
+- **Exécution :** `docker compose run --build --rm --no-deps backend pytest -v`. La commande exige un `.env` présent, à cause des `:?` sur `POSTGRES_*` [revue S2, point 10].
+- **Le rouge doit échouer pour la bonne raison :** une `AssertionError` (404 au lieu de 200) ou une `KeyError` sur `/health`, et non une erreur d'import ou de configuration [revue S2, point 4]. Les deux tests de contrat passeront probablement dès le rouge, ce qui est annoncé.
 
-**Vérification :**
+**Lot 2 : le vert, commit 1.**
+- **Fichiers :** `app/schemas/{__init__,health}.py`, `app/routers/{__init__,health}.py`, `app/main.py` (router inclus, docstring mise à jour).
+- **Commit :** `feat(backend): route GET /health et contrat OpenAPI (tests d'abord)`.
 
-Dans tout le plan, `run` est toujours lancé avec `--build`, pour ne jamais tester une image périmée [revue, point 5].
+**Lot 3 : healthcheck, commit 2.**
+- **Vérification :**
+  - `docker compose up --build -d` puis `ps` : backend `healthy` ;
+  - `docker inspect ... .State.Health` ;
+  - `curl 127.0.0.1:${BACKEND_PORT:-8000}/health` et `/docs`.
+- **Contre-preuve** [revue S2, point 5] : `docker compose run -d --no-deps backend sleep 120` lance un conteneur où uvicorn ne tourne pas. Il doit passer `unhealthy` en environ 60 s.
+- **Commit :** `chore(docker): healthcheck HTTP du backend`.
 
-```bash
-docker compose run --build --rm --no-deps backend pytest -v
-docker compose up --build -d && docker compose ps     # backend healthy
-curl -s localhost:8000/health ; curl -s -o /dev/null -w '%{http_code}' localhost:8000/docs
-```
+**Lot 4 : documentation, commit 3.**
+- Runbook : « État actuel : S2 », commande de test, `/docs`, healthcheck.
+- Plan : S2 cochée avec ce qui a été vérifié.
+- Journal : sorties rouge et verte, `pip freeze`.
+- CLAUDE.md ne sera complété qu'en S5, comme prévu [revue S2, point 13].
+
+**Ensuite :** le reviewer relit le diff. Sa revue est recopiée dans `doc/reviews/PR-SOCLE-S2-review.md`, chaque défaut retenu reçoit un commit `fix:`, puis STOP pour notre relecture.
+
+**Impacts sur la suite** [revue S2, point 7] :
+- **S3b :** le test d'égalité exacte `{"status": "ok"}` sera volontairement réécrit, puisque l'AC-6 complet ajoute le champ `database`.
+- **S3a :**
+  - `start_period` sera réévalué, car les migrations allongent le démarrage ;
+  - `--no-deps` ne vaudra plus, car les tests auront besoin de la base.
+- **S3a, tests et configuration** [revue PR S2, point 2] : `conftest.py` importe `app.main` au moment de la collecte, et `with TestClient(app)` lance le cycle de démarrage. Si S3a lit la configuration à l'import, ou lance les migrations au démarrage de l'application, **chaque test** en dépendra. S3a devra donc lire la configuration paresseusement (dépendance FastAPI ou fonction de création de l'application), laisser les migrations dans `entrypoint.sh` et non au démarrage de l'application, et remplacer `get_db` dans les tests.
+- **S3b, healthcheck et base indisponible** [revue PR S2, point 8] : quand `/health` renverra 503 (base indisponible, AC-7), le backend passera `unhealthy`. Ce comportement est voulu : il signale honnêtement une dépendance en panne. Il sera confirmé et documenté en S3b, avec le réglage de `start_period`.
+- **S4 :** le choix du client HTTP du frontend (`httpx` ou `httpx2`) sera soumis à notre validation [revue S2, point 1].
+
+**✅ S2 réalisée le 2026-12-15** (branche `chore/socle-s2-api`, sorties dans `doc/agent/journal.md`) :
+- rouge vérifié : 2 échecs pour la bonne cause (`assert 404 == 200`, `KeyError: '/health'`), les 2 tests de contrat déjà verts ;
+- vert : 4 tests passent ;
+- backend `healthy` (ExitCode 0), `/health` donne `{"status":"ok"}` (200), `/docs` donne 200 en HTML ;
+- contre-preuve : conteneur sans serveur `unhealthy` après 62 s (FailingStreak 5, `Connection refused`).
+
+**Écart :** la contre-preuve a utilisé `run -d --rm ... sleep 150` au lieu de `sleep 120`. La marge permet de couvrir les environ 60 s de bascule et le délai de surveillance ; `--rm` supprime le témoin à l'arrêt. Cet écart est sans conséquence. Une première version de cette section affirmait à tort « aucun écart » ; le reviewer l'a relevé [revue PR S2, point 1].
+
+**Après la review du diff :** assertions des tests renforcées [revue PR S2, points 4 à 6] ; toujours 4 tests verts.
+
+**AC couverts :**
+- AC-6 (partiel) : `test_health_retourne_200_et_statut_ok`, `curl` ;
+- AC-8 : `test_openapi_documente_la_route_health`, `test_docs_repond_200_en_html` ;
+- AC-1 (partiel) : `ps`, `inspect`, contre-preuve.
 
 ---
 
@@ -307,7 +356,7 @@ docker compose stop backend && curl -s -w ' %{http_code}' localhost:8080/ ; dock
 - `backend/app/config.py` : `JWT_SECRET` obligatoire, d'au moins 32 caractères ; `JWT_EXPIRE_MINUTES` vaut 30 par défaut ;
 - `.env.example` et `docker-compose.yml` (`JWT_SECRET` de démonstration, signalé comme tel) ;
 - `doc/runbook.md`, qui précise qu'un `.env` créé avant S5 doit être recopié depuis `.env.example` [revue, point 16] ;
-- `doc/adr/ADR-003-hachage-et-jwt.md`.
+- `doc/adr/ADR-004-hachage-et-jwt.md`.
 
 **Tests, écrits avant le code :**
 - `test_hash_differe_du_mot_de_passe_et_est_argon2` (AC-13) ;
@@ -321,7 +370,7 @@ docker compose stop backend && curl -s -w ' %{http_code}' localhost:8080/ ; dock
 **Commits :**
 1. `feat(security): hachage argon2 des mots de passe`
 2. `feat(security): création et vérification des JWT`
-3. `docs: ADR-003 hachage et JWT, finalisation du runbook et des commandes du dépôt dans CLAUDE.md`
+3. `docs: ADR-004 hachage et JWT, finalisation du runbook et des commandes du dépôt dans CLAUDE.md`
 
 **AC couverts :** AC-13, AC-14, AC-15, AC-4 (`JWT_SECRET`).
 
@@ -343,7 +392,7 @@ S'y ajoute un test depuis un clone propre dans un dossier temporaire, avec exact
 
 | AC | Étape | Preuve |
 |---|---|---|
-| AC-1 Démarrage | S1 à S4 | `docker compose ps` : 3 services `healthy` (commande) |
+| AC-1 Démarrage | S1 à S4 | **Vérification manuelle reproductible, sans test pytest** : `docker compose ps` doit montrer les 3 services `healthy`, et `docker inspect ... .State.Health` ; en S2, s'y ajoute la contre-preuve `unhealthy` (commandes dans le runbook et le journal) [revue PR S2, point 9] |
 | AC-2a Persistance | S1 | Commandes `down`/`up` |
 | AC-2b Recréation et migration | S3a | `down -v`, `up`, `alembic current` |
 | AC-3 Isolation réseau | S1 | `docker port $(docker compose ps -q db)` vide, résolution de `db` depuis `backend` (commandes) |

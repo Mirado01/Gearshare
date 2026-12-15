@@ -178,3 +178,88 @@ Pile complète après `down -v` puis `up --build -d` :
 | Sans `.env` | `docker compose config -q` affiche le message explicite, code 1 |
 
 - **Aucune modification de code ni de configuration versionnée.**
+
+## 2026-12-15 — S2 : préparation, comparaison httpx / httpx2, validation
+
+- **Préparation :**
+  - relecture de CLAUDE.md, du cahier et des pages 4 à 6 du PDF ;
+  - état de `main` constaté (`cc83485`, propre) ;
+  - versions résolues dans `python:3.12.14-slim` : pytest 9.2.0, httpx 0.29.0.
+- **Constat réel :** importer `fastapi.testclient` avec `httpx` émet `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead`.
+- **Brouillon de fiche et de plan :** rédigé hors du dépôt, à notre demande. Critique du reviewer recopiée dans `doc/reviews/PLAN-SOCLE-S2-review.md`, avec 13 remarques, toutes intégrées.
+- **Erreurs de l'agent, relevées par le reviewer :**
+  - le passage du frontend à `httpx2` avait été décidé seul, pour S4 ;
+  - la provenance de `httpx2` avait été affirmée sans vérification ;
+  - l'AC-S2-a ne testait que FastAPI.
+- **Vérification de provenance :** PyPI indique l'auteur Tom Christie et le dépôt `github.com/pydantic/httpx2`. Le code de `starlette/testclient.py` 1.10.0 importe `httpx2` en premier.
+- **Comparaison demandée par nous** (détail dans l'ADR-003) :
+  - `httpx` avec starlette 1.6.0 à 1.10.0, et `httpx` 0.26.0 à 0.28.1 : l'avertissement apparaît dans tous les cas ;
+  - `httpx2` : aucun avertissement.
+- **Décisions humaines :** validation du plan S2, de `filterwarnings = error` et de `httpx2==2.18.1` (backend, tests seulement).
+
+## 2026-12-15 — S2 : implémentation (branche `chore/socle-s2-api`)
+
+- **Commit `bb5ab72` :** documents validés (section S2 du plan, critique du reviewer, ADR-003). Le futur ADR hachage/JWT est renuméroté ADR-004.
+- **Incident sans conséquence :** la première tentative de création de `backend/tests/__init__.py` a échoué parce que le dossier n'existait pas encore. La commande de repli a créé le dossier et le fichier.
+
+### Rouge (avant tout code applicatif)
+
+Commande : `docker compose run --build --rm --no-deps backend pytest -v`
+
+```
+platform linux -- Python 3.12.14, pytest-9.2.0, pluggy-1.7.0
+configfile: pytest.ini
+tests/test_health.py::test_health_retourne_200_et_statut_ok FAILED
+tests/test_health.py::test_openapi_documente_la_route_health FAILED
+tests/test_health.py::test_docs_repond_200_en_html PASSED
+tests/test_health.py::test_route_inconnue_retourne_404_json PASSED
+E       assert 404 == 200
+E       KeyError: '/health'
+========================= 2 failed, 2 passed in 0.11s ==========================
+```
+
+**Cause des échecs vérifiée :** les deux échecs viennent de l'absence de la route, et non d'une erreur d'import ou de configuration. Aucun avertissement ne s'est transformé en erreur. Les deux tests de contrat étaient verts, comme annoncé.
+
+### Vert (commit `c36a974`)
+
+Fichiers ajoutés : schéma `HealthRead`, router `health`, inclusion dans `main.py`.
+
+```
+tests/test_health.py::test_health_retourne_200_et_statut_ok PASSED
+tests/test_health.py::test_openapi_documente_la_route_health PASSED
+tests/test_health.py::test_docs_repond_200_en_html PASSED
+tests/test_health.py::test_route_inconnue_retourne_404_json PASSED
+============================== 4 passed in 0.07s ===============================
+```
+
+`pip freeze` dans l'image : `annotated-doc==0.0.7 annotated-types==0.8.0 anyio==4.16.0 click==8.5.1 fastapi==0.168.1 h11==0.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.22 iniconfig==2.3.1 opentelemetry-api==1.46.1 packaging==26.4 pluggy==1.7.0 pydantic==2.14.4 pydantic_core==2.50.5 Pygments==2.21.0 pytest==9.2.0 starlette==1.10.0 truststore==0.10.5 typing-inspection==0.4.5 typing_extensions==4.16.0 uvicorn==0.57.0`.
+
+### Healthcheck (commit `5b1859e`)
+
+Après `down -v` puis `up --build -d` :
+
+| Vérification | Résultat réel |
+|---|---|
+| Ordre de démarrage | `db Healthy`, puis `backend Started` |
+| `docker compose ps` | backend `Up 9 seconds (healthy)` ; db `(healthy)` ; frontend `Up` |
+| `docker inspect ... .State.Health` | `Status: healthy`, `FailingStreak: 0`, dernier contrôle `ExitCode 0` |
+| `curl` sur `/health` | `{"status":"ok"}` (200) |
+| `curl` sur `/docs` | `200 text/html; charset=utf-8` |
+
+**Contre-preuve :** `docker compose run -d --rm --no-deps backend sleep 150`. Le statut reste `starting` de t=0 à 51 s, puis passe `unhealthy` à t=62 s, avec `FailingStreak: 5` et un dernier contrôle `ExitCode 1 | urllib.error.URLError: <urlopen error [Errno 111] Connection refused>`. Le conteneur témoin a ensuite été arrêté.
+
+### Documentation (commit suivant)
+
+- Runbook : état S2, section « Lancer les tests », healthcheck, dépannage.
+- Plan : S2 cochée.
+
+### Review du diff S2 et corrections
+
+- **Critique du reviewer :** recopiée dans `doc/reviews/PR-SOCLE-S2-review.md`. Elle compte 0 point critique, 3 importants et 7 mineurs. Le reviewer a relancé la suite (4 tests verts) et `docker compose config -q` (code 0).
+- **Erreur de l'agent (trace inexacte) :** la section S2 du plan affirmait « Aucun écart avec cette section du plan », alors que la contre-preuve avait utilisé `sleep 150 --rm` au lieu de `sleep 120`. Le reviewer l'a relevé (point 1), et le plan est corrigé.
+- **Commit `d2aadea` :** assertions renforcées (points 4 à 6). Résultat réel de `docker compose run --build --rm --no-deps backend pytest -v` : `4 passed in 0.09s`.
+- **Corrections de documentation :**
+  - impacts pour S3a et S3b dans le plan (points 2 et 8) ;
+  - AC-1 indiqué comme vérification manuelle dans la traçabilité (point 9) ;
+  - runbook : port paramétrable et dépendances de test présentes dans l'image (points 3 et 7).
+- **STOP :** la PR S2 attend notre relecture humaine et notre décision de fusion.
