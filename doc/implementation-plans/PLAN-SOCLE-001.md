@@ -65,6 +65,14 @@ docker compose down -v                                        # retour à zéro
 git check-ignore .env                                         # AC-5
 ```
 
+**✅ S1 réalisée le 2026-12-15** (branche `chore/socle-s1-docker`, sorties dans `doc/agent/journal.md`) :
+- AC-1 partiel : `db` sain ; `backend` et `frontend` démarrés, `backend` seulement après `db Healthy` ;
+- AC-2a : persistance après `down`/`up` ;
+- AC-3 : aucun port publié pour la base ;
+- AC-5 : `.env` ignoré par Git, et message explicite si `.env` est absent.
+
+**Écart constaté :** `docker compose port db 5432` n'affiche pas une sortie vide mais `:0` (Compose 2.40.3). Pour l'AC-3, nous utilisons donc `docker port gearshare-db-1`, dont la sortie est vide.
+
 ---
 
 ## S2 — API minimale testée (séances 1 et 2)

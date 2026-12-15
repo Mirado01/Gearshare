@@ -1,4 +1,4 @@
-# GearShare — service db (PostgreSQL 17) ; backend et frontend ajoutés au commit suivant.
+# GearShare — trois services : db (PostgreSQL 17), backend (API FastAPI), frontend (site web Python).
 # Compose crée automatiquement un réseau de projet : les services se joignent par leur nom (db, backend).
 # Les variables ${...} sont lues dans le fichier .env (copié depuis .env.example).
 
@@ -17,6 +17,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Healthcheck HTTP ajouté en S2, avec la route /health (PLAN-SOCLE-001).
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8000"
+    # Healthcheck et dépendance « backend sain » ajoutés en S4 (PLAN-SOCLE-001).
 
 volumes:
   pgdata:
