@@ -1,0 +1,5 @@
+# Fins de ligne LF partout (travail sous WSL, scripts exécutés dans des conteneurs Linux)
+* text=auto eol=lf
+*.sh text eol=lf
+*.pdf binary
+*.png binary

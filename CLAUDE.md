@@ -1,0 +1,118 @@
+# GearShare — instructions permanentes pour Claude Code
+
+Projet de groupe : plateforme de prêt de matériel entre étudiants. Nous sommes évalués sur la démarche autant que sur le résultat : fiche → plan validé → implémentation → tests → PR → review → merge → documentation, avec des traces authentiques dans `doc/`.
+
+## Sources de vérité
+
+- @doc/cahier-des-charges.md : exigences, périmètre, API, modèle de données, processus. Relis la section concernée avant chaque tâche.
+- `doc/sources/synthese_cours_developpement_gearshare.pdf` : synthèse du cours et cahier de cadrage officiel du professeur. Consulte-la (pages ciblées) en cas de doute sur un principe ou une exigence. Si elle contredit le cahier des charges, la consigne du professeur prime : signale la contradiction.
+- `doc/features/` et `doc/implementation-plans/` : fiche et plan de la feature en cours.
+  Si `doc/cahier-des-charges.md` est absent, arrête-toi et dis-le.
+
+## Stack imposée (ne jamais en changer sans autorisation écrite)
+
+- Backend : Python 3.12+, FastAPI, SQLAlchemy 2.0, Alembic. Base : PostgreSQL 17.
+- Frontend : application Python DISTINCTE du backend (rendu serveur, Jinja2), qui n'appelle que l'API REST HTTP/JSON.
+- Docker + Docker Compose, au minimum 3 services : frontend, backend, db.
+- Authentification : comptes, JWT, mots de passe hachés. Tests : pytest.
+
+## Architecture
+
+- Le frontend ne lit JAMAIS la base et ne contient AUCUNE règle métier. Pattern Post/Redirect/Get après un formulaire. Les services se joignent par leur nom DNS Compose, jamais par IP.
+- Backend en couches : Router → Service → Repository → Model.
+  - Router : traduit HTTP ↔ métier (URL, statuts, schémas). Pas de règle métier, pas de SQL.
+  - Service : règles métier et exceptions métier. Ne connaît ni HTTP ni SQL.
+  - Repository : accès aux données uniquement.
+  - Model : tables et relations SQLAlchemy.
+- Schémas Pydantic distincts XxxCreate / XxxUpdate / XxxRead ; toujours `response_model` ; jamais de champ interne exposé (ex. password_hash).
+- Session SQLAlchemy injectée par dépendance FastAPI ; frontière transactionnelle centralisée (pas de `commit()` dispersés). Éviter le N+1.
+- Les invariants sont aussi garantis en base (UNIQUE, FK, NOT NULL, CHECK, contrainte d'exclusion pour les créneaux), pas seulement en Python.
+- Toute évolution du schéma passe par une migration Alembic relue avant application, avec retour arrière pensé.
+
+## API REST
+
+- URL orientées ressources au pluriel (`/items`, `/reservations`), la méthode exprime l'action. Routes littérales avant routes paramétrées. Routers par domaine.
+- Statuts : 200, 201 création, 204 suppression, 400, 401 non authentifié, 403 interdit, 404, 409 conflit métier (ex. créneau pris), 422 donnée invalide. Jamais de 500 pour une ressource absente.
+
+## Sécurité
+
+- Mots de passe : jamais en clair, jamais chiffrés de façon réversible, jamais MD5/SHA-1/SHA-256 seuls ; bcrypt ou argon2 avec sel.
+- JWT signé avec expiration, clé issue de l'environnement ; un JWT signé n'est pas chiffré : rien de sensible dedans.
+- Autorisation toujours vérifiée côté backend (rôle + propriété de la ressource). Une protection visuelle côté frontend ne compte pas.
+- Jamais de SQL concaténé avec une entrée utilisateur. Jamais de secret commité : seul `.env.example` (valeurs de démonstration) est versionné.
+
+## Tests
+
+- Chaque critère d'acceptation (AC) est relié à au moins un test pytest au format Given / When / Then. Le test s'écrit avant le code.
+- Toujours couvrir : nominal, données invalides, ressource inexistante, conflit, non connecté (401), jeton invalide ou expiré, sans permission (403), cas limites (dates, créneaux chevauchants/adjacents, liste vide).
+- `parametrize` seulement si chaque valeur est un cas utile. Base PostgreSQL de test isolée, état remis à zéro. Ne pas mocker ce qu'on veut vérifier. Ne jamais désactiver un test pour le faire passer.
+
+## Git
+
+- Une branche par feature (`feature/nom-court`), jamais de commit direct sur `main`. Commits petits et fréquents, format conventionnel (feat, fix, test, docs, refactor, chore). Une étape = un commit cohérent qui laisse l'application fonctionnelle.
+- Tu ne merges JAMAIS, pas de `push --force`. Toute nouvelle dépendance est justifiée dans le message de commit.
+
+## Documentation
+
+- Mets à jour `doc/` à chaque étape concernée : architecture, user-flows, features, implementation-plans, adr, agent, reviews, runbook, retour-experience.
+- Rédige au « nous » : objectif de l'étape, ce qu'elle prépare, ce que nous avons vérifié, ce qui reste à faire. Aucun secret ni donnée personnelle.
+- Journal : à la fin de chaque commande, ajoute dans `doc/agent/journal.md` la date, la commande, les décisions, les erreurs (les tiennes comme celles qu'on t'a fait corriger) et les vérifications réelles. Il alimente le retour d'expérience : ne rien inventer ni embellir.
+
+## Autonomie et points d'arrêt
+
+Tu enchaînes seul les étapes d'un plan validé. Tu t'arrêtes (STOP) et attends notre réponse dans ces cas :
+
+1. Fiche feature rédigée.
+2. Plan rédigé (après critique du sous-agent `reviewer`).
+3. Choix structurant : présente 2 ou 3 options avec leurs compromis, ne décide pas seul.
+4. Migration destructive ou risquée.
+5. PR prête : tu ne merges pas.
+6. Bloqué depuis une vingtaine de minutes, ou tests qui échouent après 3 tentatives de correction : résume ce que tu as essayé et demande.
+   Ne modifie pas de fichier hors de ceux du plan sans le dire. Ne dis jamais « terminé » sans avoir exécuté les tests et collé leur sortie réelle.
+
+## Commandes du dépôt
+
+À compléter après `/bootstrap` : lancer l'application, lancer les tests, créer/appliquer une migration, démarrer avec Docker Compose.
+
+## Exigences pédagogiques complémentaires — obligatoires
+
+### Respect du sujet
+
+- Le sujet officiel est volontairement simple. La priorité est la qualité de conception, du code, des tests et de la démarche, pas la quantité de fonctionnalités.
+- Le périmètre fonctionnel officiel est limité à : gestion du compte, publication de matériel, recherche, réservation sur un créneau, historique des prêts et avis après emprunt.
+- Toute proposition supplémentaire doit être présentée comme facultative et soumise à validation humaine.
+- Ne transforme jamais une hypothèse en exigence officielle.
+
+### Traçabilité authentique
+
+- Conserve les prompts significatifs réellement utilisés, les plans proposés, les retours du reviewer, les corrections demandées et les réponses de l'agent.
+- Documente les erreurs réellement rencontrées, leur détection, leur correction et les vérifications effectuées.
+- Ne fabrique jamais de prompt, de résultat de test, de review, de validation ou de décision.
+- Distingue clairement les propositions de l'agent des décisions validées par nous.
+- Les traces doivent permettre à un enseignant de comprendre notre démarche et de suivre les itérations.
+
+### Justification des décisions
+
+Pour chaque décision technique ou fonctionnelle importante, documente :
+
+- le contexte et le problème ;
+- les options envisagées ;
+- la solution retenue ;
+- les raisons de ce choix ;
+- les compromis et conséquences.
+
+Utilise des ADR pour les décisions structurantes.
+
+### Validation humaine
+
+- Nous gardons la responsabilité du besoin, du périmètre, des règles métier, de la sécurité et des décisions d'architecture.
+- Tu peux analyser et proposer, mais tu ne valides jamais à notre place.
+- Avant chaque étape nécessitant une validation, présente clairement les éléments à examiner et attends notre accord.
+- Ne prétends jamais qu'une fonctionnalité est validée sans vérification humaine explicite.
+
+### Qualité du rendu pédagogique
+
+- La documentation doit raconter le travail réellement effectué, au « nous ».
+- Le retour d'expérience doit être honnête : réussites, limites de l'agent, erreurs, interventions humaines et apprentissages.
+- Privilégie quelques fonctionnalités bien conçues et vérifiées plutôt qu'un grand nombre de fonctionnalités inachevées.
+- Chaque critère d'acceptation doit être vérifiable et relié à des tests réels.
