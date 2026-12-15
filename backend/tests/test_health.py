@@ -10,7 +10,7 @@ def test_health_retourne_200_et_statut_ok(client):
     response = client.get("/health")
     # Then : 200, du JSON, et exactement le corps attendu (aucun champ en trop)
     assert response.status_code == 200
-    assert response.headers["content-type"] == "application/json"
+    assert response.headers["content-type"].startswith("application/json")
     assert response.json() == {"status": "ok"}
 
 
@@ -22,7 +22,9 @@ def test_openapi_documente_la_route_health(client):
     # et ce schéma décrit bien le champ "status"
     schema_200 = contrat["paths"]["/health"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema_200 == {"$ref": "#/components/schemas/HealthRead"}
-    assert "status" in contrat["components"]["schemas"]["HealthRead"]["properties"]
+    schema_health = contrat["components"]["schemas"]["HealthRead"]
+    assert "status" in schema_health["properties"]
+    assert "status" in schema_health["required"]
 
 
 def test_docs_repond_200_en_html(client):
@@ -40,6 +42,7 @@ def test_route_inconnue_retourne_404_json(client):
     # Given : le backend est démarré
     # When : on appelle une route qui n'existe pas
     response = client.get("/route-inexistante")
-    # Then : 404 et un message d'erreur JSON
+    # Then : 404 et un message d'erreur JSON (sans dépendre du libellé exact de Starlette)
     assert response.status_code == 404
-    assert response.json() == {"detail": "Not Found"}
+    assert response.headers["content-type"].startswith("application/json")
+    assert "detail" in response.json()
