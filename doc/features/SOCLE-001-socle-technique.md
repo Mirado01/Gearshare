@@ -44,7 +44,7 @@ Non applicable : c'est de l'infrastructure, sans effet attendu sur le comporteme
 - **AC-3 Isolation réseau**
   - Given : la pile tourne.
   - When : nous cherchons un port de l'hôte publié pour PostgreSQL.
-  - Then : il n'y en a aucun (`docker compose port db 5432` ne renvoie rien), alors que le backend joint la base par le nom `db`.
+  - Then : il n'y en a aucun (`docker port $(docker compose ps -q db)` ne renvoie rien ; méthode de vérification ajustée après S1, le critère reste inchangé), alors que le backend joint la base par le nom `db`.
 - **AC-4 Configuration explicite**
   - Given : une variable obligatoire (`DATABASE_URL`, `JWT_SECRET`) est absente, mal formée ou trop courte.
   - When : le backend démarre.

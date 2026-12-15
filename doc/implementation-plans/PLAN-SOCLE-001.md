@@ -33,10 +33,10 @@
 
 **Changements :**
 - `db` utilise l'image `postgres:17` avec le volume nommé `pgdata`. Son healthcheck est `pg_isready`, et **aucun port n'est publié**.
-- `backend` et `frontend` sont construits à partir de `python:3.12-slim` et lancés par uvicorn. Ils publient les ports 8000 (backend, pour `/docs`) et 8080 (frontend), **sur `127.0.0.1` uniquement**, ce qui suffit en développement [revue SOCLE, point 10].
+- `backend` et `frontend` sont construits à partir de `python:3.12.14-slim` (version mineure figée [revue S1, point 3]) et lancés par uvicorn. Ils publient les ports 8000 (backend, pour `/docs`) et 8080 (frontend), **sur `127.0.0.1` uniquement**, ce qui suffit en développement [revue SOCLE, point 10].
 - `backend` a la directive `depends_on: db: condition: service_healthy`.
 - Les versions des dépendances sont épinglées après une résolution réelle par `pip` (versions notées dans le message de commit, avec la justification de chaque dépendance).
-- L'image installe `requirements-dev.txt`. *Décision :* une seule image sert à l'exécution et aux tests, ce qui est plus simple. Ce compromis est documenté dans le runbook.
+- L'image installe `requirements-dev.txt`. *Décision de l'agent (choix secondaire délégué) :* une seule image sert à l'exécution et aux tests, ce qui est plus simple. Ce compromis est documenté dans le runbook.
 
 **Commits :**
 1. `chore(docker): service db PostgreSQL 17 avec volume nommé et healthcheck`
@@ -57,13 +57,21 @@ cp .env.example .env
 docker compose up --build -d && docker compose ps            # db healthy, backend/frontend Up
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select version();"'   # PostgreSQL 17
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"          # DNS Compose
-docker compose port db 5432                                   # sortie vide : port non publié (AC-3) [revue, point 9]
+docker port $(docker compose ps -q db)                        # sortie vide : port non publié (AC-3) [revue, point 9 ; revue S1, point 1]
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "create table t(x int); insert into t values (1);"'
 docker compose down && docker compose up -d
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select * from t;"'   # AC-2a : 1 ligne
 docker compose down -v                                        # retour à zéro
 git check-ignore .env                                         # AC-5
 ```
+
+**✅ S1 réalisée le 2026-12-15** (branche `chore/socle-s1-docker`, sorties dans `doc/agent/journal.md`) :
+- AC-1 partiel : `db` sain ; `backend` et `frontend` démarrés, `backend` seulement après `db Healthy`. Pas encore de healthcheck pour `backend` et `frontend` (S2, S4), ni de `depends_on` pour `frontend` (S4) [revue S1, point 6] ;
+- AC-2a : persistance après `down`/`up` ;
+- AC-3 : aucun port publié pour la base ;
+- AC-5 : `.env` ignoré par Git, et message explicite si `.env` est absent.
+
+**Écart constaté :** `docker compose port db 5432` n'affiche pas une sortie vide mais `:0` (Compose 2.40.3). Pour l'AC-3, nous utilisons donc `docker port $(docker compose ps -q db)`, dont la sortie est vide. Cette forme ne dépend pas du nom du projet, donc du dossier cloné [revue S1, point 1].
 
 ---
 
@@ -160,7 +168,9 @@ curl -s localhost:8000/health ; curl -s -o /dev/null -w '%{http_code}' localhost
      3. `alembic upgrade head` ;
      4. `exec "$@"`.
 
-     Dans le `Dockerfile` : `ENTRYPOINT ["./entrypoint.sh"]` et `CMD ["uvicorn", ...]`. Ainsi, `docker compose run backend pytest` lance bien pytest et non le serveur.
+     Dans le `Dockerfile` : `ENTRYPOINT ["sh", "./entrypoint.sh"]` (appel par `sh`, qui ne dépend pas du bit exécutable du fichier [revue S1, point 2]) et `CMD ["uvicorn", ...]`. Ainsi, `docker compose run backend pytest` lance bien pytest et non le serveur.
+
+     **Créer une nouvelle migration** (procédure à documenter dans le runbook) : `docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend alembic revision -m "..."`. Le montage permet de récupérer le fichier généré sur le poste pour le relire et le versionner [revue S1, point 2].
 
      **Conséquence documentée :** tout `run` vérifie la configuration et migre la base de l'application. C'est sans risque, car `upgrade head` est idempotent.
    - **Test :** `test_migrations_aller_retour`, qui enchaîne `downgrade base` puis `upgrade head` sur la base de test.
@@ -336,7 +346,7 @@ S'y ajoute un test depuis un clone propre dans un dossier temporaire, avec exact
 | AC-1 Démarrage | S1 à S4 | `docker compose ps` : 3 services `healthy` (commande) |
 | AC-2a Persistance | S1 | Commandes `down`/`up` |
 | AC-2b Recréation et migration | S3a | `down -v`, `up`, `alembic current` |
-| AC-3 Isolation réseau | S1 | `docker compose port db 5432` vide, résolution de `db` depuis `backend` (commandes) |
+| AC-3 Isolation réseau | S1 | `docker port $(docker compose ps -q db)` vide, résolution de `db` depuis `backend` (commandes) |
 | AC-4 Configuration explicite | S3a, S5 | `test_config_database_url_absente_est_signalee`, `test_config_database_url_invalide_est_signalee`, `test_check_config_affiche_la_variable_sans_trace_de_pile`, `test_settings_jwt_secret_absent_ou_trop_court`, et la commande `run -e DATABASE_URL=pas-une-url` |
 | AC-5 Aucun secret | S1 | `git check-ignore .env`, relecture de `.env.example` |
 | AC-6 Santé nominale | S2, S3b | `test_health_retourne_200_et_statut_ok`, `test_health_base_disponible_retourne_ok` |

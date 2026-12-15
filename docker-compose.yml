@@ -1,0 +1,37 @@
+# GearShare — trois services : db (PostgreSQL 17), backend (API FastAPI), frontend (site web Python).
+# Compose crée automatiquement un réseau de projet : les services se joignent par leur nom (db, backend).
+# Les variables ${...} sont lues dans le fichier .env (copié depuis .env.example).
+
+services:
+  db:
+    image: postgres:17.12   # version mineure figée (constatée le 2026-12-15)
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}"
+      POSTGRES_DB: "${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Aucun "ports:" : la base n'est jamais publiée sur la machine hôte (cours p. 8).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Healthcheck HTTP ajouté en S2, avec la route /health (PLAN-SOCLE-001).
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8000"
+    # Healthcheck et dépendance « backend sain » ajoutés en S4 (PLAN-SOCLE-001).
+
+volumes:
+  pgdata:
