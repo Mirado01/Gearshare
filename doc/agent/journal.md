@@ -41,3 +41,24 @@ Une entrée par commande ou demande significative. Nous y notons seulement ce qu
   - frontière d'authentification, option A (ADR-002) ;
   - un seul plan pour tout le socle, avec une PR par étape.
 - **Pas de dépôt distant pour l'instant :** les « PR » seront préparées sous forme de branche et de description dans `doc/reviews/`. Le merge reste fait par nous.
+
+## 2026-12-15 — SOCLE-001 : fiche et plan (prompt 3, suite)
+
+- **Fiche :** `doc/features/SOCLE-001-socle-technique.md`, avec 15 AC. Hypothèse et métrique sont marquées « non applicables » plutôt qu'inventées.
+- **Plan :** `doc/implementation-plans/PLAN-SOCLE-001.md`, découpé en S1, S2, S3a, S3b, S4 et S5.
+- **Choix secondaires tranchés par l'agent** (fiche §7) :
+  - tests lancés dans le conteneur ;
+  - remise à zéro par `TRUNCATE` dès la première table ;
+  - pydantic-settings, argon2-cffi, PyJWT ;
+  - `requirements.txt` épinglés.
+- **Critique du reviewer :** `doc/reviews/PLAN-SOCLE-001-review.md`, avec 3 points critiques, 5 importants et 9 mineurs. Les 17 sont intégrés.
+- **Erreurs de l'agent dans la première version du plan, repérées par le reviewer :**
+  - `entrypoint.sh` aurait lancé uvicorn même pour `docker compose run backend pytest` ;
+  - `env.py` aurait migré la base de l'application pendant les tests ;
+  - `-e DATABASE_URL=` ne prouvait pas l'AC-4 ;
+  - les commandes `psql` utilisaient des variables inexistantes dans le shell hôte ;
+  - `run` sans `--build` aurait pu tester une image périmée ;
+  - la base de test était mise en place après le code qu'elle devait tester.
+- **Erreur de manipulation de l'agent :** une première tentative d'écriture dans le dossier temporaire a échoué, car le dossier n'existait pas. Aucun fichier du projet n'a été modifié par cette tentative ; elle a été refaite après création du dossier.
+- **Vérifications :** aucune exécution de code à ce stade, puisque le livrable est documentaire.
+- **STOP :** la fiche et le plan attendent notre validation. Compose v2 est à installer avant S1.
