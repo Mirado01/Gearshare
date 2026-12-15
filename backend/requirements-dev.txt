@@ -1,2 +1,5 @@
-# Dépendances de développement et de test (pytest ajouté en S2).
+# Dépendances de développement et de test (versions épinglées, résolues le 2026-12-15 sous Python 3.12.14).
 -r requirements.txt
+pytest==9.2.0
+# Client HTTP du TestClient : voie recommandée par starlette >= 1.6 (voir doc/adr/ADR-003).
+httpx2==2.18.1
