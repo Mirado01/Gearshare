@@ -148,6 +148,14 @@ La règle « route inconnue → 404 en JSON » n'est **pas** un AC, car elle ne 
   - `--no-deps` ne vaudra plus, car les tests auront besoin de la base.
 - **S4 :** le choix du client HTTP du frontend (`httpx` ou `httpx2`) sera soumis à notre validation [revue S2, point 1].
 
+**✅ S2 réalisée le 2026-12-15** (branche `chore/socle-s2-api`, sorties dans `doc/agent/journal.md`) :
+- rouge vérifié : 2 échecs pour la bonne cause (`assert 404 == 200`, `KeyError: '/health'`), les 2 tests de contrat déjà verts ;
+- vert : 4 tests passent ;
+- backend `healthy` (ExitCode 0), `/health` donne `{"status":"ok"}` (200), `/docs` donne 200 en HTML ;
+- contre-preuve : conteneur sans serveur `unhealthy` après 62 s (FailingStreak 5, `Connection refused`).
+
+Aucun écart avec cette section du plan.
+
 **AC couverts :**
 - AC-6 (partiel) : `test_health_retourne_200_et_statut_ok`, `curl` ;
 - AC-8 : `test_openapi_documente_la_route_health`, `test_docs_repond_200_en_html` ;
