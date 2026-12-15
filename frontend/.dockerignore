@@ -5,3 +5,5 @@ __pycache__/
 htmlcov/
 .venv/
 .env
+Dockerfile
+.dockerignore

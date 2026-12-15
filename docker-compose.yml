@@ -4,7 +4,7 @@
 
 services:
   db:
-    image: postgres:17
+    image: postgres:17.12   # version mineure figée (constatée le 2026-12-15)
     environment:
       POSTGRES_USER: "${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}"
