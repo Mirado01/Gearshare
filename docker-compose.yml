@@ -25,7 +25,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Healthcheck HTTP ajouté en S2, avec la route /health (PLAN-SOCLE-001).
+    # Sain = GET /health répond 2xx. L'image slim n'a pas curl : urllib lève une erreur sur 4xx/5xx
+    # ou si le serveur ne répond pas, ce qui fait échouer le contrôle.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   frontend:
     build: ./frontend
