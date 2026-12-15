@@ -1,14 +1,15 @@
 ---
-description: Analyse du dépôt, stabilisation du socle (Docker, sécurité, tests) et documentation de base
+description: Construit le socle technique GearShare depuis un dépôt vide (Docker, API, tests, base, frontend, sécurité), sans fonctionnalité métier
+argument-hint: <étape du plan socle, ex. S1>
 ---
-Objectif : amener le socle GearShare à un état conforme à @doc/cahier-des-charges.md, sans ajouter de fonctionnalité. Travaille sur une branche `chore/stabilisation-socle`.
+Contexte : nous partons d'un dépôt vide (décision consignée dans `doc/adr/ADR-000-depart-de-zero.md`). Le socle est décrit par `doc/features/SOCLE-001-socle-technique.md` et planifié dans `doc/implementation-plans/PLAN-SOCLE-001.md`. Objectif : un socle conforme à @doc/cahier-des-charges.md (sections 3 à 5), sans aucune règle métier.
 
-Phase A — Analyse en lecture seule. Décris : arborescence, services Compose, couches du backend, tables et migrations, frontend et appels API, authentification, tests existants (lance-les). Liste les écarts avec le cahier des charges et la stack (secrets en dur, accès DB depuis le frontend, règles métier mal placées, N+1, SQL concaténé, statuts incorrects, démarrage non reproductible), classés par gravité. Écris `doc/agent/analyse-initiale.md`. STOP : attends notre validation de la liste des écarts.
+Si la fiche ou le plan SOCLE-001 n'existent pas ou ne sont pas validés : rédige-les (même format que `/fiche` et `/plan`, sans signal/hypothèse/métrique, qui n'ont pas de sens pour de l'infrastructure), fais-les critiquer par le sous-agent `reviewer`, recopie sa critique dans `doc/reviews/`, puis STOP.
 
-Phase B — Démarrage reproductible. Fais fonctionner du premier coup `git clone` + `cp .env.example .env` + `docker compose up` : `.env.example` complet, Dockerfiles, 3 services, DNS interne, volume nommé pour PostgreSQL, healthchecks et `depends_on: service_healthy`, migrations Alembic automatiques, erreurs de config explicites. Prouve-le avec `docker compose down -v` puis `up --build` et des appels réels. Mets à jour `doc/runbook.md`. Commit.
+Sinon, réalise l'étape $ARGUMENTS du plan validé selon `/implementer` : branche `chore/socle-sN` depuis `main`, test avant le code dès qu'il y a du code Python, vérification par commande réelle pour l'infrastructure (sortie collée), un commit par lot, doc mise à jour (`doc/runbook.md`, `doc/architecture/`), journal, critique du reviewer sur le diff, PR sans merger. STOP à la fin de l'étape.
 
-Phase C — Audit sécurité (mots de passe, JWT, routes protégées, propriété des ressources, 401/403, champs exposés, injection SQL, secrets, cookie/CSRF). Écris `doc/agent/audit-securite-socle.md`. STOP : attends notre validation, puis corrige uniquement les constats validés, un commit et un test par correction.
+À chaque étape, indique la notion du cours appliquée (`doc/sources/synthese_cours_developpement_gearshare.pdf`, séances 0 à 5) et son utilité dans le projet.
 
-Phase D — Matrice d'autorisation (rôle × action × ressource → statut) dans `doc/architecture/matrice-autorisation.md`, puis un test par ligne (Given/When/Then) plus les cas token absent/invalide/expiré, 404, 422, 409, créneaux adjacents et chevauchants. Lance toute la suite avec couverture.
+Exigences de fin de socle : `git clone` + `cp .env.example .env` + `docker compose up` démarre les 3 services sains (healthchecks, `depends_on: service_healthy`), volume nommé pour PostgreSQL, DNS Compose, migrations Alembic appliquées automatiquement, erreurs de configuration explicites, suite pytest verte sur une base PostgreSQL de test isolée. Complète la section « Commandes du dépôt » de CLAUDE.md.
 
-Phase E — Documentation : `doc/architecture/` (diagrammes Mermaid, modèle de données), `doc/user-flows/` (les 5 parcours, en indiquant ce qui est implémenté et testé), `doc/README.md`. Ouvre la PR sans merger. Complète la section « Commandes du dépôt » de CLAUDE.md. Journalise dans `doc/agent/journal.md`.
+La matrice d'autorisation (`doc/architecture/matrice-autorisation.md`) n'est pas construite ici : elle naît avec FEATURE-001 et s'enrichit à chaque fonctionnalité, une ligne = un test.
