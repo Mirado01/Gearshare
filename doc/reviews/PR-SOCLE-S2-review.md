@@ -76,4 +76,20 @@ Verdict : la branche est mergeable après correction des points 1 et 2. Ce sont 
 
 ## Relecture humaine
 
-_À compléter par nous : date, éléments relus, remarques, décision de fusionner ou non._
+### Relecture humaine - 15 décembre 2026
+
+**Décision : validation de S2 sous réserve du maintien des vérifications effectuées.**
+
+J'ai examiné les tests de l'endpoint `/health`, la configuration pytest et le healthcheck Docker du backend.
+
+Les quatre tests couvrent le fonctionnement nominal de la route, son contrat OpenAPI, la documentation interactive et le comportement d'une route inconnue.
+
+J'ai également compris le rôle de la fixture `TestClient`, le traitement strict des avertissements et le compromis consistant à conserver les dépendances de test dans l'image actuelle.
+
+Le healthcheck Docker vérifie que l'API répond effectivement. Il ne garantit pas encore que la base de données fonctionne correctement ; cette vérification sera à intégrer lors de l'évolution de `/health` en S3.
+
+**Point de vigilance pour S3a :** la configuration et les migrations ne doivent pas être exécutées prématurément à l'importation de l'application ou à chaque création du client de test.
+
+Aucune modification supplémentaire ne me semble nécessaire pour le périmètre de S2.
+
+**Conclusion :** S2 peut être fusionnée dans `main`. S3a reste en attente d'une validation distincte.
