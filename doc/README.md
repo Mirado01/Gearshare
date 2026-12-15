@@ -10,6 +10,7 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-000](adr/ADR-000-depart-de-zero.md) : socle construit depuis zéro.
    - [ADR-001](adr/ADR-001-architecture-trois-services.md) : architecture à trois services et backend en couches.
    - [ADR-002](adr/ADR-002-frontiere-socle-authentification.md) : frontière entre socle et authentification.
+   - [ADR-003](adr/ADR-003-client-de-test-httpx2.md) : `httpx2` comme client du TestClient.
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
