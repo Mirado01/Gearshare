@@ -68,4 +68,27 @@ Fichiers : `/home/mirado/Projets/GearShare/backend/Dockerfile`, `/home/mirado/Pr
 
 ## Relecture humaine
 
-_À compléter par nous : date, ce que nous avons relu, remarques, décision de merger ou non._
+### Relecture humaine — 15 décembre 2026
+
+**Éléments examinés**
+
+Nous avons examiné les éléments suivants :
+- `docker-compose.yml` : présence des trois services, configuration du réseau, volume PostgreSQL et absence de port publié pour la base de données.
+- `backend/Dockerfile` et `frontend/Dockerfile` : versions des images Python, utilisateur non root et permissions sur `/app`.
+- `.env.example` et `.gitignore` : configuration d'exemple et absence de versionnement des secrets.
+- `doc/runbook.md` : instructions de démarrage et de vérification.
+
+Nous avons également pris connaissance des vérifications techniques rejouées par l'agent après ses corrections, notamment le démarrage des trois conteneurs, l'état sain de PostgreSQL, la persistance des données et les permissions d'écriture.
+
+**Remarques et décisions**
+
+1. **AC-3 :** nous acceptons la modification de la méthode de vérification. La commande `docker port $(docker compose ps -q db)` permet de vérifier les ports publiés du conteneur PostgreSQL sans dépendre du nom du projet. Le critère initial reste inchangé.
+2. **Dépendances transitives :** nous acceptons de reporter leur épinglage. Les dépendances directes sont fixées et les dépendances transitives pourront faire l'objet d'une décision ultérieure sur la reproductibilité complète du projet.
+3. **Permissions Docker :** nous acceptons le correctif `COPY --chown` après la reproduction du problème de permissions et la vérification de sa résolution.
+4. **Périmètre :** nous confirmons que l'absence de routes HTTP, de migrations et de tests pytest est volontaire à cette étape. Ces éléments seront traités dans les étapes suivantes.
+
+**Décision**
+
+Nous validons la PR S1 et autorisons sa fusion dans `main`.
+
+La relecture a été effectuée à partir des fichiers du projet, de la critique du reviewer et des résultats de vérification consignés dans le journal. Les vérifications techniques détaillées ont été exécutées par l'agent et leurs résultats ont été examinés dans le cadre de cette relecture.
