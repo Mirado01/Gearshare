@@ -50,7 +50,23 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8000"
-    # Healthcheck et dépendance « backend sain » ajoutés en S4 (PLAN-SOCLE-001).
+    environment:
+      # Adresse interne du backend, par son nom DNS Compose (cours p. 3) ; obligatoire (S4-D5).
+      BACKEND_URL: "http://backend:8000"
+    # S4-D1 : le conteneur backend est démarré avant le frontend, sans attendre qu'il soit sain.
+    # « service_healthy » est exclu (S3b-D6) : base en panne -> backend unhealthy -> frontend jamais
+    # démarré, et la page 503 (AC-12) ne pourrait pas s'afficher.
+    depends_on:
+      backend:
+        condition: service_started
+    # Sain = le frontend lui-même répond sur /health ; ce contrôle n'appelle JAMAIS le backend
+    # (fiche SOCLE-S4, § 13) : un backend arrêté ne rend pas le frontend unhealthy.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
 volumes:
   pgdata:

@@ -1,2 +1,4 @@
-# Dépendances de développement et de test (pytest ajouté en S4).
+# Dépendances de développement et de test (versions épinglées comme le backend, 2026-12-16, Python 3.12.14).
 -r requirements.txt
+pytest==9.2.0
+# httpx2 (client du TestClient, ADR-003) est une dépendance d'exécution depuis l'étape 3 de S4 : voir requirements.txt.

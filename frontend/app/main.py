@@ -1,9 +1,47 @@
 """Point d'entrée du frontend GearShare (application distincte du backend).
 
-S1 : application FastAPI sans aucune route. Les pages (Jinja2) et le client d'API
-sont créés en S4, après leurs tests (PLAN-SOCLE-001). Le frontend ne lira jamais la base.
+Le frontend présente les pages et appelle l'API REST ; il ne lit jamais la base
+(cours, séance 4, §5.1, p. 8). Rendu serveur avec Jinja2 (séance 4, §5.2, p. 8).
 """
 
-from fastapi import FastAPI
+from pathlib import Path
+
+import httpx2
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from app.api_client import BackendIndisponible, get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    """Santé du frontend seul : aucun appel au backend (PLAN-SOCLE-S4, T4).
+
+    `async def` sans entrée-sortie : servie par la boucle d'événements même si
+    le pool de threads est occupé par des appels vers un backend figé (T9).
+    """
+    return {"status": "ok"}
+
+
+@app.get("/", response_class=HTMLResponse)
+def accueil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> HTMLResponse:
+    """Page d'accueil : l'état de l'API vient d'un appel HTTP au backend (AC-11).
+
+    `def` : le client synchrone s'exécute dans le pool de threads (T9).
+    """
+    verifier_api(api)
+    return templates.TemplateResponse(request, "accueil.html", {})
+
+
+@app.exception_handler(BackendIndisponible)
+async def page_indisponible(request: Request, exc: BackendIndisponible) -> HTMLResponse:
+    """Page 503 au contenu fixe, identique pour toutes les causes (AC-12, S4-R3).
+
+    Seule BackendIndisponible est traitée ici : toute autre exception reste une 500.
+    `async def` sans entrée-sortie : n'attend pas un thread libre si le pool est occupé (T9).
+    """
+    return templates.TemplateResponse(request, "erreur.html", {}, status_code=503)

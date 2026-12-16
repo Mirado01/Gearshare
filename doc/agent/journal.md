@@ -936,3 +936,184 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Erreur de l'agent, corrigée sans conséquence :** la première boucle d'attente cherchait `(healthy)` dans la sortie de `docker compose ps` pour tous les services ; elle s'est arrêtée trop tôt sur le `(healthy)` de `db` alors que le backend était encore `starting`. Elle a été relancée en ne lisant que l'état du backend (`docker inspect`). Aucun contrôle n'a été validé à tort.
 - **État final :** les trois services tournent (backend et db `healthy`) ; branche propre à la fin de la vérification, avant l'ajout de cette entrée ; aucun commit, push ni fusion ; S4 non commencée.
 - **STOP :** entrée présentée pour validation humaine.
+
+## 2026-12-16 — S4 : fiche validée et sonde technique de S4-D2 (validé et commité sous `33d19b1`)
+
+- **Contexte :** branche `chore/socle-s4-frontend`, créée depuis `main` (`39b75ac`, fusion de S3b). La fiche `doc/features/SOCLE-S4-frontend-accueil.md` a été rédigée par l'agent, reprise après deux relectures humaines (précisions tracées dans son § 13), puis **validée par nous le 2026-12-16**. Ces étapes de rédaction n'avaient pas encore été consignées ici : nous avions demandé de ne modifier que la fiche.
+- **Demande :** vérification technique isolée de S4-D2 (`httpx2` seul, ou `httpx` + `httpx2`), sans modifier le dépôt, sans implémentation ni plan.
+- **Méthode réelle :**
+  - `pip index versions httpx2` et `pip index versions httpx` dans `gearshare-frontend` : dernières versions publiées `httpx2` 2.18.1 et `httpx` 0.29.0 ;
+  - deux images jetables `FROM gearshare-frontend:latest` (Python 3.12.14, FastAPI 0.168.1, starlette 1.10.0), construites dans le scratchpad, hors du dépôt : option a `pip install httpx2==2.18.1 && pip check` ; option b `pip install httpx==0.29.0 httpx2==2.18.1 && pip check`. `docker build` a affiché l'avis de dépréciation du constructeur classique (lien vers buildx), sans effet sur le résultat ;
+  - un même script de sonde, monté en lecture seule, exécuté par `docker run --rm -v …/scripts:/sonde:ro s4-d2-opt-X python -W error /sonde/sonde.py <httpx2|httpx>` (client synchrone) ;
+  - un second script pour l'option b (`croise.py`), sur l'usage croisé des deux bibliothèques ;
+  - les deux images ont ensuite été supprimées (`docker rmi`) ; aucun conteneur ni volume existant n'a été touché.
+- **Versions résolues :** option a : `httpx2` 2.18.1, `httpcore2` 2.18.1, `h11` 0.16.0, `idna` 3.22, `truststore` 0.10.5 ; option b : les mêmes, plus `httpx` 0.29.0, `httpcore` 1.0.9, `certifi` 2026.11.20. `pip check` : « No broken requirements found. » dans les deux cas.
+- **Contrôles réussis par les deux options** (option a : `14 OK, 0 ECHEC` ; option b : les mêmes 14, code de sortie 0, aucun avertissement sous `-W error`) :
+  - `MockTransport` 200, 500, 503 : statut et JSON exacts, appel `GET http://backend:8000/health` ;
+  - `raise_for_status()` sur 503 : `HTTPStatusError` ; redirection 307 non suivie (historique vide) ; corps 200 non JSON : `json.decoder.JSONDecodeError` ;
+  - connexion refusée `127.0.0.1:1` : `ConnectError` (0,04 s avec `httpx2`, 0,03 s avec `httpx`) ;
+  - serveur qui accepte sans répondre, `timeout=1` : `ReadTimeout` en 1,01 s ; `192.0.2.1`, `timeout=1` : `ConnectTimeout` en 1,01 s ;
+  - classe commune : `ConnectError > NetworkError > TransportError > RequestError > HTTPError` et `…Timeout > TimeoutException > TransportError > …` ;
+  - `TestClient` de FastAPI avec une application de test jouet (une route écrite pour la sonde, **pas le frontend réel**) : elle répond 200 si le backend simulé répond 200 ; 503 pour 500, 503 et connexion refusée. `starlette.testclient utilise le module : httpx2` dans les deux images.
+- **Risque reproduit avec l'option b :**
+  - `httpx.ConnectError est httpx2.ConnectError ? False ; isinstance(httpx.ConnectError(), httpx2.TransportError) = False` ;
+  - une route de l'application de test jouet qui utilise le client `httpx` mais intercepte `httpx2.TransportError` : `statut renvoyé par le frontend : 500 ; corps : 'Internal Server Error'` (libellé imprimé par le script ; « frontend » y désigne l'application jouet) ;
+  - client `httpx` avec un `MockTransport` de `httpx2` : `AssertionError` sans message, levée par `assert isinstance(response.stream, SyncByteStream)` (`httpx/_client.py`, l. 1016). Ce contrôle est compté « ECHEC » dans le bilan de la sonde de l'option b (`15 OK, 1 ECHEC`) : c'est le risque recherché, pas un défaut de la sonde.
+- **Erreur de l'agent, corrigée avant exécution :** la première version du contrôle « redirection » contenait une expression sans sens (`r.next_request is not None and False`) ; elle a été remplacée par `is_redirect` et la longueur de l'historique avant le premier lancement.
+- **Limites :** application jouet, pas le vrai frontend ; client synchrone seul ; délai de connexion vers `192.0.2.1` dépendant du réseau ; la maturité de `httpx2` n'est pas mesurable par une sonde ; les scripts sont restés dans un dossier temporaire (scratchpad), ils ne sont pas versionnés : la sonde **n'est pas reproductible à l'identique** depuis le dépôt, seuls les commandes et les résultats sont consignés ici.
+- **Avis de l'agent :** option a techniquement plus fiable (mêmes résultats, une seule hiérarchie d'exceptions, pas de confusion possible) ; l'option b garde l'avantage de l'ancienneté de `httpx`.
+- **Décision humaine (2026-12-16) :** S4-D2, option a : `httpx2==2.18.1` seul pour le client HTTP du frontend et le `TestClient`. Justifications : une seule hiérarchie d'exceptions, un seul écosystème de transports, risque de confusion reproduit avec l'option b, cohérence avec ADR-003. Risque résiduel : jeunesse de `httpx2`.
+- **Documentation (ce lot) :**
+  - nouvel ADR-006 ; le numéro 005 reste réservé à « hachage et JWT » (S5), comme l'annoncent ADR-004 et PLAN-SOCLE-001. Numéro ADR-006 validé par nous le 2026-12-16.
+  - fiche : statut, D2 « Validée », ambiguïté 2 résolue, § 13 ;
+  - `doc/README.md` : ADR-006 ajouté à l'index.
+- **Non fait :** aucune dépendance ajoutée, aucun code, pas de plan S4 ; D1, D3, D4 et D5 non tranchées ; AC-1, AC-11 et AC-12 inchangés.
+- **STOP :** diff présenté pour validation ; pas de commit, pas de push, pas de fusion.
+
+## 2026-12-16 — S4 : plan d'implémentation et critique du reviewer (non commité, en attente de validation)
+
+- **Demande :** après la validation du commit `33d19b1`, préparer le plan d'implémentation de S4 dans `doc/implementation-plans/PLAN-SOCLE-S4-frontend-accueil.md`, le faire relire par le sous-agent `reviewer`, intégrer les remarques pertinentes, documenter les désaccords ; corriger le titre obsolète de l'entrée S4-D2. Ni code, ni dépendance, ni commit ; D1, D3, D4 et D5 non tranchées ; AC-1, AC-11 et AC-12 inchangés.
+- **Préparation :** commande `/plan` (compétence du dépôt) ; relecture de la fiche validée, de CLAUDE.md, de PLAN-SOCLE-001 (section S4 d'origine), d'ADR-003, ADR-004 et ADR-006, du frontend actuel et des modèles du backend (`config.py`, `check_config.py`, `entrypoint.sh`, `tests/conftest.py`, `pytest.ini`, requirements). Constaté : les tests du backend vident déjà le cache de `get_settings()` (`backend/tests/test_config.py`).
+- **Plan initial :** 7 étapes (outillage et `/health` ; configuration `BACKEND_URL` ; client d'API et accueil ; page 503 ; healthcheck et relation Compose ; documentation ; revue PR), tableau des décisions ouvertes et de leurs conséquences, choix secondaires T1 à T8, points d'arrêt, traçabilité, risques. Le plan remplace pour S4 la section S4 d'origine de PLAN-SOCLE-001, qui n'est pas modifiée.
+- **Critique du reviewer** (recopiée telle quelle dans `doc/reviews/PLAN-SOCLE-S4-review.md`) : 1 critique, 7 importants, 10 mineurs. Le reviewer a exécuté des sondes dans des conteneurs jetables, hors du dépôt ; leurs sorties sont dans sa revue, l'agent ne les a pas refaites. Points principaux :
+  - C1 : remplacer le client entier dans les tests rendait la preuve d'AC-11 tautologique et permettait un faux vert par un vrai appel réseau ;
+  - I1 : synchrone ou asynchrone non précisé, avec un risque pour l'indépendance du healthcheck ;
+  - I2 à I6 : normalisation de `BACKEND_URL`, JSON qui n'est pas un objet, preuve de « sans accès à la base », journalisation promise par la fiche, combinaison D3 b et D4 Q2 a ;
+  - I7 : deux tests ne pouvaient pas être rouges ;
+  - m1 : l'ancienne signature de `TemplateResponse` lève une `TypeError` en starlette 1.10.0, et non un avertissement comme le plan le supposait (erreur de l'agent dans S4-R9).
+- **Intégration par l'agent :** toutes les remarques sont intégrées (marques `[rS4, …]` dans le plan), sauf une partie de m7 : le test depuis un clone propre reste prévu pour la vérification finale du socle en S5, comme l'annonce PLAN-SOCLE-001. Raison et tableau des suites dans la revue. Nouveaux choix secondaires : T1 réécrit (seul le transport est injecté), T9 (`GET /` en `def` avec client synchrone, `GET /health` en `async def`). Les décisions D1, D3, D4 et D5 restent ouvertes ; leurs combinaisons sont signalées sans être tranchées.
+- **Journal :** le titre de l'entrée S4-D2 indique maintenant « validé et commité sous `33d19b1` ».
+- **Non fait :** aucun code, aucune dépendance, aucune implémentation ; aucun commit, push ni fusion.
+- **STOP :** plan, revue et diff présentés pour notre validation.
+
+## 2026-12-16 — S4 : corrections ciblées du plan, décisions D1 à D5, étape 1 (non commité, en attente d'autorisation)
+
+- **Corrections du plan, à notre demande :**
+  - cohérence entre D3, D4 Q2 et AC-12 : aucune combinaison ne produit une 500 ;
+  - interception limitée : `httpx2.TransportError` et décodage JSON seulement, pas de `except Exception` ;
+  - AC-1 noté « partiellement vérifié » en S4, le test depuis un clone propre étant reporté à S5.
+
+  Aucune nouvelle investigation.
+- **Décisions prises par nous le 2026-12-16 :** D1 `service_started` ; D3 a (page 503) ; D4 Q1 5 s ; D4 Q2 a ; D5 Q1 `pydantic-settings` ; D5 Q2 validation au démarrage ; pas d'extension d'AC-4 au frontend ; T5 : 404 JSON par défaut conservée. L'agent les a reportées dans le plan (§ 3, statut « validé par nous ») et dans la fiche (§ 8 et en-tête).
+- **Étape 1 (TDD) :**
+  - fichiers : `frontend/pytest.ini` (`filterwarnings = error`), `tests/__init__.py`, `tests/conftest.py`, `tests/test_sante.py` ;
+  - `requirements-dev.txt` : `pytest==9.2.0`, `httpx2==2.18.1`, mêmes versions que le backend (ADR-003, ADR-006) ;
+  - en-tête de `requirements.txt` corrigé (`httpx2`) ;
+  - `GET /health` en `async def` dans `app/main.py`.
+- **Rouge (avant le code) :** `docker compose run --build --rm --no-deps frontend pytest -v` → `1 failed, 1 passed in 0.04s`.
+  - `test_health_frontend_repond_200_json` échoue avec `assert 404 == 200` : c'est la bonne raison.
+  - `test_route_inconnue_retourne_404` passe : test de caractérisation, vert attendu.
+- **Vert :** même commande → `2 passed in 0.02s`. `pip check` → `No broken requirements found.` `docker compose up --build -d` : `curl localhost:8080/health` → `{"status":"ok"} 200`. Le frontend est `Up` (sans healthcheck avant l'étape 5) ; `db` et `backend` sont `healthy`.
+- **Non fait :** aucun commit (autorisation attendue), aucun push ni merge ; étapes 2 à 7 non commencées.
+
+## 2026-12-16 — S4 : commits du plan et de l'étape 1, étape 2 (étape 2 non commitée, en attente d'autorisation)
+
+- **Commits autorisés par nous :** `ced8703` (`docs(s4): plan validé, revue du reviewer et décisions D1 à D5`) et `e282ca9` (`chore(frontend): outillage de test et santé du frontend`). Dépôt propre ensuite ; aucun push ni merge.
+- **Étape 2 (TDD) :**
+  - `frontend/tests/test_config.py` (10 cas) écrit d'abord.
+  - **Rouge :** `docker compose run --build --rm --no-deps frontend pytest -v` → erreur de collecte `ImportError: cannot import name 'check_config' from 'app'`. Le rouge est réel mais global, à la collecte : les modules n'existaient pas encore.
+  - **Code :**
+    - `frontend/app/config.py` : `HttpUrl` avec un validateur qui refuse identifiants, requête, fragment et chemin ;
+    - `frontend/app/check_config.py` : même forme que celui du backend, sans afficher la valeur reçue ;
+    - `frontend/entrypoint.sh` et `ENTRYPOINT` du `Dockerfile` ;
+    - `pydantic-settings==2.16.4` dans `frontend/requirements.txt`, même version que le backend ;
+    - `docker-compose.yml` : `BACKEND_URL: "http://backend:8000"` pour le frontend, et commentaire S4 remplacé.
+  - **Vert :** `12 passed in 0.05s`.
+- **Vérifications :**
+  - `pip check` → `No broken requirements found.` ;
+  - `docker compose run --rm --no-deps -e BACKEND_URL= frontend true` → `Configuration invalide : BACKEND_URL — valeur mal formée (URL http ou https attendue)`, code 1 ;
+  - même commande avec une URL à identifiants → `Configuration invalide : BACKEND_URL — identifiants interdits dans l'URL`, code 1, mot de passe témoin non affiché ;
+  - `docker compose up --build -d` puis `curl localhost:8080/health` → `{"status":"ok"} 200`.
+  - La variable absente n'a été vérifiée que par pytest, pas sur le conteneur.
+- **Non fait :** aucun commit de l'étape 2 (autorisation attendue) ; étapes 3 à 7 non commencées.
+
+## 2026-12-16 — S4 : étapes 3 à 5 (commits autorisés par nous pour chaque étape après ses tests)
+
+- **Étape 2 commitée :** `286de71` (`feat(frontend): configuration BACKEND_URL`), avec notre autorisation. Nous avons aussi autorisé les commits des étapes 3 à 5 après leurs tests et vérifications ; aucun push ni merge.
+- **Étape 3 (TDD) :**
+  - Écrits d'abord : `tests/conftest.py` (seul le transport est simulé, `BACKEND_URL=http://backend-simule.test:8000`, garde *autouse* qui fait échouer tout appel non simulé) et `tests/test_accueil.py` (AC-11, délai, redirections, santé avec simulation hostile).
+  - **Rouge :** chargement de `conftest.py` impossible, `ModuleNotFoundError: No module named 'app.api_client'`. Comme à l'étape 2, le rouge est global.
+  - **Code :**
+    - `app/api_client.py` : `get_transport`, `construire_client` (délai 5, `follow_redirects=False`), dépendance `yield`, `verifier_api` ;
+    - templates `base.html` et `accueil.html` ;
+    - `GET /` en `def` avec `TemplateResponse(request, …)` ;
+    - `jinja2==3.1.6` ajouté ; `httpx2==2.18.1` déplacé de `requirements-dev.txt` vers `requirements.txt`.
+  - **Vert :** `16 passed in 0.20s`.
+  - `pip check` → `No broken requirements found.` ; Jinja2 3.1.6 et MarkupSafe 3.0.4 installés.
+  - **Pile réelle :** `curl localhost:8080/` → 200, avec la ligne `<p>État du service : API disponible.</p>`.
+  - **État intermédiaire connu (plan, m5) :** un backend arrêté donnerait une 500 jusqu'à l'étape 4.
+- **Étape 3 commitée :** `4e1e3e1` (`feat(frontend): client d'API et page d'accueil`).
+- **Étape 4 (TDD) :**
+  - Écrits d'abord : 14 cas dans `tests/test_accueil.py` (injoignable, 500, délai dépassé, backend 503 selon D3 a, six réponses inattendues selon D4 Q2 a, absence de détail interne, journalisation sans corps).
+  - **Rouge :** `14 failed, 16 passed in 2.47s`, pour la bonne raison : l'exception de transport remonte, ou la page renvoie 200 au lieu de 503.
+  - Les imports, d'abord ajoutés au milieu du fichier de test, ont été regroupés en tête avant l'écriture du code.
+  - **Code :**
+    - `BackendIndisponible` ;
+    - `verifier_api` n'intercepte que `httpx2.TransportError` et l'erreur de décodage JSON (`ValueError`), sans `except Exception` ;
+    - logger `gearshare.frontend.api` au niveau WARNING ;
+    - gestionnaire global limité à `BackendIndisponible` ;
+    - template `erreur.html` au contenu fixe.
+  - **Vert :** `30 passed in 0.52s`.
+  - Le premier texte de la page 503 était maladroit. Reformulé : « GearShare : service momentanément indisponible ». Suite relancée : `30 passed in 0.50s`.
+  - Vérifications réelles reportées à l'étape 5, comme le prévoit le plan.
+- **Étape 4 commitée :** `1b646e3` (`feat(frontend): page d'erreur si backend indisponible`).
+- **Étape 5 :**
+  - `docker-compose.yml` : healthcheck du frontend (T6, qui n'appelle jamais le backend) et `depends_on: backend: condition: service_started` (S4-D1) ; `docker compose config --quiet` → OK.
+  - Pas de test pytest (infrastructure). Vérification réelle, sans aucune commande destructive (sorties réelles) :
+    1. **AC-1, vérification partielle** (dépôt de travail et volumes existants, pas un clone propre ; complétée en S5) : `docker compose up --build -d --wait` → db, backend, frontend `Healthy`. `docker inspect` par service : `healthy` ×3. Le « code 0 » affiché par la commande était celui de `tail` ; il n'a pas servi de preuve.
+    2. **AC-11 :**
+       - `curl localhost:8080/` → 200, `<p>État du service : API disponible.</p>` ;
+       - le journal du backend montre `172.24.0.3:48828 - "GET /health HTTP/1.1" 200 OK`, et 172.24.0.3 est l'adresse du conteneur frontend ;
+       - `pip list` du frontend : ni psycopg ni sqlalchemy.
+       - **Erreur de méthode de l'agent, détectée et corrigée :** `docker compose config frontend` affiche aussi les services dont le frontend dépend (depuis `depends_on`). Les `DATABASE_URL` et `POSTGRES_*` listés étaient ceux de `backend` et `db` (valeurs de démonstration de `.env.example`). Contrôle refait par `docker compose exec frontend env` : seule `BACKEND_URL=http://backend:8000` est présente.
+    3. **AC-12 et indépendance :**
+       - `docker compose stop backend` → `curl /` 503, page « GearShare : service momentanément indisponible », sans trace de pile ;
+       - frontend relevé toutes les 10 s de t+0 à t+70 s : `healthy FailingStreak=0`, `/health` → 200 ;
+       - `docker compose ps -a` : backend `Exited (0)`, frontend `Up (healthy)` ;
+       - journal du frontend : `backend indisponible : ConnectError` ;
+       - `docker compose start backend`.
+    4. **D3 a :** `docker compose stop db` → `curl /` 503 (page 503), journal `backend indisponible : statut 503` ; `docker compose start db` → retour à 200.
+    5. **Délai et backend figé :**
+       - `docker compose pause backend` → `GET /` 503 en 5,28 s ; cinq `GET /` concurrents → 503 en 5,12 à 5,15 s ;
+       - pendant la pause, `/health` du frontend → 200 en 0,0037 s, frontend `healthy FailingStreak=0` ;
+       - journal : 6 × `ReadTimeout` (et la ligne `statut 503` du point 4) ;
+       - `unpause` → 200.
+    6. **D1 a :** après `docker compose stop`, `docker compose up -d frontend` a démarré aussi le backend (`backend running`), puis `up -d --wait` → trois `healthy`.
+  - Aucun comportement contraire à la fiche : le point d'arrêt n° 4 du plan n'a pas été déclenché.
+- **Étape 5 commitée :** `9ef3eb1`.
+- **Étape 6 (autorisée par nous avec l'étape 7) :**
+  - `doc/architecture/architecture.md` créé : diagrammes des trois services et de la page 503, lien vers `backend-donnees.md` ;
+  - `doc/runbook.md` : état S4, ligne du frontend, tests du frontend, section « Frontend », choix techniques de S4, dépannage ;
+  - `doc/README.md` : lien vers l'architecture ;
+  - plan : § 11 « S4 réalisée » (commits, écarts, constats).
+  - Aucune nouvelle vérification exécutée : la documentation reprend les sorties déjà consignées ci-dessus.
+- **Étape 6 commitée :** `31d96dd` (`docs: architecture des trois services et bilan de S4`).
+- **Étape 7, revue de PR :**
+  - Le sous-agent `reviewer` a relu `main...HEAD` ; sa revue est recopiée telle quelle dans `doc/reviews/PR-SOCLE-S4-review.md`.
+  - Il a relancé la suite (`30 passed in 0.42s`) et fait deux sondes dans des conteneurs jetables. L'agent ne les a pas refaites.
+  - Résultat : 0 bloquant, 1 important, 8 mineurs. **I1** : `httpx2.DecodingError` (corps compressé invalide) n'hérite pas de `TransportError` et produit une 500, contrairement à D4 Q2 a et à deux phrases de la documentation. C'est une erreur de l'agent : la hiérarchie des exceptions de `httpx2` n'avait pas été vérifiée.
+  - Suites proposées par l'agent, non appliquées.
+- **Non fait :** aucune correction du code ni de la documentation relue ; revue et journal non commités ; aucun push ni merge.
+- **STOP :** revue de PR présentée pour notre décision (points d'arrêt n° 5 du plan et n° 5 de CLAUDE.md).
+
+## 2026-12-16 — S4 : corrections de la revue de PR (validées par nous)
+
+- **Décision :** nous avons validé toutes les suites proposées (I1, m1 à m8), y compris l'élargissement d'I1 à `httpx2.RequestError`.
+- **Code (TDD) :**
+  - Tests ajoutés d'abord. **Rouge :** `3 failed, 32 passed in 0.90s`.
+    - `corps_compresse_invalide` échouait avec `httpx2.DecodingError: Error -3 while decompressing data` ;
+    - `requete_vide` et `fragment_vide` échouaient parce que ces URL étaient acceptées.
+    - Les deux nouveaux cas de journalisation (m6) étaient déjà verts : tests de caractérisation.
+  - Corrections : `except httpx2.RequestError` (I1) ; `query is not None or fragment is not None` (m1) ; `async def page_indisponible` (m3).
+  - **Vert :** `35 passed in 0.52s`.
+  - Ensuite, une espace a été corrigée dans un commentaire de `config.py`, sans relancer la suite avant le commit. La relance finale couvre ce changement.
+  - **Commit :** `7cff248` (`fix(frontend): corrections de la revue de PR S4`).
+- **Documentation :**
+  - m2 : limite « JSON très imbriqué » consignée (plan § 3 et § 9, `architecture.md`) ;
+  - m4 : runbook, « non relevé » pour l'état du frontend pendant `stop db` ;
+  - m5 : « 10 cas » au lieu de « 11 cas » ; hash `31d96dd` ajouté au plan § 11 ;
+  - m7 : lecture de `BACKEND_URL` insensible à la casse, notée dans le runbook ;
+  - m8 : date de l'en-tête de `frontend/requirements.txt` corrigée ;
+  - I1 : phrases du plan (étape 4) et d'`architecture.md` alignées sur `RequestError` ;
+  - revue de PR : section « Suites données » mise à jour.
+- **STOP :** résultat final présenté pour notre validation ; aucun push ni merge.

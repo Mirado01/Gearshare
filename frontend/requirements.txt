@@ -1,3 +1,9 @@
-# Dépendances d'exécution du frontend (Jinja2 et httpx ajoutés en S4) (versions épinglées, résolues le 2026-12-15 sous Python 3.12.14).
+# Dépendances d'exécution du frontend (versions épinglées sous Python 3.12.14 : fastapi et uvicorn résolues le 2026-12-15 ; pydantic-settings, jinja2 et httpx2 le 2026-12-16, en S4).
 fastapi==0.168.1
 uvicorn==0.57.0
+# Lecture et validation de BACKEND_URL (S4-D5), même version que le backend.
+pydantic-settings==2.16.4
+# Rendu serveur des pages (cours, séance 4, §5.2, p. 8).
+jinja2==3.1.6
+# Client HTTP vers l'API du backend, et du TestClient (S4-D2, ADR-006).
+httpx2==2.18.1

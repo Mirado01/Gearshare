@@ -12,16 +12,17 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-002](adr/ADR-002-frontiere-socle-authentification.md) : frontière entre socle et authentification.
    - [ADR-003](adr/ADR-003-client-de-test-httpx2.md) : `httpx2` comme client du TestClient.
    - [ADR-004](adr/ADR-004-acces-aux-donnees-et-migrations.md) : accès aux données, configuration et migrations.
+   - [ADR-006](adr/ADR-006-client-http-frontend-httpx2.md) : `httpx2` seul comme client HTTP du frontend (S4-D2). ADR-005 est réservé à « hachage et JWT » (S5).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
-8. [`architecture/`](architecture/) : [backend, accès aux données et migrations](architecture/backend-donnees.md).
+8. [`architecture/`](architecture/) : [les trois services, page d'accueil et page 503](architecture/architecture.md) (S4) ; [backend, accès aux données et migrations](architecture/backend-donnees.md).
 9. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
 
 ## À venir
 
-- `architecture/` : diagramme des trois services (S4), modèle de données, matrice d'autorisation.
+- `architecture/` : modèle de données, matrice d'autorisation.
 - `user-flows/` : parcours utilisateurs.
 - `retour-experience.md` : bilan honnête de l'usage de l'agent.
 
