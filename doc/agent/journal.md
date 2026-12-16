@@ -1198,3 +1198,19 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `docker compose --env-file <copie de .env sans JWT_SECRET> config` → `required variable JWT_SECRET is missing a value: Variable JWT_SECRET manquante : copiez .env.example vers .env`. La copie temporaire a été supprimée.
   - `docker compose up --build -d --wait` → trois `healthy` ; `/health` → 200.
 - **Non fait :** aucun commit (autorisation attendue), aucun push ni merge ; étapes 2 à 7 non commencées ; FEATURE-001 non commencée.
+
+## 2026-12-16 — S5 : commits de l'étape 1, étape 2 (hachage argon2)
+
+- **Autorisation (nous) :** commits de l'étape 1 selon le découpage proposé, puis commits des étapes 2 à 6 dès que leurs tests et vérifications passent ; aucun push ni merge ; ne jamais commiter `.env` ni une vraie clé ; signaler clairement que la clé de démonstration ne sert pas en production ; arrêt en cas de problème important.
+- **Étape 1 :**
+  - avertissement de `.env.example` renforcé avant le commit (« clé de DÉMONSTRATION, publique (versionnée) : NE JAMAIS L'UTILISER EN PRODUCTION ») ;
+  - contrôle avant commit : `.env` absent de l'index, 0 occurrence de la clé locale dans le diff indexé ;
+  - commits `9748151` (docs) et `1986e2d` (feat).
+- **Étape 2 (TDD) :**
+  - Tests d'abord : `backend/tests/test_passwords.py`, 6 cas (AC-13 et T3).
+  - **Rouge 1, global :** `ModuleNotFoundError: No module named 'argon2'`.
+  - Dépendance ajoutée seule, `argon2-cffi==25.1.0`. `pip check` → `No broken requirements found.` Dépendances transitives non épinglées : `argon2-cffi-bindings 26.2.0`, `cffi 2.1.1`, `pycparser 3.12`.
+  - **Rouge 2, global :** `ModuleNotFoundError: No module named 'app.security'`.
+  - **Code :** `app/security/__init__.py` ; `app/security/passwords.py` avec `hash_password`, `verify_password` et l'exception `HacheIllisible`. Seule `VerifyMismatchError` donne `False`, interceptée avant `VerificationError`, dont elle hérite. Le message de `HacheIllisible` est fixe.
+  - **Vert :** `63 passed in 16.27s`.
+  - **Vérification réelle :** pour les deux hachés illisibles, la trace complète, cause d'argon2 comprise, ne contient pas le haché (`False`, `False`).
