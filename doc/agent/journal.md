@@ -583,3 +583,59 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **Prompt :** nous validons S3a (test m2, critères AC-4 et AC-10). Nous confirmons que m5 reste non implémenté, que la cause du volume vide reste inconnue, que 38 tests passent et que la branche n'est pas fusionnée. Nous demandons de compléter la section « Relecture humaine » de la revue sans modifier les deux reviews précédentes.
 - **Fait :** l'agent a rédigé la section « Relecture humaine » de `doc/reviews/PR-SOCLE-S3a-review.md`, à partir de notre message. Il n'a lancé aucun nouveau test : les résultats cités sont ceux de l'entrée précédente.
 - **STOP :** fusion à faire par nous ; S3b n'est pas commencée.
+
+## 2026-12-16 — S3b : préparation (fiche, plan, critique du reviewer)
+
+- **Prompt :** recopié dans `doc/agent/prompts/2026-12-16-s3b-preparation.md`. Préparer S3b sans implémenter, sans modifier de code, sans passer à « S3c » ; STOP après la critique du plan.
+- **État initial :** `main` à `96823de` (fusion de S3a), propre. Branche `chore/socle-s3b-health-db` créée ; aucun commit.
+- **Constat :** PLAN-SOCLE-001 ne contient pas d'étape S3c (S1, S2, S3a, S3b, S4, S5). Signalé dans la fiche (§ 6).
+- **Sources relues :** CLAUDE.md, cahier des charges, SOCLE-001 (AC-6, AC-7, AC-8, AC-11, AC-12), section S3b validée du plan, revues PLAN-SOCLE-001 (points 7, 12, 14, 15), PLAN S2 (point 7), PR S2 (point 8), PR S3a (point 4), ADR-004. Pour le cours, texte extrait par `pdftotext -layout` (scratchpad) ; passages utilisés : p. 4 (tableau des statuts, sans 503), p. 5 (§2.6, §2.7), p. 6 (§3.6), p. 8 (§4.4), p. 9 (§5.3), p. 18.
+- **Sondes de l'agent** (scratchpad, `docker compose run --rm --no-deps ... backend`, dépôt et pile inchangés) :
+  - `sonde_connexion.py`, premier lancement : `hote inconnu (.invalid)` → `OperationalError en 0.04s` ; `port ferme sur db` → `0.00s` ; puis plus aucune sortie pour `10.255.255.1` **sans** `connect_timeout` : le script a été interrompu par `timeout 60`.
+  - Second lancement, sans ce cas : `.invalid` 0.03s ; port fermé 0.00s ; `IP non routee, connect_timeout=2` (adresse **10.255.255.1**) → `OperationalError en 2.00s (ConnectionTimeout)` ; session : `rollback=False -> commit OK, in_transaction=False` et `rollback=True -> commit OK, in_transaction=False`.
+  - `sonde_503.py` : `/health 200 {'status': 'ok', 'database': 'ok'}` ; `/health?ok=false 503 {'status': 'degraded', 'database': 'unavailable'}` ; `/mauvais 503` avec le champ en trop retiré ; OpenAPI : `200` et `503` → `HealthRead`.
+  - Adresse **192.0.2.1** (RFC 5737), commande en ligne (non conservée en fichier, d'où le point m3 du reviewer) :
+    ```
+    docker compose run --rm --no-deps backend sh -c 'for a in "" "?connect_timeout=2"; do timeout 15 python -W error -c "
+    import time,sys
+    from sqlalchemy import create_engine,text
+    from sqlalchemy.exc import OperationalError
+    u=\"postgresql+psycopg://u:p@192.0.2.1:5432/x_test$a\"
+    d=time.monotonic()
+    try:
+        create_engine(u).connect()
+    except OperationalError as e:
+        print(\"[$a]\", type(e.orig).__name__, round(time.monotonic()-d,2), \"s\")
+    "; echo "[$a] code sortie=$?"; done'
+    ```
+    Sortie : `[] code sortie=124` ; `[?connect_timeout=2] ConnectionTimeout 2.08 s` ; `[?connect_timeout=2] code sortie=0`.
+- **Documents produits (non commités) :**
+  - `doc/features/SOCLE-S3b-sante-base.md` ;
+  - section S3b de PLAN-SOCLE-001 réécrite, et lignes AC-6, AC-7 et AC-8 du tableau de traçabilité ;
+  - prompt ;
+  - `doc/reviews/PLAN-SOCLE-S3b-review.md`.
+- **Critique du reviewer :** 0 critique, 4 importants, 11 mineurs ; recopiée telle quelle, puis intégrée en totalité.
+- **Erreurs de l'agent relevées par le reviewer :**
+  - **I4 :** citation du cours élargie (« une erreur » au lieu d'« une absence de ressource ») : notre extension était présentée comme une règle du professeur.
+  - **I2 :** « `connect_timeout` borne le pire cas », alors que la résolution DNS n'est pas couverte.
+  - **I1 :** test du `rollback()` incapable d'échouer, alors que la propre sonde de l'agent le montrait.
+  - **I3 :** passage `unhealthy` présenté comme « voulu », alors que c'est une décision encore ouverte.
+  - **m3 :** sonde `192.0.2.1` non conservée, et les adresses mêlées dans le tableau.
+  - **m4 :** « plus de 60 s » au lieu des 130 s par défaut de psycopg.
+- **Vérification par l'agent des affirmations du reviewer sur psycopg :** `conninfo.py:23` `_DEFAULT_CONNECT_TIMEOUT = 130` ; `conninfo.py:147-149` (minimum 2 s) ; `_conninfo_attempts.py:45,102` (`getaddrinfo` avant les tentatives).
+- **Aucun code modifié, aucune implémentation.**
+- **STOP :** en attente de notre validation. Décisions à prendre : S3b-D1 (reconfirmer le 503 et le texte de CLAUDE.md), S3b-D3 (`connect_timeout=2`), S3b-D6 (`unhealthy`), les deux critères complémentaires d'AC-7, et l'acceptation de la limite R3 (base gelée).
+
+## 2026-12-16 — S3b : décisions humaines et commit de préparation
+
+- **Prompt :** recopié dans `doc/reviews/PLAN-SOCLE-S3b-review.md`, « Relecture humaine ».
+- **Décisions humaines :**
+  - D1 (503), D3 (`connect_timeout=2`, limites documentées) et D6 (`unhealthy`, avec la consigne pour S4) sont approuvées ;
+  - les deux critères complémentaires d'AC-7 sont approuvés, le délai seulement pour la tentative de connexion TCP testée ;
+  - R3 est hors périmètre ;
+  - la fiche et le plan sont validés.
+- **Intégration par l'agent :** fiche (statut, § 3, § 6, § 7 et nouveau § 8), plan (statut, décisions, commit 1 « ce que le test prouve », commit 2b, R3, section S4 marquée « à revoir »), ADR-004 (« Complément S3b » : D1, D3 avec ses limites, D6), revue du plan (relecture humaine et suites).
+- **Erreur de l'agent :** une première tentative de mise à jour du plan a échoué sur une assertion. Le texte cherché contenait un gras absent du fichier. Le script écrivant seulement à la fin, aucune modification partielle n'a été écrite. Corrigé en relisant la ligne exacte.
+- **CLAUDE.md non modifié** : sa mise à jour (503) est prévue au commit 2b, selon notre consigne.
+- **Aucun code modifié.** Commit de préparation documentaire sur `chore/socle-s3b-health-db`.
+- **STOP :** validation humaine attendue avant le commit 1 (délai de connexion, TDD).
