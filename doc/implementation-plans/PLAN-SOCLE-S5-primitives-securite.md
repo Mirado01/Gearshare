@@ -208,6 +208,7 @@ Voir la fiche, § 9.
 | 2 — hachage argon2 | `2fb1f38` | `63 passed` ; haché absent de la trace complète |
 | 3 — JWT | `9a72dad` | `77 passed` ; trois mutations détectées par les tests |
 | 4 — couverture | `787624f` | backend 99 % (`77 passed`), frontend 97 % (`35 passed`) |
-| 5 — documentation | commit de cette étape (voir `git log`) | liens vérifiés |
+| 5 — documentation | `6c61786` | liens vérifiés |
+| 6 — clone propre (a1) | commit de cette étape (voir `git log`) | **hash vérifié `6c61786`** : `.env` identique à `.env.example`, trois `healthy`, `0001 (head)`, backend `77 passed`, frontend `35 passed`, `/health` 200, `/` 200 « API disponible » ; seul `gearshare-verif` supprimé, `gearshare_pgdata` intact |
 
 **Écart au plan :** à l'étape 3, la vérification par mutation (dans des conteneurs jetables) a été ajoutée par l'agent ; elle n'était pas prévue.

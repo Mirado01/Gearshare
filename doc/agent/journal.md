@@ -1263,3 +1263,26 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `CLAUDE.md` : commande des tests du frontend et de la couverture, comme nous l'avons autorisé ;
   - plan, § 11 « Avancement ».
 - **Vérification :** liens relatifs des six documents touchés vérifiés par script (aucun manquant) ; `git diff --check` propre.
+- **Étape 5 commitée :** `6c61786`.
+
+## 2026-12-16 — S5 : étape 6 (vérification depuis un clone propre, S5-D4 a1)
+
+- **Clone :** clone du dépôt **local**, par son chemin, de la branche `chore/socle-s5`, dans un dossier temporaire `…/scratchpad/verif-XXXX/gearshare-verif`.
+  - Hash vérifié : `6c61786`.
+  - Pas de `.env` dans le clone ; `cp .env.example .env`, puis `cmp` confirme qu'il est identique à `.env.example` (Given d'AC-1).
+  - `COMPOSE_PROJECT_NAME=gearshare-verif` exporté, et `-p gearshare-verif` sur chaque commande ; ports `BACKEND_PORT=18000` et `FRONTEND_PORT=18080` fournis par le shell. Le `.env` du clone n'est pas modifié.
+- **Résultats réels :**
+  - `up --build -d --wait` → trois conteneurs `gearshare-verif-*` `healthy` ;
+  - `alembic current` → `0001 (head)` ;
+  - tests du backend → `77 passed in 16.55s` ; tests du frontend → `35 passed in 0.46s` ;
+  - `/health` → `{"status":"ok","database":"ok"} 200` ; `/` du frontend → 200, « API disponible ».
+- **Avant toute suppression :** `ps` ne liste que les trois conteneurs `gearshare-verif-*`. Un garde-fou du script arrêtait tout si un autre conteneur apparaissait.
+- **Suppression du clone :** `docker compose -p gearshare-verif down -v --rmi local` supprime seulement le volume `gearshare-verif_pgdata`, le réseau et les deux images `gearshare-verif-*`.
+- **Après :**
+  - `docker compose ls` → `gearshare running(3)` ;
+  - volume `gearshare_pgdata` présent ;
+  - projet de travail : trois services `healthy`, `/health` → 200 ;
+  - dossier du clone supprimé.
+
+  **Le volume du projet de travail n'a jamais été visé** (décision S5-D4).
+- **Limite :** le cache de construction de Docker est partagé avec le poste : il s'agit d'un clone propre, pas d'une construction sans cache. Si la revue de PR entraîne des corrections, la vérification sera refaite sur le nouveau hash.
