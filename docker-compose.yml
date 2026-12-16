@@ -31,6 +31,10 @@ services:
       # Base de test isolée, utilisée uniquement par pytest (garde-fou : nom en _test).
       # Construite à partir de POSTGRES_* (ADR-004, D4) : mot de passe sans caractère spécial d'URL ni « $ ».
       TEST_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}:${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}@db:5432/${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}_test"
+      # Clé de signature des JWT (S5, AC-4) : obligatoire, sans valeur par défaut, lue dans .env.
+      JWT_SECRET: "${JWT_SECRET:?Variable JWT_SECRET manquante : copiez .env.example vers .env}"
+      # Durée de validité des jetons en minutes (S5-D3), 30 par défaut.
+      JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-30}"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:

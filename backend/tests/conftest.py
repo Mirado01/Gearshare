@@ -19,6 +19,10 @@ from tests.db_guard import (
 # Nom fixe, choisi par nous (jamais une entrée utilisateur) : la concaténation SQL ci-dessous est sûre.
 TABLE_TEMOIN = "temoin_transaction"
 
+# Clé de signature propre aux tests (S5, T7) : les tests ne dépendent jamais du .env du poste.
+# 64 caractères (S5-D2), valeur de test sans aucun usage réel.
+CLE_JWT_DE_TEST = "cle-de-test-uniquement-" + "t" * 41
+
 
 def pytest_configure(config):
     """Avant toute collecte : la suite ne vise que la base de test (AC-10).
@@ -41,6 +45,9 @@ def pytest_configure(config):
         pytest.exit(f"Base de test refusée : {erreur}", returncode=pytest.ExitCode.USAGE_ERROR)
     memoriser_url_application(url_application)
     os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+    # 3. Configuration de sécurité connue pour toute la suite (S5, T7) : clé de test, durée par défaut.
+    os.environ["JWT_SECRET"] = CLE_JWT_DE_TEST
+    os.environ.pop("JWT_EXPIRE_MINUTES", None)
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -7,15 +7,34 @@ Seules les variables d'environnement du processus sont lues : c'est Compose qui 
 
 from functools import lru_cache
 
-from pydantic import Field, PostgresDsn, field_validator
-from pydantic_settings import BaseSettings
+from pydantic import Field, PostgresDsn, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Seul pilote installé (ADR-004, D2) : une URL « postgresql:// » chargerait psycopg2.
 SCHEMA_ATTENDU = "postgresql+psycopg"
 
+# S5-D2 (décision de l'équipe) : 64 caractères au moins pour la clé de signature des JWT.
+JWT_SECRET_LONGUEUR_MIN = 64
+# Seuil de PyJWT pour HS256 (RFC 7518, § 3.2), compté en octets : vérifié en plus (S5-D2).
+JWT_SECRET_OCTETS_MIN = 32
+
+
+def exiger_32_octets(cle: str) -> str:
+    """Refuse une clé de moins de 32 octets UTF-8 (sinon PyJWT émet InsecureKeyLengthWarning)."""
+    if len(cle.encode("utf-8")) < JWT_SECRET_OCTETS_MIN:
+        raise ValueError(f"trop courte (au moins {JWT_SECRET_OCTETS_MIN} octets UTF-8)")
+    return cle
+
 
 class Settings(BaseSettings):
+    # S5, T1 : aucune valeur reçue dans le texte d'une erreur de validation (mot de passe, clé).
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
     database_url: PostgresDsn = Field(alias="DATABASE_URL")
+    # SecretStr : masquée dans repr ; lue en clair seulement par app/security/tokens.py.
+    jwt_secret: SecretStr = Field(alias="JWT_SECRET", min_length=JWT_SECRET_LONGUEUR_MIN)
+    # S5-D3 : durée de validité des jetons, 30 minutes par défaut.
+    jwt_expire_minutes: int = Field(default=30, alias="JWT_EXPIRE_MINUTES", gt=0)
 
     @field_validator("database_url")
     @classmethod
@@ -25,6 +44,12 @@ class Settings(BaseSettings):
         # Sans nom de base, psycopg se connecterait à la base du nom de l'utilisateur (revue PR S3a, M5).
         if not (valeur.path or "").strip("/"):
             raise ValueError("le nom de la base est absent")
+        return valeur
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def cle_assez_longue_en_octets(cls, valeur: SecretStr) -> SecretStr:
+        exiger_32_octets(valeur.get_secret_value())
         return valeur
 
 

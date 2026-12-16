@@ -1117,3 +1117,84 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - I1 : phrases du plan (étape 4) et d'`architecture.md` alignées sur `RequestError` ;
   - revue de PR : section « Suites données » mise à jour.
 - **STOP :** résultat final présenté pour notre validation ; aucun push ni merge.
+
+## 2026-12-16 — S4 : validation, fusion manuelle et vérifications post-fusion
+
+- **Validation :** S4 validée par nous. Nous avions d'abord autorisé l'agent à fusionner ; l'agent a signalé que cela contredisait la règle de CLAUDE.md « Tu ne merges JAMAIS ». Nous avons confirmé la règle et **fait la fusion nous-mêmes**.
+- **Hashes :**
+  - commit documentaire de la revue de PR : `c86f839` (`docs(s4): revue de PR et suites données`) ;
+  - commit de fusion : `76fdda6` (`Merge branch 'chore/socle-s4-frontend'`), parents `39b75ac` (main) et `c86f839` (branche S4).
+- **Vérifications post-fusion de l'agent (sorties réelles) :**
+  1. `git branch --show-current` → `main`. Les dix commits de S4 sont ancêtres de `main` (`git merge-base --is-ancestor` : `33d19b1`, `ced8703`, `e282ca9`, `286de71`, `4e1e3e1`, `1b646e3`, `9ef3eb1`, `31d96dd`, `7cff248`, `c86f839`). `git log main..chore/socle-s4-frontend` ne donne aucun commit.
+  2. Tests :
+     - `docker compose run --build --rm backend pytest -q` → `44 passed in 15.81s` ;
+     - `docker compose run --build --rm --no-deps frontend pytest -q` → `35 passed in 0.50s`.
+  3. Services et points d'accès :
+     - `docker compose up --build -d --wait` → db, backend et frontend `Healthy` ; `docker inspect` par service : `running / healthy` ×3 ;
+     - `curl :8000/health` → `{"status":"ok","database":"ok"} 200` ;
+     - `curl :8080/health` → `{"status":"ok"} 200` ;
+     - `curl :8080/` → 200, « API disponible ».
+  4. `git status --short` vide avant cette entrée.
+- **Non fait :** cette entrée n'est pas commitée, car aucun commit n'est autorisé directement sur `main` (CLAUDE.md). Elle partira dans le premier commit de la prochaine branche, ou nous la commiterons nous-mêmes. Aucun push. S5 non commencée.
+- **STOP :** bilan de fusion présenté ; S5 attend notre accord.
+
+## 2026-12-16 — S5 : branche, fiche, plan et critique du reviewer (non commité, en attente de validation)
+
+- **Demande :** préparer S5. Créer `chore/socle-s5` depuis `main`, conserver la modification du journal, analyser les critères, rédiger la fiche et le plan, puis les faire critiquer. Aucune implémentation, aucun push ni merge.
+- **Fait :**
+  - `git switch -c chore/socle-s5` depuis `main` `76fdda6` ; l'entrée post-fusion de S4 du journal est conservée.
+  - Relu : section S5 de PLAN-SOCLE-001 ; AC-4, AC-13, AC-14 et AC-15 et § 7 de SOCLE-001 ; ADR-002 ; `config.py` et `check_config.py` du backend ; `docker-compose.yml` ; `.env.example` ; cours p. 6 et p. 10.
+  - Rédigés : `doc/features/SOCLE-S5-primitives-securite.md` et `doc/implementation-plans/PLAN-SOCLE-S5-primitives-securite.md`, avec cinq décisions ouvertes (S5-D1 à S5-D5) et deux points à valider (`.env` local, CLAUDE.md).
+- **Critique du reviewer** (recopiée telle quelle dans `doc/reviews/PLAN-SOCLE-S5-review.md`) :
+  - 0 critique, 9 importants, 11 mineurs. Le reviewer a fait des sondes dans des conteneurs jetables ; leurs sorties sont dans sa revue, et l'agent ne les a pas refaites.
+  - **Erreurs de l'agent** relevées :
+    - justification fausse de S5-D2 (« 32 caractères = 256 bits ») ;
+    - seuil de 32 octets de PyJWT non mentionné ;
+    - commandes « exactes » de S5-D4 annoncées sans être écrites, avec un risque de `down -v` sur le projet `gearshare` par collision de nom ;
+    - tests d'AC-15 qui pouvaient passer pour une mauvaise raison ;
+    - `sub` non chaîne non traité ;
+    - exceptions d'argon2 mal spécifiées ;
+    - dépendance des tests au `.env` du poste ;
+    - conséquences de S5-D3 a oubliées ;
+    - valeur d'une variable refusée visible dans `str(ValidationError)` ;
+    - explication inexacte de l'altération du dernier caractère.
+- **Intégration :** toutes les remarques sont intégrées (marques `[rS5, …]`), aucune n'est écartée.
+  - T1 à T8 sont réécrits ou ajoutés.
+  - S5-D4 a reçoit des commandes complètes et deux variantes (a1, a2).
+  - T3 (pas d'exception du projet pour argon2) et T4 (jeton expiré fabriqué dans le test) sont présentés comme choix à confirmer.
+  - Les décisions S5-D1 à S5-D5 restent ouvertes.
+- **Non fait :** aucun code, aucune dépendance, aucun commit, push ni merge.
+- **STOP :** fiche, plan et décisions présentés pour notre validation.
+
+## 2026-12-16 — S5 : décisions, étape 1 (non commité, en attente d'autorisation)
+
+- **Décisions prises par nous le 2026-12-16 :**
+  - fiche et plan validés ;
+  - S5-D1 a (`argon2-cffi` + `PyJWT`) ;
+  - S5-D2 b (64 caractères, et au moins 32 octets UTF-8 vérifiés) ;
+  - S5-D3 a (30 min par défaut, `JWT_EXPIRE_MINUTES` ; claims `sub`, `iat`, `exp`) ;
+  - S5-D4 a1 (clone séparé, ports différents, jamais de suppression du volume du projet de travail) ;
+  - S5-D5 a (`pytest-cov`) ;
+  - clé aléatoire ajoutée à `.env` par l'agent, sans affichage ; commande des tests du frontend à ajouter dans CLAUDE.md ;
+  - **T3 modifié par nous** : exception explicite du projet pour un haché corrompu, haché jamais journalisé ;
+  - T4 validé.
+
+  L'agent les a reportées dans la fiche (en-tête, § 7) et le plan (statut, § 3, T3, étape 2).
+- **`.env` local :** ajout d'une ligne `JWT_SECRET` générée par `secrets.token_hex(32)`. Valeur jamais affichée. Contrôle sans affichage : une ligne, 64 caractères, hexadécimale. Un premier contrôle a donné « longueur 65, hexadécimal False » parce qu'il comptait le retour à la ligne : c'était une erreur du script de contrôle, pas de la clé. Refait : `64 | True`.
+- **Étape 1 (TDD) :**
+  - Écrits d'abord : 13 cas dans `backend/tests/test_config.py`. Dans `tests/conftest.py`, `pytest_configure` fixe une clé de test et retire `JWT_EXPIRE_MINUTES` (T7 : les tests ne dépendent pas du `.env` du poste).
+  - **Rouge :** global à la collecte, `ImportError: cannot import name 'exiger_32_octets' from 'app.config'`.
+  - **Code :**
+    - `config.py` : `jwt_secret: SecretStr` (`min_length=64`, contrôle de 32 octets UTF-8) ; `jwt_expire_minutes` (`gt=0`, 30 par défaut) ; `hide_input_in_errors=True` ;
+    - `check_config.py` : motif propre à chaque variable, `valeur invalide` par défaut.
+  - **Premier essai après le code :** le conteneur s'arrêtait avant pytest (`Configuration invalide : JWT_SECRET — champ obligatoire`), car Compose ne transmettait pas encore la variable. C'est le comportement voulu d'AC-4. Corrigé dans l'étape, comme prévu par le plan :
+    - `docker-compose.yml` : `JWT_SECRET` obligatoire par `${…:?…}`, `JWT_EXPIRE_MINUTES` à 30 par défaut ;
+    - `.env.example` : clé de démonstration de 80 caractères, nommée comme telle, et ligne commentée pour la durée.
+  - **Vert :** `57 passed in 16.42s`, soit les 44 tests d'avant et 13 nouveaux.
+- **Vérifications réelles :**
+  - `run --no-deps -e JWT_SECRET=temoin-court backend true` → `Configuration invalide : JWT_SECRET — trop courte (au moins 64 caractères)`, code 1, valeur non affichée ;
+  - `-e JWT_EXPIRE_MINUTES=0` → `… JWT_EXPIRE_MINUTES — entier strictement positif attendu`, code 1 ;
+  - `docker run` sans `JWT_SECRET` → `… JWT_SECRET — champ obligatoire`, code 1 ;
+  - `docker compose --env-file <copie de .env sans JWT_SECRET> config` → `required variable JWT_SECRET is missing a value: Variable JWT_SECRET manquante : copiez .env.example vers .env`. La copie temporaire a été supprimée.
+  - `docker compose up --build -d --wait` → trois `healthy` ; `/health` → 200.
+- **Non fait :** aucun commit (autorisation attendue), aucun push ni merge ; étapes 2 à 7 non commencées ; FEATURE-001 non commencée.
