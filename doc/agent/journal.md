@@ -937,7 +937,7 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **État final :** les trois services tournent (backend et db `healthy`) ; branche propre à la fin de la vérification, avant l'ajout de cette entrée ; aucun commit, push ni fusion ; S4 non commencée.
 - **STOP :** entrée présentée pour validation humaine.
 
-## 2026-12-16 — S4 : fiche validée et sonde technique de S4-D2 (non commité, en attente de validation)
+## 2026-12-16 — S4 : fiche validée et sonde technique de S4-D2 (validé et commité sous `33d19b1`)
 
 - **Contexte :** branche `chore/socle-s4-frontend`, créée depuis `main` (`39b75ac`, fusion de S3b). La fiche `doc/features/SOCLE-S4-frontend-accueil.md` a été rédigée par l'agent, reprise après deux relectures humaines (précisions tracées dans son § 13), puis **validée par nous le 2026-12-16**. Ces étapes de rédaction n'avaient pas encore été consignées ici : nous avions demandé de ne modifier que la fiche.
 - **Demande :** vérification technique isolée de S4-D2 (`httpx2` seul, ou `httpx` + `httpx2`), sans modifier le dépôt, sans implémentation ni plan.
@@ -969,3 +969,39 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `doc/README.md` : ADR-006 ajouté à l'index.
 - **Non fait :** aucune dépendance ajoutée, aucun code, pas de plan S4 ; D1, D3, D4 et D5 non tranchées ; AC-1, AC-11 et AC-12 inchangés.
 - **STOP :** diff présenté pour validation ; pas de commit, pas de push, pas de fusion.
+
+## 2026-12-16 — S4 : plan d'implémentation et critique du reviewer (non commité, en attente de validation)
+
+- **Demande :** après la validation du commit `33d19b1`, préparer le plan d'implémentation de S4 dans `doc/implementation-plans/PLAN-SOCLE-S4-frontend-accueil.md`, le faire relire par le sous-agent `reviewer`, intégrer les remarques pertinentes, documenter les désaccords ; corriger le titre obsolète de l'entrée S4-D2. Ni code, ni dépendance, ni commit ; D1, D3, D4 et D5 non tranchées ; AC-1, AC-11 et AC-12 inchangés.
+- **Préparation :** commande `/plan` (compétence du dépôt) ; relecture de la fiche validée, de CLAUDE.md, de PLAN-SOCLE-001 (section S4 d'origine), d'ADR-003, ADR-004 et ADR-006, du frontend actuel et des modèles du backend (`config.py`, `check_config.py`, `entrypoint.sh`, `tests/conftest.py`, `pytest.ini`, requirements). Constaté : les tests du backend vident déjà le cache de `get_settings()` (`backend/tests/test_config.py`).
+- **Plan initial :** 7 étapes (outillage et `/health` ; configuration `BACKEND_URL` ; client d'API et accueil ; page 503 ; healthcheck et relation Compose ; documentation ; revue PR), tableau des décisions ouvertes et de leurs conséquences, choix secondaires T1 à T8, points d'arrêt, traçabilité, risques. Le plan remplace pour S4 la section S4 d'origine de PLAN-SOCLE-001, qui n'est pas modifiée.
+- **Critique du reviewer** (recopiée telle quelle dans `doc/reviews/PLAN-SOCLE-S4-review.md`) : 1 critique, 7 importants, 10 mineurs. Le reviewer a exécuté des sondes dans des conteneurs jetables, hors du dépôt ; leurs sorties sont dans sa revue, l'agent ne les a pas refaites. Points principaux :
+  - C1 : remplacer le client entier dans les tests rendait la preuve d'AC-11 tautologique et permettait un faux vert par un vrai appel réseau ;
+  - I1 : synchrone ou asynchrone non précisé, avec un risque pour l'indépendance du healthcheck ;
+  - I2 à I6 : normalisation de `BACKEND_URL`, JSON qui n'est pas un objet, preuve de « sans accès à la base », journalisation promise par la fiche, combinaison D3 b et D4 Q2 a ;
+  - I7 : deux tests ne pouvaient pas être rouges ;
+  - m1 : l'ancienne signature de `TemplateResponse` lève une `TypeError` en starlette 1.10.0, et non un avertissement comme le plan le supposait (erreur de l'agent dans S4-R9).
+- **Intégration par l'agent :** toutes les remarques sont intégrées (marques `[rS4, …]` dans le plan), sauf une partie de m7 : le test depuis un clone propre reste prévu pour la vérification finale du socle en S5, comme l'annonce PLAN-SOCLE-001. Raison et tableau des suites dans la revue. Nouveaux choix secondaires : T1 réécrit (seul le transport est injecté), T9 (`GET /` en `def` avec client synchrone, `GET /health` en `async def`). Les décisions D1, D3, D4 et D5 restent ouvertes ; leurs combinaisons sont signalées sans être tranchées.
+- **Journal :** le titre de l'entrée S4-D2 indique maintenant « validé et commité sous `33d19b1` ».
+- **Non fait :** aucun code, aucune dépendance, aucune implémentation ; aucun commit, push ni fusion.
+- **STOP :** plan, revue et diff présentés pour notre validation.
+
+## 2026-12-16 — S4 : corrections ciblées du plan, décisions D1 à D5, étape 1 (non commité, en attente d'autorisation)
+
+- **Corrections du plan, à notre demande :**
+  - cohérence entre D3, D4 Q2 et AC-12 : aucune combinaison ne produit une 500 ;
+  - interception limitée : `httpx2.TransportError` et décodage JSON seulement, pas de `except Exception` ;
+  - AC-1 noté « partiellement vérifié » en S4, le test depuis un clone propre étant reporté à S5.
+
+  Aucune nouvelle investigation.
+- **Décisions prises par nous le 2026-12-16 :** D1 `service_started` ; D3 a (page 503) ; D4 Q1 5 s ; D4 Q2 a ; D5 Q1 `pydantic-settings` ; D5 Q2 validation au démarrage ; pas d'extension d'AC-4 au frontend ; T5 : 404 JSON par défaut conservée. L'agent les a reportées dans le plan (§ 3, statut « validé par nous ») et dans la fiche (§ 8 et en-tête).
+- **Étape 1 (TDD) :**
+  - fichiers : `frontend/pytest.ini` (`filterwarnings = error`), `tests/__init__.py`, `tests/conftest.py`, `tests/test_sante.py` ;
+  - `requirements-dev.txt` : `pytest==9.2.0`, `httpx2==2.18.1`, mêmes versions que le backend (ADR-003, ADR-006) ;
+  - en-tête de `requirements.txt` corrigé (`httpx2`) ;
+  - `GET /health` en `async def` dans `app/main.py`.
+- **Rouge (avant le code) :** `docker compose run --build --rm --no-deps frontend pytest -v` → `1 failed, 1 passed in 0.04s`.
+  - `test_health_frontend_repond_200_json` échoue avec `assert 404 == 200` : c'est la bonne raison.
+  - `test_route_inconnue_retourne_404` passe : test de caractérisation, vert attendu.
+- **Vert :** même commande → `2 passed in 0.02s`. `pip check` → `No broken requirements found.` `docker compose up --build -d` : `curl localhost:8080/health` → `{"status":"ok"} 200`. Le frontend est `Up` (sans healthcheck avant l'étape 5) ; `db` et `backend` sont `healthy`.
+- **Non fait :** aucun commit (autorisation attendue), aucun push ni merge ; étapes 2 à 7 non commencées.
