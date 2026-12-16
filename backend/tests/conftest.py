@@ -87,10 +87,26 @@ def table_temoin(engine):
 
 
 @pytest.fixture
-def client():
+def client(engine):
     """Client HTTP de test : appelle l'application sans serveur réel.
 
+    Dépend de ``engine`` : l'engine de l'application est repassé au garde-fou avant toute requête
+    qui touche la base (S3b ; principe de la revue S3a, C2).
     Le bloc ``with`` déclenche les événements de démarrage et d'arrêt de l'application.
     """
     with TestClient(app) as test_client:
         yield test_client
+
+
+# Port fermé sur la machine locale : refus de connexion immédiat et réel, sans DNS ni réseau (S3b).
+URL_BASE_INJOIGNABLE = "postgresql+psycopg://sonde:sonde@127.0.0.1:1/injoignable_test"
+
+
+@pytest.fixture
+def engine_injoignable():
+    """Engine avec les réglages de l'application (creer_engine), vers une base qui refuse la connexion."""
+    from app.db import creer_engine
+
+    moteur = creer_engine(URL_BASE_INJOIGNABLE)
+    yield moteur
+    moteur.dispose()

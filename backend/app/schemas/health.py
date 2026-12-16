@@ -6,6 +6,12 @@ from pydantic import BaseModel
 
 
 class HealthRead(BaseModel):
-    """Réponse de GET /health. Élargi en S3b avec l'état de la base."""
+    """Réponse de GET /health (AC-6, AC-7).
 
-    status: Literal["ok"]
+    Deux combinaisons seulement sont construites par la route : ok/ok (200) et
+    degraded/unavailable (503). Le schéma accepterait d'autres mélanges : les tests
+    d'égalité exacte des deux corps protègent le contrat (revue S3b, m10).
+    """
+
+    status: Literal["ok", "degraded"]
+    database: Literal["ok", "unavailable"]

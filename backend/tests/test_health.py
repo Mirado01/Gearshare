@@ -1,30 +1,71 @@
-"""Tests de la route de santé et du contrat OpenAPI (SOCLE-001 : AC-6 partiel, AC-8).
+"""Tests de la route de santé et du contrat OpenAPI (SOCLE-001 : AC-6, AC-7, AC-8 ; S3b).
 
-Écrits avant le code (TDD, cours p. 6).
+Écrits avant le code (TDD, cours p. 6). La base est réelle : la base de test pour AC-6, une vraie
+connexion refusée pour AC-7. Rien n'est simulé de ce que l'on vérifie (cours p. 6, §3.6).
 """
 
+import pytest
+from sqlalchemy.orm import sessionmaker
 
-def test_health_retourne_200_et_statut_ok(client):
-    # Given : le backend est démarré (fixture client)
+from app.db import get_db, session_scope
+from app.main import app
+
+
+@pytest.fixture
+def base_injoignable(engine_injoignable):
+    """L'application reçoit des sessions vers une base qui refuse la connexion.
+
+    get_db (la fonction référencée par SessionDep) est remplacée par une FONCTION GÉNÉRATRICE qui
+    garde la vraie frontière transactionnelle (session_scope) ; seule l'adresse de la base change.
+    """
+    fabrique = sessionmaker(bind=engine_injoignable)
+
+    def _session_injoignable():
+        yield from session_scope(fabrique)
+
+    app.dependency_overrides[get_db] = _session_injoignable
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_health_base_disponible_retourne_ok(client):
+    # Given : le backend et la base de test sont disponibles
     # When : on interroge la route de santé
     response = client.get("/health")
-    # Then : 200, du JSON, et exactement le corps attendu (aucun champ en trop)
+    # Then : 200, du JSON, et exactement le corps attendu (AC-6)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
+def test_health_base_injoignable_retourne_503(client, base_injoignable):
+    # Given : la base refuse la connexion (vraie tentative, port fermé)
+    # When : on interroge la route de santé (TestClient relance toute exception du serveur)
+    response = client.get("/health")
+    # Then : 503, du JSON, exactement le corps attendu, jamais 500 (AC-7)
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json() == {"status": "degraded", "database": "unavailable"}
+    # Et aucun détail interne de l'erreur (critère complémentaire validé le 2026-12-16)
+    assert "127.0.0.1" not in response.text
+    assert "sonde" not in response.text
 
 
 def test_openapi_documente_la_route_health(client):
     # Given : le backend est démarré
     # When : on lit le contrat OpenAPI généré
     contrat = client.get("/openapi.json").json()
-    # Then : GET /health y figure, sa réponse 200 référence le schéma HealthRead,
-    # et ce schéma décrit bien le champ "status"
-    schema_200 = contrat["paths"]["/health"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-    assert schema_200 == {"$ref": "#/components/schemas/HealthRead"}
+    # Then : GET /health documente ses réponses 200 ET 503 avec le schéma HealthRead (AC-8),
+    # et ce schéma décrit les champs obligatoires "status" et "database"
+    reponses = contrat["paths"]["/health"]["get"]["responses"]
+    for code in ("200", "503"):
+        assert reponses[code]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/HealthRead"
+        }
     schema_health = contrat["components"]["schemas"]["HealthRead"]
-    assert "status" in schema_health["properties"]
-    assert "status" in schema_health["required"]
+    assert set(schema_health["required"]) == {"status", "database"}
 
 
 def test_docs_repond_200_en_html(client):

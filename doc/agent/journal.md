@@ -677,3 +677,41 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - l'URL de l'engine ne contient pas `connect_timeout` (le garde-fou, qui compare les URL, n'est pas affecté) ; `pool_pre_ping` vaut `True`.
 - **Aucun volume supprimé, aucune commande destructive.**
 - **STOP :** validation humaine attendue avant le commit 2.
+
+## 2026-12-16 — S3b, commit 2 : `/health` vérifie la base (TDD)
+
+- **Prompt :** commit 2 seulement : TDD, échecs réels conservés, vraie connexion PostgreSQL sans mock, rollback EA-3 après une coupure en cours de transaction, erreurs de programmation non masquées, suite complète et OpenAPI. Pas de suppression de volume, pas de commit 2b.
+- **Tests écrits d'abord :**
+  - `test_health.py` :
+    - `test_health_base_disponible_retourne_ok` remplace `test_health_retourne_200_et_statut_ok`, comme prévu ;
+    - `test_health_base_injoignable_retourne_503` utilise la fixture `base_injoignable` : une fonction génératrice `yield from session_scope(...)` sur `127.0.0.1:1`, posée par `dependency_overrides[get_db]` et retirée par `pop(get_db, None)` ;
+    - `test_openapi_documente_la_route_health` est complété : 200 et 503, champs obligatoires.
+  - `test_health_repository.py` : quatre tests.
+  - `conftest.py` : la fixture `client` dépend de `engine`, et une fixture `engine_injoignable` (`creer_engine`) est ajoutée.
+- **Rouge 1** (`pytest -v tests/test_health.py tests/test_health_repository.py`) : `ERROR collecting tests/test_health_repository.py`, `E   ModuleNotFoundError: No module named 'app.repositories'`. L'erreur de collecte interrompt la session.
+- **Rouge 2** (`tests/test_health.py` seul) : `3 failed, 2 passed in 0.29s`.
+  - AC-6 : `AssertionError: assert {'status': 'ok'} == {'status': 'o...tabase': 'ok'}`.
+  - AC-7 : `assert 200 == 503`.
+  - AC-8 : `KeyError: '503'`.
+- **Code, première version du repository volontairement sans `rollback()` :**
+  - `app/repositories/__init__.py` et `app/repositories/health.py` (`database_is_reachable`, seule `OperationalError` interceptée) ;
+  - `app/schemas/health.py` (deux `Literal`, avec un commentaire m10) ;
+  - `app/routers/health.py` (`SessionDep`, `response.status_code = 503`, `responses={503: ...}`, docstring de l'exception de couches S3b-D2).
+- **Rouge 3, EA-3 :** `1 failed, 8 passed in 0.32s`. `test_depot_annule_la_transaction_si_la_connexion_est_coupee` : `sqlalchemy.exc.PendingRollbackError: Can't reconnect until invalid transaction is rolled back.`
+- **Ajout de `session.rollback()`.** Vert : `9 passed in 0.20s`.
+- **Erreur qui n'est pas une indisponibilité :** une première requête invalide lève `ProgrammingError`, puis `database_is_reachable` laisse remonter `InternalError | (psycopg.errors.InFailedSqlTransaction) current transaction is aborted…`.
+  - Le test `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite` est **passé dès la première version**, puisque seule `OperationalError` était interceptée. Ce n'est donc pas un test d'abord en échec : c'est un garde-fou.
+  - **Contre-épreuve :** une copie du repository qui intercepte `SQLAlchemyError`, montée en lecture seule, donne `Failed: DID NOT RAISE DBAPIError` et `1 failed, 3 passed`. Dépôt inchangé.
+- **Suite complète :** `44 passed in 8.42s`. Autres ordres : `17 passed in 4.78s` (health, repository, db) et `44 passed in 8.56s` (ordre inverse complet).
+- **Pile réelle :**
+  - **Démarrage :** `up --build -d` à 10:04:57 UTC ; backend `healthy` après 6 s.
+  - **Base disponible :** `{"status":"ok","database":"ok"} 200 0.004599s`. OpenAPI réel : `{'200': 'Successful Response', '503': 'Base de données indisponible'}`.
+  - **Arrêt de la base :** `docker compose stop db` à 10:05:07, sans suppression. Trois appels : `{"status":"degraded","database":"unavailable"} 503` en 0.0126 s, 0.0096 s et 0.0103 s. Dans cet environnement, la résolution DNS de `db` arrêtée échoue tout de suite (risque S3b-R1 non constaté ici, sans garantie ailleurs). Aucune ligne 500 dans le journal du backend.
+  - **Passage à `unhealthy` :** à 10:05:59, soit environ 52 s après l'arrêt. Le journal du healthcheck montre `urllib.error.HTTPError: HTTP Error 503: Service Unavailable` ; Docker affiche ces heures en heure locale (11:05).
+  - **Redémarrage de la base :** `docker compose start db` ; `db` `healthy` en 5 s ; `/health` → `{"status":"ok","database":"ok"} 200` ; backend `healthy` environ 4 s plus tard, **sans redémarrage** (`StartedAt` 10:04:59 inchangé).
+- **Écarts au plan :**
+  - test supplémentaire `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`, ajouté pour répondre au point 6 du prompt (S3b-D4 vérifiée) ;
+  - un test de la fiche vérifie aussi l'absence de `127.0.0.1` et de `sonde` dans le corps du 503 (critère complémentaire validé) ;
+  - `start_period` (10 s) n'est pas modifié : backend `healthy` en 6 s.
+- **Aucune suppression de volume.** CLAUDE.md n'est pas modifié (commit 2b à venir).
+- **STOP :** validation humaine attendue avant le commit 2b.
