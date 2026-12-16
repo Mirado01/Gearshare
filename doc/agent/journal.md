@@ -263,3 +263,323 @@ Après `down -v` puis `up --build -d` :
   - AC-1 indiqué comme vérification manuelle dans la traçabilité (point 9) ;
   - runbook : port paramétrable et dépendances de test présentes dans l'image (points 3 et 7).
 - **STOP :** la PR S2 attend notre relecture humaine et notre décision de fusion.
+
+## 2026-12-16 — S3a : préparation (fiche, plan, ADR-004, critique du reviewer)
+
+- **Prompt :** recopié dans `doc/agent/prompts/2026-12-16-s3a-preparation.md`. Consigne : ne pas implémenter, s'arrêter après fiche, plan et critique.
+- **État Git constaté :** `main` propre à `64d106e` (merge de S2). Branche `chore/socle-s3a-config-db` créée depuis `main`. Les documents ne sont **pas commités** : ils attendent notre validation (même pratique qu'en S2).
+- **Lectures :** CLAUDE.md, cahier des charges, PDF p. 8, 9, 16 et 18 (`pdftotext`), SOCLE-001, PLAN-SOCLE-001, revues S2 (dont notre relecture humaine et son point de vigilance S3a), code actuel.
+- **Relevé réel des versions** (conteneur jetable `python:3.12.14-slim`, `pip index versions`, rien installé dans le projet) :
+
+```
+sqlalchemy (2.1.10)
+alembic (1.20.1)
+psycopg (3.3.10)
+pydantic-settings (2.16.4)
+psycopg2-binary (2.9.13)
+```
+
+  Dernières versions 2.0.x de SQLAlchemy listées : `2.0.59`, `2.0.58`, `2.0.57`. La compatibilité entre ces versions n'a **pas** été vérifiée (prévu au début de l'implémentation).
+- **Production de l'agent :** fiche `doc/features/SOCLE-S3a-configuration-base-migrations.md`, section S3a de PLAN-SOCLE-001 réécrite, ADR-004 proposé (l'ADR « hachage et JWT » de S5 devient ADR-005).
+- **Écart avec le plan validé et avec la réponse à la revue PR S2 (point 2) :** la suite ne remplace plus `get_db` ; elle remplace `DATABASE_URL` par l'URL de test dans son processus, après garde-fou. Le remplacement de `get_db` reste prévu en S3b, mais pour une autre raison (simuler une base injoignable).
+- **Critique du reviewer :** recopiée dans `doc/reviews/PLAN-SOCLE-S3a-review.md` (2 critiques, 10 importants, 13 mineurs). Toutes les remarques sont intégrées, sauf deux, qui sont soumises à notre décision (I3, et D1 déjà ouverte).
+- **Erreurs de l'agent relevées par le reviewer :**
+  - le commit 1 utilisait SQLAlchemy avant de l'installer (C1) ;
+  - les caches `lru_cache` pouvaient contourner l'isolation de la base de test (C2) ;
+  - la fiche et l'ADR renvoyaient au journal pour un relevé de versions qui n'y figurait pas encore (I8). La commande avait bien été exécutée, mais sa sortie n'était pas consignée ; elle l'est ci-dessus ;
+  - l'affirmation « migration relue avant application » était inexacte en développement (I3) ;
+  - des propositions de l'agent étaient étiquetées « précisions » sans dire qu'elles venaient de l'agent (M1, M2).
+- **Aucun code écrit, aucun test exécuté, aucune commande Docker sur la pile du projet.**
+- **STOP :** fiche, plan et ADR-004 attendent notre validation, ainsi que les décisions D1 et I3.
+
+## 2026-12-16 — S3a : relecture humaine, décisions D1 et D7, cinq corrections
+
+- **Décisions humaines :**
+  - D1 : SQLAlchemy 2.0.59 ;
+  - D7 : option b, migrations seulement quand l'entrypoint lance `uvicorn` ;
+  - D2 à D6 : acceptés sous réserve des vérifications prévues.
+
+  Elles sont enregistrées dans l'ADR-004 (statut « accepté »), le plan et la fiche.
+- **Corrections demandées :** 5 (texte dans `doc/reviews/PLAN-SOCLE-S3a-review.md`).
+- **Erreur de l'agent :** dans la ligne AC-4, le plan annonçait 5 tests de configuration pour 6 décrits ; la fiche omettait le test nominal.
+- **Correction 5, vérification réelle :**
+  - **Image :** `postgres:17.12`, Id `sha256:27aa017e1766f3ab3af3701c15f045b222603c679d06876caadc9d24f6093ade`.
+  - **Code lu :** `/usr/local/bin/docker-entrypoint.sh`, lignes 172-199 (`docker_process_init_files`) :
+
+```
+			*.sh)
+				if [ -x "$f" ]; then
+					printf '%s: running %s\n' "$0" "$f"
+					"$f"
+				else
+					printf '%s: sourcing %s\n' "$0" "$f"
+					. "$f"
+				fi
+				;;
+			*.sql)     printf '%s: running %s\n' "$0" "$f"; docker_process_sql -f "$f"; printf '\n' ;;
+```
+
+    `docker_process_sql` lance `psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --no-password --no-psqlrc --dbname "$POSTGRES_DB"`. Ligne 297 : `set -- "$@" -c listen_addresses='' -p "${PGPORT:-5432}"` (serveur temporaire, qui confirme le risque R1). `psql --version` donne `psql (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)`.
+  - **Essai dans des conteneurs jetables** (`spike-s3a-init`, sans volume nommé, hors de la pile du projet, supprimés ensuite). Le fichier se trouvait dans le scratchpad de la session, hors du dépôt. Contenu :
+
+```
+\getenv base_app POSTGRES_DB
+\set base_test :base_app '_test'
+CREATE DATABASE :"base_test";
+```
+
+    Résultat, identique en mode 644 puis 755 :
+
+```
+LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"      (serveur temporaire, pid 48)
+/usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/01-create-test-db.sql
+CREATE DATABASE
+LOG:  listening on IPv4 address "0.0.0.0", port 5432                    (serveur définitif, pid 1)
+gearshare
+gearshare_test
+```
+
+  - **Décision qui en découle** (agent, dans le cadre de D6 accepté) : un script `.sql` au lieu d'un `.sh`.
+- **Documents mis à jour :** fiche SOCLE-S3a, PLAN-SOCLE-001 (S3a, traçabilité, migrations, R9), ADR-004, revue du plan S3a (relecture humaine et suites), prompts.
+- **Aucun code applicatif écrit, aucun test pytest exécuté, pile du projet non démarrée.** Documents toujours non commités.
+- **STOP :** en attente de notre feu vert pour l'implémentation.
+
+## 2026-12-16 — S3a : feu vert et derniers ajustements des documents
+
+- **Feu vert humain** pour l'implémentation (prompt 3). `docker compose down -v` est **exclu** de ce feu vert : un nouvel accord explicite est requis juste avant.
+- **Critères complémentaires :** nous avons accepté « les quatre » que l'agent avait cités. **Erreur de l'agent :** la fiche en contient six, et le résumé présenté n'en citait que quatre. Les deux autres (valeur jamais affichée, AC-4 ; garde-fou de la suite, AC-10) restent marqués « pas encore validés explicitement » dans la fiche ; la question sera posée au prochain point d'arrêt.
+- **EA-2 :** ajout de `test_creation_du_client_de_test_sans_configuration` (création de `TestClient(app)` et entrée dans son contexte, sans requête HTTP ; caches de configuration et d'engine vides).
+
+## 2026-12-16 — S3a : vérification de compatibilité des dépendances
+
+Conteneur jetable `python:3.12.14-slim`, avec les `requirements*.txt` actuels montés en lecture seule. Commande : `pip install -r requirements-dev.txt sqlalchemy==2.0.59 alembic==1.20.1 "psycopg[binary]==3.3.10" pydantic-settings==2.16.4`, puis `pip check`, puis un import avec `-W error`.
+
+```
+Python 3.12.14
+--- pip check
+No broken requirements found.
+rc=0
+--- import -W error
+sqlalchemy 2.0.59 | alembic 1.20.1 | psycopg 3.3.10 binary | pydantic-settings 2.16.4 | pydantic 2.14.4 | fastapi 0.168.1
+rc=0
+--- freeze
+alembic==1.20.1 annotated-doc==0.0.7 annotated-types==0.8.0 anyio==4.16.0 click==8.5.1 fastapi==0.168.1 greenlet==3.5.6 h11==0.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.22 iniconfig==2.3.1 Mako==1.4.3 MarkupSafe==3.0.4 opentelemetry-api==1.46.1 packaging==26.4 pluggy==1.7.0 psycopg==3.3.10 psycopg-binary==3.3.10 pydantic==2.14.4 pydantic-settings==2.16.4 pydantic_core==2.50.5 Pygments==2.21.0 pytest==9.2.0 python-dotenv==1.2.4 SQLAlchemy==2.0.59 starlette==1.10.0 truststore==0.10.5 typing-inspection==0.4.5 typing_extensions==4.16.0 uvicorn==0.57.0
+```
+
+- **Conclusion :** aucune incompatibilité ; `pydantic` et `fastapi` restent aux versions installées en S2. Nouvelles dépendances transitives : `greenlet`, `Mako`, `MarkupSafe`, `python-dotenv`, `psycopg-binary`.
+- **Constat :** `python-dotenv` est tiré par `pydantic-settings`. Il n'est pas utilisé, puisque `Settings` n'a pas d'`env_file` (D3).
+
+## 2026-12-16 — S3a : commits 1 et 2
+
+### Commit 1 `9736390` — base de test et garde-fou
+
+- **Rouge** (`docker compose run --build --rm backend pytest -v`, garde-fou en squelette, `conftest` inchangé) : `9 failed, 4 passed`. Causes, relevées par `grep` : 8 `NotImplementedError` et 1 `assert 0 != 0` (le sous-processus pytest passait les 4 tests de santé, faute de garde-fou). Aucune `ImportError`.
+- **Vert :** `13 passed in 2.59s`.
+- **Message réel** avec `-e TEST_DATABASE_URL=postgresql+psycopg://demo:temoin-secret@db:5432/gearshare` : `Exit: Base de test refusée : la base « gearshare » ne se termine pas par « _test ». `, code 4. Le mot de passe n'est pas affiché.
+- `docker compose config -q` : OK. `db` est `Up (healthy)` avec le nouveau healthcheck `pg_isready -h 127.0.0.1`.
+
+### Constat inattendu : la base de test existait déjà
+
+- `psql -l` (lecture seule) liste `gearshare`, `gearshare_test` et `postgres` ; `\dt` sur `gearshare` répond `Did not find any relations.`
+- `docker volume inspect gearshare_pgdata` donne `CreatedAt 2026-12-15T20:27:39+01:00`.
+- `docker compose logs db` contient, à 08:39:43 UTC aujourd'hui, `running /docker-entrypoint-initdb.d/01-create-test-db.sql`, `CREATE DATABASE` et `PostgreSQL init process complete`.
+- **Interprétation :** quand mon premier `run` du commit 1 a recréé le conteneur `db`, le répertoire de données du volume était vide. La cause de ce vide (volume recréé ou vidé après S2 ?) **n'est pas établie** par les traces disponibles. L'agent n'a lancé aucune commande destructive dans cette session : seulement `run`, `exec`, `ps`, `logs`, `config`, `volume inspect`.
+- **Conséquence :** `down -v` n'est pas nécessaire pour les commits 3 et 4a. Il reste prévu pour les preuves de l'AC-2b et de R1 (commit 4b), avec un nouvel accord humain.
+
+### Commit 2 `faee423` — configuration
+
+- **Rouge :** `7 failed` : 4 `Failed: DID NOT RAISE ValidationError` et 3 `NotImplementedError`.
+- **Vert :** `20 passed in 2.80s` (toute la suite).
+- **`python -m app.check_config` dans le conteneur :**
+
+| `DATABASE_URL` | Sortie | Code |
+|---|---|---|
+| `""` | `Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)` | 1 |
+| `pas-une-url` | même message | 1 |
+| `postgresql+psycopg2://demo:temoin-secret@...` | `Configuration invalide : DATABASE_URL — le schéma doit être postgresql+psycopg://` | 1 |
+| URL valide `postgresql+psycopg://...` | (rien) | 0 |
+
+- **Variable absente :** couverte par `test_check_config_affiche_la_variable_sans_trace_de_pile`, avec la ligne exacte `Configuration invalide : DATABASE_URL — champ obligatoire`. La commande AC-4 avec l'entrypoint viendra au commit 4b.
+
+## 2026-12-16 — S3a : commits 3, 4a et 4b
+
+### Commit 3 `d169c2e` — session et frontière transactionnelle
+
+- **Rouge :** `1 failed, 22 passed, 3 errors`. Causes : 4 `NotImplementedError` (3 à la mise en place de la fixture `engine`, 1 dans `get_db`). Les 2 tests EA-2 passaient **déjà** sur le squelette, qui ne lit rien à l'import : ce sont des garde-fous de non-régression, signalés comme tels dans le message de commit.
+- **Vert :** `26 passed in 6.49s`, aucun avertissement.
+- **Constat sur FastAPI 0.168.1** (`test_route_fastapi_valide_ou_annule_selon_la_reponse`, question laissée ouverte par le reviewer au point I4) : la ligne est déjà validée quand la réponse 201 arrive, et une `HTTPException(409)` atteint la dépendance, qui annule l'insertion.
+  > **Annotation ajoutée après la revue PR S3a (point C1) :** la première moitié de ce constat est **fausse**. `TestClient` attend la fin de tout l'appel ASGI, et ce test ne pouvait pas montrer l'ordre entre le commit et l'envoi de la réponse. Avec la portée par défaut, le commit a lieu après l'envoi. Voir l'entrée « revue du diff S3a et corrections ». La seconde moitié (`HTTPException` annulée) est juste.
+
+### Commit 4a `45d790a` — Alembic
+
+- `alembic.ini` et `script.py.mako` générés par `alembic init alembic` (1.20.1) dans le scratchpad de la session (hors dépôt), puis copiés et adaptés. Le modèle contient déjà `script_location = %(here)s/alembic` et `path_separator = os`.
+- **Rouge :** `4 failed`, 4 `NotImplementedError`. **Vert :** `30 passed in 7.29s`.
+- **Base de test** après la suite : `alembic_version` = `0001`, seule table. **Base de l'application :** `Did not find any relations.` La suite n'y a pas touché.
+- **Base de test absente** (`TEST_DATABASE_URL` vers `inexistante_test`, rien supprimé) : `Exit: Base de test « inexistante_test » injoignable ou absente. Elle est créée au premier démarrage d'un volume neuf : voir doc/runbook.md.`, code 4.
+
+### Commit 4b `7f967c5` — entrypoint (volume existant, sans `down -v`)
+
+| Vérification | Résultat réel |
+|---|---|
+| `docker compose config -q` | OK |
+| `run --build --rm -e DATABASE_URL=pas-une-url backend true` | `Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)`, code 1 (AC-4) |
+| `run --rm backend true` (D7) | code 0, aucune ligne Alembic ; base de l'application toujours sans table |
+| `up --build -d` | `db Healthy`, puis backend `Started` ; journaux : `Running upgrade  -> 0001, ...`, puis `Uvicorn running` |
+| Délai jusqu'à `healthy` | 15 s après la commande, construction de l'image comprise ; `start_period: 10s` conservé |
+| `exec backend alembic current` | `0001 (head)` |
+| `\dt` sur la base de l'application | seule `alembic_version` |
+| `down` puis `up -d` (sans `-v`) | backend `healthy`, **aucune** nouvelle ligne `Running upgrade`, `alembic current` = `0001 (head)` (idempotent) |
+| `curl /health` | `{"status":"ok"} 200` |
+| `run --rm backend pytest -v` (via l'entrypoint) | `30 passed in 8.05s` |
+
+- **Pas encore fait (nouvel accord humain requis) :** les deux cycles `docker compose down -v` / `up` pour l'AC-2b (avec la table témoin) et le risque R1.
+
+## 2026-12-16 — S3a : cycles destructifs autorisés (AC-2b, R1) et vérifications finales
+
+**Autorisation humaine** (prompt du 2026-12-16) : deux cycles `docker compose down -v` / `docker compose up --build -d`, exclusivement pour l'AC-2b et R1. Interdits : tout autre volume, `docker volume prune`, une troisième suppression, toute autre opération destructive.
+
+### Avant la suppression
+
+- `pwd` : `/home/mirado/Projets/GearShare` ; branche `chore/socle-s3a-config-db`.
+- `docker compose ls` : projet `gearshare`, `/home/mirado/Projets/GearShare/docker-compose.yml`.
+- `docker compose config --volumes` : `pgdata`, seul volume déclaré.
+- **Montages des conteneurs du projet :** `gearshare-db-1` monte le volume `gearshare_pgdata` sur `/var/lib/postgresql/data` et le dossier `db/init` en bind. Le backend et le frontend n'ont aucun montage, et aucun volume anonyme n'existe.
+- **Volumes du poste :** 35, dont `gearshare_pgdata`. La liste a été sauvegardée dans le scratchpad pour comparaison.
+- **Table marqueur :** `CREATE TABLE marqueur_ac2b (x int); INSERT INTO marqueur_ac2b VALUES (1);`. `\dt` liste `alembic_version` et `marqueur_ac2b`.
+
+### Cycle 1 (08:59:10 UTC)
+
+- `down -v` : `Volume gearshare_pgdata Removed`. `up --build -d` : `Volume gearshare_pgdata Created`, `db Healthy`, puis `backend Started`.
+- Backend `healthy` 16 s après la commande.
+- **Journaux de `db` :** serveur temporaire `[48] listening on Unix socket`, `running /docker-entrypoint-initdb.d/01-create-test-db.sql`, `CREATE DATABASE`, `PostgreSQL init process complete`, puis serveur définitif `[1] listening on IPv4 address "0.0.0.0", port 5432`.
+- **Journaux du backend :** `Running upgrade  -> 0001, ...`, puis `Uvicorn running`.
+- `alembic current` : `0001 (head)`.
+- **Bases :** `gearshare`, `gearshare_test`, `postgres`.
+- **`\dt` sur la base de l'application :** seule `alembic_version`. **La table marqueur a disparu.**
+- `/health` : `{"status":"ok"} 200`.
+
+### Cycle 2 (08:59:46 UTC)
+
+- Mêmes résultats : `Volume ... Removed` puis `Created`, backend `healthy` en 16 s, `0001 (head)`, trois bases, seule `alembic_version`, `/health` 200.
+- **Chronologie horodatée :**
+
+| Heure (UTC) | Événement |
+|---|---|
+| 08:59:54.867 | serveur temporaire, socket Unix seul |
+| 08:59:55.142 | exécution du script SQL |
+| 08:59:55.830 | serveur définitif à l'écoute en TCP |
+| 08:59:58.02 | premier contrôle de santé de `db` enregistré par Docker : `127.0.0.1:5432 - accepting connections`, code 0 |
+| 09:00:01.808 | migration du backend, sans erreur |
+
+- **Limite constatée :** l'initialisation a duré environ 1 s, moins que l'intervalle de 5 s du healthcheck. Ces deux cycles montrent donc l'absence d'échec, pas la nécessité de `-h`.
+
+### Essai complémentaire pour R1 (non destructif)
+
+- **Montage :** conteneur jetable `spike-s3a-r1`, données en mémoire (`--tmpfs`, **aucun volume**), script d'initialisation `SELECT pg_sleep(6);`.
+- **Mesure :** une boucle compare les deux formes de `pg_isready` :
+  - 3 premières itérations : sans `-h`, `code=0 (/var/run/postgresql:5432 - accepting connections)` ; avec `-h 127.0.0.1`, `code=2 (127.0.0.1:5432 - no response)` ;
+  - ensuite : les deux répondent code 0.
+- **Conclusion :** l'ancien healthcheck aurait déclaré `db` sain pendant l'initialisation ; R1 est réel et la parade fonctionne. Les étiquettes `t=` comptent des itérations de boucle (deux `docker exec` chacune), pas des secondes exactes.
+
+### Après les cycles
+
+- `docker volume ls` comparé à la liste d'avant : **identique**. `gearshare_pgdata` a été recréé sous le même nom ; aucun autre volume n'a été touché.
+- Aucune autre opération destructive. La seule suppression de fichier : `backend/alembic/versions/9999_essai_procedure.py`, généré par l'agent juste avant (voir ci-dessous).
+
+### Procédure « créer une migration » (point M11 du reviewer)
+
+- Commande : `docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend alembic revision --rev-id 9999 -m "essai procedure"`.
+- Résultat : `Generating /app/alembic/versions/9999_essai_procedure.py ...  done`, code 0. Le fichier apparaît sur le poste, propriétaire `1000:1000`, avec `Revises: 0001`.
+- Le fichier d'essai a été supprimé ; `git status backend/` est vide.
+
+### Documentation (commit 5)
+
+Runbook (état S3a, démarrage, migrations, dépannage), `doc/architecture/backend-donnees.md`, section « Commandes du dépôt » de CLAUDE.md, `doc/README.md`, plan (S3a cochée), statut de l'ADR-004.
+
+## 2026-12-16 — S3a : revue du diff et corrections
+
+- **Critique du reviewer** sur `main...chore/socle-s3a-config-db` (2184c8d à 8b5d174) : 1 critique, 4 importants, 9 mineurs. Elle est recopiée dans `doc/reviews/PR-SOCLE-S3a-review.md`. Le reviewer a relancé la suite (`30 passed`) et `docker compose config -q`.
+- **Erreur de l'agent (C1), la plus importante de l'étape :**
+  - le journal (commit 3) et `backend-donnees.md` affirmaient, comme « constaté », que le commit précédait l'envoi de la réponse ;
+  - c'était faux : `TestClient` ne pouvait pas le montrer, et avec la portée par défaut de FastAPI 0.168.1, la sortie de `get_db` s'exécute après l'envoi ;
+  - **reproduction par l'agent avant toute correction** (script jetable dans le scratchpad, monté dans `run --no-deps`) :
+
+```
+FastAPI 0.168.1 | scope par défaut: statut=201 trace=['sortie de la dépendance : échec simulé du commit']
+FastAPI 0.168.1 | scope='function': statut=500 trace=['sortie de la dépendance : échec simulé du commit']
+scope='function' + HTTPException: 409 ['rollback:HTTPException']
+```
+
+  - **correctif `0139797` :**
+    - `SessionDep` (`scope="function"`) ;
+    - test `test_echec_du_commit_ne_renvoie_pas_de_succes`, avec une contrainte `UNIQUE ... DEFERRABLE INITIALLY DEFERRED` : rouge `assert 201 == 500` (`1 failed, 6 passed`), puis vert `31 passed` ;
+    - l'entrée fausse du commit 3 est **annotée**, pas réécrite.
+- **Correctif `6a1152c` (I1, M6) :** `31 passed` dans l'ordre alphabétique, et `18 passed` dans l'ordre `test_migrations`, `test_config`, `test_db`.
+- **Correctif `1b1a164` (M5) :** rouge `Failed: DID NOT RAISE ValidationError` (`1 failed, 7 passed`), puis vert `32 passed in 5.52s`. Commande réelle avec une URL sans nom de base : `Configuration invalide : DATABASE_URL — le nom de la base est absent`, code 1.
+- **Documentation corrigée :** I2, I3, M1 à M4 ; complément C1 dans l'ADR-004 et l'architecture.
+- **État final :**
+  - `up --build -d` (non destructif) : backend `healthy`, `0001 (head)`, `/health` 200 ;
+  - `config -q` : OK ;
+  - `run --rm backend pytest -q` : `32 passed in 5.56s`.
+- **Non fait :** le reviewer n'a pas relu les trois correctifs (signalé dans la revue). S3b n'est pas commencée.
+- **STOP :** en attente de notre relecture humaine. Questions ouvertes : les deux critères complémentaires non validés, et la cause non établie du volume vide.
+
+## 2026-12-16 — S3a : seconde revue demandée par nous, avant la décision de fusion
+
+- **Prompt :** relire C1, I1 et M5 sur le code ; vérifier les preuves des critères complémentaires AC-4 et AC-10 ; vérifier l'ensemble ; mettre à jour la revue sans effacer la première critique. Ne pas fusionner, ne pas commencer S3b, ne pas modifier les décisions validées.
+- **Seconde revue du reviewer :**
+  - 0 critique ;
+  - 2 importants, qui sont des **trous de preuve** et non des défauts de code : I-a (AC-10, cas « même base » au niveau de la suite réelle) et I-b (AC-4, fuite non testée dans la branche générique) ;
+  - 8 mineurs.
+
+  Elle est recopiée dans `doc/reviews/PR-SOCLE-S3a-review.md`. Le reviewer a vérifié par exécution que C1, I1 et M5 sont corrigés (`32 passed` dans plusieurs ordres ; reproduction des deux portées).
+- **Constat de l'agent avant la fin de la revue** (lecture des tests par `grep`) : il avait repéré les mêmes deux trous.
+- **Commit `fc88444` :** paramétrage des deux tests (3 cas chacun). Les nouveaux cas passent d'emblée ; ils ne sont pas présentés comme un rouge.
+- **Contre-épreuve par mutation :** copies modifiées dans le scratchpad, montées en lecture seule dans `docker compose run` ; dépôt inchangé (`git status` montrait seulement les deux fichiers de test en cours de modification).
+  - **Mutation 1**, `conftest` : `ensure_test_database_url(test_url)` au lieu de `(test_url, url_application)`. Résultat : `FAILED tests/test_db_guard.py::test_la_suite_refuse_une_base_qui_n_est_pas_de_test[meme_base_que_l_application]`, `1 failed, 2 passed in 3.69s`.
+  - **Mutation 2**, `check_config` : `motif = f"valeur mal formée : {erreur['input']}"`. Résultat : `AssertionError: assert 'temoin-secret' not in ...`, `FAILED tests/test_config.py::test_check_config_n_affiche_pas_la_valeur_recue[mal_formee]`, `1 failed, 9 passed in 0.22s`.
+- **Documentation :** m1 (traçabilité EA-1), m4 (architecture), m8 (revue).
+- **Non faits, facultatifs :** m2 (test interdisant `Depends(get_db)`) et m5 (`/%20`, `/a/b`), soumis à notre avis.
+- **Vérification finale :**
+  - `36 passed in 5.05s` (ordre alphabétique) ; `36 passed in 5.12s` (ordre inverse des fichiers) ;
+  - `docker compose config -q` OK ; pile saine ;
+  - `git diff --check main...HEAD` : aucune erreur.
+- **STOP :** en attente de notre relecture humaine. La décision I4 (deux critères complémentaires) reste ouverte, ainsi que la question I2 (cause du volume vide).
+
+## 2026-12-16 — S3a : décisions humaines après la seconde revue, test m2
+
+- **Prompt (décisions de l'équipe) :**
+  1. Nous approuvons AC-4 et AC-10 comme critères complémentaires, distincts des exigences du professeur.
+  2. Nous demandons le test m2 s'il est robuste et simple ; sinon, expliquer avant de l'ajouter.
+  3. m5 n'est pas implémenté.
+  4. La cause du volume vide est conservée explicitement comme inconnue.
+  5. Suite, diff, Git, review et journal à vérifier et mettre à jour.
+
+  Ne pas fusionner, ne pas commencer S3b.
+- **Première approche m2, écartée par l'agent (non commitée) :** parcourir `app.routes` et l'arbre `dependant.dependencies` de FastAPI.
+  - Une sonde a d'abord échoué par erreur de l'agent : `ModuleNotFoundError: No module named 'app'`, script lancé sans `PYTHONPATH=/app`. Corrigé en relançant avec `PYTHONPATH`.
+  - La sonde corrigée montrait `scope=None` pour un `Depends(get_db)` direct ou indirect, et `scope=function` pour `SessionDep`.
+  - Rouge, puis vert (`2 passed`).
+  - **Mais la contre-épreuve a échoué :** une copie de `routers/health.py` avec `Depends(get_db)`, montée dans un conteneur, donnait `2 passed`. Cause constatée : dans FastAPI 0.168.1, les routes de `include_router` apparaissent dans `app.routes` comme `fastapi.routing._IncludedRouter` (classe privée), et non comme `APIRoute`. Le test serait toujours passé sur la vraie application.
+  - Approche jugée fragile, abandonnée avant tout commit.
+- **Approche retenue :** analyse syntaxique avec `ast`. Dans `backend/app`, `get_db` ne doit être référencé que dans `app/db.py`.
+  - Rouge : 2 `NotImplementedError`. Vert : `2 passed`.
+  - Contre-épreuve : la copie fautive fait échouer le test (`routers/health.py:4` et `:15`).
+  - Commit `ba75c9b`.
+- **Documentation :**
+  - fiche : AC-4 et AC-10 marqués validés par nous, avec la décision en § 9 ;
+  - architecture : la règle `SessionDep` est vérifiée par un test ;
+  - revue : section « Décisions humaines après la seconde revue », avec m5 non implémenté et la cause du volume vide **inconnue**.
+- **Vérification :**
+  - `38 passed in 5.00s` ; `38 passed in 5.17s` en ordre inverse ; `38 passed in 5.48s` après les modifications de documentation ;
+  - `docker compose config -q` OK ;
+  - `git diff --check` sans erreur ;
+  - `33 files changed, 2873 insertions(+), 80 deletions(-)` par rapport à `main`, avant ce commit de documentation.
+- **Cause du volume trouvé vide à 08:39 UTC : toujours inconnue.**
+- **STOP :** en attente de notre validation humaine finale et de la décision de fusion.
+
+## 2026-12-16 — S3a : validation humaine consignée
+
+- **Prompt :** nous validons S3a (test m2, critères AC-4 et AC-10). Nous confirmons que m5 reste non implémenté, que la cause du volume vide reste inconnue, que 38 tests passent et que la branche n'est pas fusionnée. Nous demandons de compléter la section « Relecture humaine » de la revue sans modifier les deux reviews précédentes.
+- **Fait :** l'agent a rédigé la section « Relecture humaine » de `doc/reviews/PR-SOCLE-S3a-review.md`, à partir de notre message. Il n'a lancé aucun nouveau test : les résultats cités sont ceux de l'entrée précédente.
+- **STOP :** fusion à faire par nous ; S3b n'est pas commencée.

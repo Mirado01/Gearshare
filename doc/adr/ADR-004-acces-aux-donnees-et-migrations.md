@@ -1,0 +1,81 @@
+# ADR-004 — Accès aux données, configuration et migrations (S3a)
+
+- **Date :** 2026-12-16
+- **Statut :** **accepté le 2026-12-16** par notre relecture humaine. D1 et D7 sont des **décisions humaines** (D1 : SQLAlchemy 2.0.59 ; D7 : option b). D2 à D6 sont des choix de l'agent, **acceptés sous réserve des vérifications prévues** dans le plan S3a. D6 a été modifiée après notre correction 5 (script SQL au lieu d'un script shell).
+- **Vérifications prévues, réalisées le 2026-12-16** (implémentation S3a, journal) : compatibilité des versions (`pip check`) ; pilote et validateur (tests AC-4) ; configuration paresseuse (tests EA-2) ; migrations au seul lancement d'`uvicorn` (`run backend true` sans migration) ; base de test créée par le script SQL sur deux volumes neufs ; garde-fou (tests AC-10).
+- **Critique du reviewer :** `doc/reviews/PLAN-SOCLE-S3a-review.md` (renvois [rS3a, Xn]).
+- **Note de numérotation :** le futur ADR « hachage et JWT » (S5) devient ADR-005.
+
+## Contexte
+
+S3a introduit la base de données dans le backend : configuration, pilote, ORM, migrations et base de test (cours, séance 4, p. 9). Plusieurs choix conditionnent toutes les fonctionnalités suivantes.
+
+Versions relevées le 2026-12-16 avec `pip index versions` dans un conteneur `python:3.12.14-slim` (sortie dans le journal) : `sqlalchemy` 2.1.10 (dernière 2.0.x : 2.0.59), `alembic` 1.20.1, `psycopg` 3.3.10, `psycopg2-binary` 2.9.13, `pydantic-settings` 2.16.4. La compatibilité entre elles n'était **pas encore vérifiée** à la rédaction de cet ADR ; elle l'a été depuis, par une installation réelle (`pip check`, journal du 2026-12-16).
+
+## D1 — Version de SQLAlchemy (décision humaine)
+
+| Option | Pour | Contre |
+|---|---|---|
+| **A. `sqlalchemy==2.0.59`** (recommandée) | Correspond au libellé de la stack imposée (« SQLAlchemy 2.0 » dans le PDF, p. 16, et le cahier des charges, §4) [rS3a, M2] ; la branche 2.0 reçoit encore des correctifs (2.0.59). | Pas la dernière version. |
+| B. `sqlalchemy==2.1.10` | Dernière version ; même style d'API « 2.0 ». | Écart littéral avec la stack imposée, qui demanderait une autorisation écrite ; changements de 2.1 non étudiés. |
+
+**Recommandation de l'agent :** A. La différence fonctionnelle pour nous est nulle, et A évite toute discussion de conformité.
+
+**Décision (humaine, 2026-12-16) : A, `sqlalchemy==2.0.59`.**
+
+## D2 — Pilote PostgreSQL : psycopg 3
+
+Options : `psycopg2-binary` (historique) ; `psycopg[binary]` 3 (successeur maintenu, dialecte `postgresql+psycopg` de SQLAlchemy 2.0). **Retenu : `psycopg[binary]`**, car c'est la ligne maintenue et la forme binaire n'exige aucun compilateur dans l'image `slim`. Conséquence : les URL commencent par `postgresql+psycopg://`. Un validateur de `Settings` refuse `postgresql://` et `postgresql+psycopg2://`, que SQLAlchemy associerait à psycopg2, non installé [rS3a, I9].
+
+## D3 — Configuration : `pydantic-settings`, lue paresseusement
+
+Déjà retenu dans SOCLE-001 (§7). Précision S3a : `get_settings()` construit `Settings` au premier appel (mise en cache), jamais à l'import. `Settings` lit uniquement les variables d'environnement du processus (pas de fichier `.env` lu par Python : c'est Compose qui lit `.env`).
+
+## D4 — `DATABASE_URL` construite par Compose à partir de `POSTGRES_*`
+
+Options :
+- **a. Écrire `DATABASE_URL` et `TEST_DATABASE_URL` en clair dans `.env.example`** (plan initial) : le mot de passe y figure trois fois, avec un risque d'incohérence ; un `.env` copié avant S3a doit être recopié.
+- **b. Les construire dans `docker-compose.yml`** à partir de `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB` : une seule source de vérité, et les `.env` existants restent valables.
+
+**Retenu : b.** Compromis : un mot de passe contenant des caractères spéciaux d'URL (`@`, `:`, `/`, `%`) casserait l'URL ; `.env.example` le signale. La validation de `DATABASE_URL` (AC-4) reste utile : elle protège tout lancement hors Compose et toute surcharge (`-e DATABASE_URL=...`).
+
+## D5 — Migrations appliquées par le script de démarrage du conteneur
+
+Déjà retenu dans le plan validé (S3a, commit 4) ; rappelé ici avec ses alternatives :
+- **a. `entrypoint.sh`** : vérification de configuration, `alembic upgrade head`, puis `exec "$@"` (retenu) ;
+- b. au démarrage de l'application (lifespan FastAPI) : écarté, car chaque `TestClient` déclencherait les migrations (point de vigilance de notre relecture S2) ;
+- c. un service Compose dédié `migrate` : plus propre en production multi-instances, mais un service de plus à comprendre et à ordonner ; inutile avec un seul backend.
+
+Conséquence honnête [rS3a, I3] : la règle « migration relue avant application » est tenue pour `main` par la relecture de la PR avant le merge. Sur un poste de développement, en revanche, une migration écrite sur une branche est appliquée à la base locale dès le démarrage, avant toute relecture. D7 règle l'étendue de ce démarrage.
+
+## D6 — Base de test : créée par un script d'initialisation de PostgreSQL, ciblée par une variable d'environnement
+
+- Un script **SQL** `db/init/01-create-test-db.sql`, monté dans `/docker-entrypoint-initdb.d`, crée `<POSTGRES_DB>_test` au premier démarrage d'un volume neuf. Il lit `POSTGRES_DB` par la commande `\getenv` de psql (disponible depuis PostgreSQL 15).
+  - **Pourquoi pas un `.sh`** (correction 5 de notre relecture) : le code de l'image `postgres:17.12` (`docker_process_init_files`) **exécute** un `.sh` s'il a le bit exécutable et le **source** sinon. Le comportement dépendrait donc des permissions du fichier sur l'hôte (WSL, `core.filemode`). Un `.sql` est toujours passé à `psql -v ON_ERROR_STOP=1`.
+  - **Vérifié le 2026-12-16** dans des conteneurs jetables `postgres:17.12` : base `gearshare_test` créée avec le fichier en mode 644 comme en 755 (sorties dans le journal).
+- La suite lit `TEST_DATABASE_URL`, la fait passer par un garde-fou (suffixe `_test`, différente de `DATABASE_URL`), puis **remplace `DATABASE_URL` par cette URL dans l'environnement du processus pytest** avant tout accès à la configuration. Toute l'application testée, Alembic compris, vise donc la base de test par le chemin normal, sans mock ni surcharge de dépendance.
+- Toute opération Alembic lancée par les tests passe par `alembic_config_pour(url)`, qui **applique le garde-fou avant de construire la configuration** (correction 3 de notre relecture), puis passe l'URL de test explicitement à Alembic : double protection, en particulier pour `downgrade base`.
+
+Alternative écartée : créer la base de test depuis le `conftest` (`CREATE DATABASE` si absente). Plus robuste sur un volume ancien, mais la suite de tests prendrait en charge la création d'infrastructure, de façon cachée, ce qui mélange deux responsabilités [rS3a, M3]. Limite assumée en développement : les tests se connectent avec `POSTGRES_USER`, superutilisateur dans l'image `postgres`. Le cas du volume ancien est traité par un message explicite et le runbook (`docker compose down -v`).
+
+## D7 — Quand l'entrypoint migre-t-il ? (décision humaine)
+
+Soulevée par le reviewer [rS3a, I3]. L'entrypoint vérifie toujours la configuration (AC-4) ; la question porte seulement sur `alembic upgrade head`.
+
+| Option | Pour | Contre |
+|---|---|---|
+| a. Migrer à chaque démarrage du conteneur, quelle que soit la commande | Le plus simple ; c'était le plan validé. | `docker compose run backend pytest` migre aussi la base de l'application, avant toute relecture d'une migration en cours d'écriture ; risque de deux migrations simultanées si `up` démarre en même temps (R9). |
+| **b. Migrer seulement si la commande est le serveur** (`[ "$1" = "uvicorn" ]`) (recommandée) | `pytest` ne touche que la base de test ; `alembic ...` lancé à la main reste explicite ; plus de migrations simultanées par `run`. | Une condition de plus dans le script ; il faut lancer `alembic upgrade head` à la main pour migrer sans démarrer le serveur (documenté dans le runbook). |
+
+**Recommandation de l'agent :** b.
+
+**Décision (humaine, 2026-12-16) : b, migrations uniquement lorsque l'entrypoint lance `uvicorn`.**
+
+## Complément après la revue PR S3a (C1)
+
+Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="function")`). Avec la portée par défaut de FastAPI 0.168.1, le commit s'exécutait après l'envoi de la réponse. Ce choix technique secondaire, pris par l'agent après la revue, est signalé ici ; détail dans `doc/architecture/backend-donnees.md`.
+
+## Conséquences générales
+
+- Quatre dépendances d'exécution nouvelles, épinglées après résolution réelle et justifiées dans le message de commit.
+- Les contraintes reçoivent des noms déterministes (convention de nommage de la `MetaData`), pour que les migrations futures puissent les supprimer par leur nom dans `downgrade`.

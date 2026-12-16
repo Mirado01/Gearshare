@@ -11,15 +11,17 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-001](adr/ADR-001-architecture-trois-services.md) : architecture à trois services et backend en couches.
    - [ADR-002](adr/ADR-002-frontiere-socle-authentification.md) : frontière entre socle et authentification.
    - [ADR-003](adr/ADR-003-client-de-test-httpx2.md) : `httpx2` comme client du TestClient.
+   - [ADR-004](adr/ADR-004-acces-aux-donnees-et-migrations.md) : accès aux données, configuration et migrations.
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
-7. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
+7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
+8. [`architecture/`](architecture/) : [backend, accès aux données et migrations](architecture/backend-donnees.md).
+9. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
 
 ## À venir
 
-- `runbook.md` (dès S1) : installation, démarrage, tests, migrations, dépannage.
-- `architecture/` : diagrammes, modèle de données, matrice d'autorisation.
+- `architecture/` : diagramme des trois services (S4), modèle de données, matrice d'autorisation.
 - `user-flows/` : parcours utilisateurs.
 - `retour-experience.md` : bilan honnête de l'usage de l'agent.
 

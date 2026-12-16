@@ -1,9 +1,89 @@
-"""Fixtures partagées des tests du backend (cours, séance 2, p. 6)."""
+"""Fixtures partagées des tests du backend (cours, séance 2, p. 6 ; séance 4, p. 9)."""
+
+import os
 
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
+from sqlalchemy import make_url, text
+from sqlalchemy.exc import OperationalError
 
 from app.main import app
+from tests.db_guard import (
+    UnsafeTestDatabase,
+    ensure_test_database_url,
+    memoriser_url_application,
+    url_application_originale,
+)
+
+# Nom fixe, choisi par nous (jamais une entrée utilisateur) : la concaténation SQL ci-dessous est sûre.
+TABLE_TEMOIN = "temoin_transaction"
+
+
+def pytest_configure(config):
+    """Avant toute collecte : la suite ne vise que la base de test (AC-10).
+
+    1. TEST_DATABASE_URL est obligatoire et passe par le garde-fou.
+    2. DATABASE_URL est remplacée par cette URL dans le processus pytest : l'application
+       testée (configuration lue paresseusement) vise donc la base de test par son chemin normal.
+    En cas de refus, la suite s'arrête avant le premier test.
+    """
+    test_url = os.environ.get("TEST_DATABASE_URL")
+    if not test_url:
+        pytest.exit(
+            "Base de test refusée : TEST_DATABASE_URL est absente (voir doc/runbook.md).",
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
+    url_application = os.environ.get("DATABASE_URL")
+    try:
+        url = ensure_test_database_url(test_url, url_application)
+    except UnsafeTestDatabase as erreur:
+        pytest.exit(f"Base de test refusée : {erreur}", returncode=pytest.ExitCode.USAGE_ERROR)
+    memoriser_url_application(url_application)
+    os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def base_de_test_migree():
+    """Migre la base de test jusqu'à la tête avant le premier test (AC-10)."""
+    from tests.alembic_helpers import alembic_config_pour
+
+    url_test = os.environ["TEST_DATABASE_URL"]
+    try:
+        command.upgrade(alembic_config_pour(url_test), "head")
+    except OperationalError:
+        pytest.exit(
+            f"Base de test « {make_url(url_test).database} » injoignable ou absente. "
+            "Elle est créée au premier démarrage d'un volume neuf : voir doc/runbook.md.",
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
+
+
+@pytest.fixture(scope="session")
+def engine():
+    """Engine de l'application (get_engine), repassé au garde-fou avant usage (revue S3a, C2)."""
+    from app.db import get_engine, get_session_factory
+
+    moteur = get_engine()
+    ensure_test_database_url(
+        moteur.url.render_as_string(hide_password=False), url_application_originale()
+    )
+    yield moteur
+    moteur.dispose()
+    # Ne laisser en cache ni l'engine fermé, ni une fabrique de sessions liée à lui (revue PR S3a, I1).
+    get_session_factory.cache_clear()
+    get_engine.cache_clear()
+
+
+@pytest.fixture
+def table_temoin(engine):
+    """Petite table réelle pour observer commit et rollback ; recréée à chaque test."""
+    with engine.begin() as connexion:
+        connexion.execute(text(f"DROP TABLE IF EXISTS {TABLE_TEMOIN}"))
+        connexion.execute(text(f"CREATE TABLE {TABLE_TEMOIN} (valeur text NOT NULL)"))
+    yield TABLE_TEMOIN
+    with engine.begin() as connexion:
+        connexion.execute(text(f"DROP TABLE IF EXISTS {TABLE_TEMOIN}"))
 
 
 @pytest.fixture

@@ -21,4 +21,7 @@ USER appuser
 
 # EXPOSE documente le port ; c'est "ports:" dans Compose qui le publie sur l'hôte.
 EXPOSE 8000
+# Le script vérifie la configuration, migre si la commande est uvicorn, puis lance la commande.
+# Appelé par « sh » : ne dépend pas du bit exécutable du fichier.
+ENTRYPOINT ["sh", "./entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
