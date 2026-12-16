@@ -10,15 +10,21 @@ from pydantic import ValidationError
 
 from app import check_config
 from app.config import Settings, get_settings
+from app.db import get_engine, get_session_factory
 
 URL_VALIDE = "postgresql+psycopg://demo:demo@db:5432/gearshare_test"
 
 
+CACHES = (get_settings, get_engine, get_session_factory)
+
+
 @pytest.fixture(autouse=True)
 def caches_vides():
-    get_settings.cache_clear()
+    for cache in CACHES:
+        cache.cache_clear()
     yield
-    get_settings.cache_clear()
+    for cache in CACHES:
+        cache.cache_clear()
 
 
 def _variables_en_erreur(erreur: ValidationError) -> set:

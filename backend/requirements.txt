@@ -5,3 +5,5 @@ uvicorn==0.57.0
 sqlalchemy==2.0.59
 # Configuration par l'environnement, validée (S3a, cours p. 9 « 12-factor » ; SOCLE-001 §7).
 pydantic-settings==2.16.4
+# Pilote PostgreSQL de SQLAlchemy (S3a, ADR-004 D2) ; forme binaire : aucun compilateur dans l'image slim.
+psycopg[binary]==3.3.10

@@ -15,6 +15,20 @@ class UnsafeTestDatabase(Exception):
     """L'URL fournie pour les tests ne désigne pas une base de test sûre."""
 
 
+# DATABASE_URL telle qu'elle était AVANT que le conftest la remplace par l'URL de test :
+# les vérifications ultérieures (engine, Alembic) comparent toujours à la vraie base de l'application.
+_url_application_originale: str | None = None
+
+
+def memoriser_url_application(url: str | None) -> None:
+    global _url_application_originale
+    _url_application_originale = url
+
+
+def url_application_originale() -> str | None:
+    return _url_application_originale
+
+
 def _analyser(url: str, nom_variable: str) -> URL:
     try:
         return make_url(url)
