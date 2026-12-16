@@ -201,8 +201,13 @@ def test_connexion_a_un_hote_muet_echoue_en_temps_borne():
     réseau qui REFUSE l'adresse au lieu de l'ignorer, psycopg lève un simple OperationalError : le
     test échoue alors explicitement au lieu de passer sans rien prouver (pas de faux vert).
     """
-    # Given l'application configurée vers une base dont l'adresse ne répond pas
-    env = {**_sans_configuration(), "DATABASE_URL": URL_BASE_MUETTE}
+    # Given l'application configurée vers une base dont l'adresse ne répond pas, dans un environnement
+    # sans variable PG* héritée : psycopg lit par exemple PGCONNECT_TIMEOUT, qui pourrait faire passer le
+    # test même si l'application ne fixait aucun délai (seconde revue PR S3b, m-b)
+    env = {
+        **{k: v for k, v in _sans_configuration().items() if not k.startswith("PG")},
+        "DATABASE_URL": URL_BASE_MUETTE,
+    }
     code = (
         "import time\n"
         "import psycopg.errors\n"
@@ -229,6 +234,10 @@ def test_connexion_a_un_hote_muet_echoue_en_temps_borne():
 
     # Then la tentative échoue PAR EXPIRATION DU DÉLAI (ConnectionTimeout), en moins de 5 s
     assert resultat.returncode == 0, resultat.stderr
+    # Une connexion réussie ne prouve rien : l'adresse n'est pas muette (seconde revue PR S3b, m-a)
+    assert "connecte" not in resultat.stdout, (
+        "connexion établie : l'adresse de test n'est pas muette, le délai de connexion ne peut pas être vérifié"
+    )
     est_un_timeout, classe, duree = resultat.stdout.split()
     assert est_un_timeout == "True", (
         f"erreur d'origine {classe} au lieu de psycopg.errors.ConnectionTimeout : "
