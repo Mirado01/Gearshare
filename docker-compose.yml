@@ -26,6 +26,8 @@ services:
   backend:
     build: ./backend
     environment:
+      # Base de l'application, construite à partir de POSTGRES_* (ADR-004, D4) : une seule source de vérité.
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}:${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}@db:5432/${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}"
       # Base de test isolée, utilisée uniquement par pytest (garde-fou : nom en _test).
       # Construite à partir de POSTGRES_* (ADR-004, D4) : mot de passe sans caractère spécial d'URL ni « $ ».
       TEST_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}:${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}@db:5432/${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}_test"
