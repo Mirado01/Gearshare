@@ -263,3 +263,89 @@ Après `down -v` puis `up --build -d` :
   - AC-1 indiqué comme vérification manuelle dans la traçabilité (point 9) ;
   - runbook : port paramétrable et dépendances de test présentes dans l'image (points 3 et 7).
 - **STOP :** la PR S2 attend notre relecture humaine et notre décision de fusion.
+
+## 2026-12-16 — S3a : préparation (fiche, plan, ADR-004, critique du reviewer)
+
+- **Prompt :** recopié dans `doc/agent/prompts/2026-12-16-s3a-preparation.md`. Consigne : ne pas implémenter, s'arrêter après fiche, plan et critique.
+- **État Git constaté :** `main` propre à `64d106e` (merge de S2). Branche `chore/socle-s3a-config-db` créée depuis `main`. Les documents ne sont **pas commités** : ils attendent notre validation (même pratique qu'en S2).
+- **Lectures :** CLAUDE.md, cahier des charges, PDF p. 8, 9, 16 et 18 (`pdftotext`), SOCLE-001, PLAN-SOCLE-001, revues S2 (dont notre relecture humaine et son point de vigilance S3a), code actuel.
+- **Relevé réel des versions** (conteneur jetable `python:3.12.14-slim`, `pip index versions`, rien installé dans le projet) :
+
+```
+sqlalchemy (2.1.10)
+alembic (1.20.1)
+psycopg (3.3.10)
+pydantic-settings (2.16.4)
+psycopg2-binary (2.9.13)
+```
+
+  Dernières versions 2.0.x de SQLAlchemy listées : `2.0.59`, `2.0.58`, `2.0.57`. La compatibilité entre ces versions n'a **pas** été vérifiée (prévu au début de l'implémentation).
+- **Production de l'agent :** fiche `doc/features/SOCLE-S3a-configuration-base-migrations.md`, section S3a de PLAN-SOCLE-001 réécrite, ADR-004 proposé (l'ADR « hachage et JWT » de S5 devient ADR-005).
+- **Écart avec le plan validé et avec la réponse à la revue PR S2 (point 2) :** la suite ne remplace plus `get_db` ; elle remplace `DATABASE_URL` par l'URL de test dans son processus, après garde-fou. Le remplacement de `get_db` reste prévu en S3b, mais pour une autre raison (simuler une base injoignable).
+- **Critique du reviewer :** recopiée dans `doc/reviews/PLAN-SOCLE-S3a-review.md` (2 critiques, 10 importants, 13 mineurs). Toutes les remarques sont intégrées, sauf deux, qui sont soumises à notre décision (I3, et D1 déjà ouverte).
+- **Erreurs de l'agent relevées par le reviewer :**
+  - le commit 1 utilisait SQLAlchemy avant de l'installer (C1) ;
+  - les caches `lru_cache` pouvaient contourner l'isolation de la base de test (C2) ;
+  - la fiche et l'ADR renvoyaient au journal pour un relevé de versions qui n'y figurait pas encore (I8). La commande avait bien été exécutée, mais sa sortie n'était pas consignée ; elle l'est ci-dessus ;
+  - l'affirmation « migration relue avant application » était inexacte en développement (I3) ;
+  - des propositions de l'agent étaient étiquetées « précisions » sans dire qu'elles venaient de l'agent (M1, M2).
+- **Aucun code écrit, aucun test exécuté, aucune commande Docker sur la pile du projet.**
+- **STOP :** fiche, plan et ADR-004 attendent notre validation, ainsi que les décisions D1 et I3.
+
+## 2026-12-16 — S3a : relecture humaine, décisions D1 et D7, cinq corrections
+
+- **Décisions humaines :**
+  - D1 : SQLAlchemy 2.0.59 ;
+  - D7 : option b, migrations seulement quand l'entrypoint lance `uvicorn` ;
+  - D2 à D6 : acceptés sous réserve des vérifications prévues.
+
+  Elles sont enregistrées dans l'ADR-004 (statut « accepté »), le plan et la fiche.
+- **Corrections demandées :** 5 (texte dans `doc/reviews/PLAN-SOCLE-S3a-review.md`).
+- **Erreur de l'agent :** dans la ligne AC-4, le plan annonçait 5 tests de configuration pour 6 décrits ; la fiche omettait le test nominal.
+- **Correction 5, vérification réelle :**
+  - **Image :** `postgres:17.12`, Id `sha256:27aa017e1766f3ab3af3701c15f045b222603c679d06876caadc9d24f6093ade`.
+  - **Code lu :** `/usr/local/bin/docker-entrypoint.sh`, lignes 172-199 (`docker_process_init_files`) :
+
+```
+			*.sh)
+				if [ -x "$f" ]; then
+					printf '%s: running %s\n' "$0" "$f"
+					"$f"
+				else
+					printf '%s: sourcing %s\n' "$0" "$f"
+					. "$f"
+				fi
+				;;
+			*.sql)     printf '%s: running %s\n' "$0" "$f"; docker_process_sql -f "$f"; printf '\n' ;;
+```
+
+    `docker_process_sql` lance `psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --no-password --no-psqlrc --dbname "$POSTGRES_DB"`. Ligne 297 : `set -- "$@" -c listen_addresses='' -p "${PGPORT:-5432}"` (serveur temporaire, qui confirme le risque R1). `psql --version` donne `psql (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)`.
+  - **Essai dans des conteneurs jetables** (`spike-s3a-init`, sans volume nommé, hors de la pile du projet, supprimés ensuite). Le fichier se trouvait dans le scratchpad de la session, hors du dépôt. Contenu :
+
+```
+\getenv base_app POSTGRES_DB
+\set base_test :base_app '_test'
+CREATE DATABASE :"base_test";
+```
+
+    Résultat, identique en mode 644 puis 755 :
+
+```
+LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"      (serveur temporaire, pid 48)
+/usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/01-create-test-db.sql
+CREATE DATABASE
+LOG:  listening on IPv4 address "0.0.0.0", port 5432                    (serveur définitif, pid 1)
+gearshare
+gearshare_test
+```
+
+  - **Décision qui en découle** (agent, dans le cadre de D6 accepté) : un script `.sql` au lieu d'un `.sh`.
+- **Documents mis à jour :** fiche SOCLE-S3a, PLAN-SOCLE-001 (S3a, traçabilité, migrations, R9), ADR-004, revue du plan S3a (relecture humaine et suites), prompts.
+- **Aucun code applicatif écrit, aucun test pytest exécuté, pile du projet non démarrée.** Documents toujours non commités.
+- **STOP :** en attente de notre feu vert pour l'implémentation.
+
+## 2026-12-16 — S3a : feu vert et derniers ajustements des documents
+
+- **Feu vert humain** pour l'implémentation (prompt 3). `docker compose down -v` est **exclu** de ce feu vert : un nouvel accord explicite est requis juste avant.
+- **Critères complémentaires :** nous avons accepté « les quatre » que l'agent avait cités. **Erreur de l'agent :** la fiche en contient six, et le résumé présenté n'en citait que quatre. Les deux autres (valeur jamais affichée, AC-4 ; garde-fou de la suite, AC-10) restent marqués « pas encore validés explicitement » dans la fiche ; la question sera posée au prochain point d'arrêt.
+- **EA-2 :** ajout de `test_creation_du_client_de_test_sans_configuration` (création de `TestClient(app)` et entrée dans son contexte, sans requête HTTP ; caches de configuration et d'engine vides).
