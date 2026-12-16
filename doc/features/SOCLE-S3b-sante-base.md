@@ -93,7 +93,7 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une route de santé :
 - Vérifier que les migrations sont à jour (`alembic current` = tête) dans `/health` : non demandé par SOCLE-001.
 - Une base **gelée** (connexion établie mais serveur figé, par exemple `docker compose pause db`) : le délai de connexion ne s'applique pas à une requête sur une connexion déjà ouverte, et aucun `statement_timeout` n'est posé. Chaque appel de `/health` bloquerait alors un fil d'exécution sans limite, toutes les 10 s, ce qui peut finir par **figer toute l'API**. Analyse par lecture (le reviewer et l'agent n'ont pas lancé `pause`). **Hors périmètre de S3b, par notre décision du 2026-12-16** : la limite est documentée, et aucun mécanisme n'est ajouté pour la traiter (risque S3b-R3) [rS3b, m6].
 - Le délai de connexion ne couvre pas l'engine propre d'Alembic (`backend/alembic/env.py`) : la migration au démarrage n'est pas bornée. Sans gêne, puisque le backend attend `db: service_healthy` [rS3b, m5].
-- Journalisation de l'erreur côté serveur : non ajoutée (le journal d'accès d'uvicorn montre déjà les 503).
+- Journalisation de l'erreur côté serveur : non ajoutée (le journal d'accès d'uvicorn montre déjà les 503). Notée depuis comme **dette pour F1** (ADR-004, « Suites à réaliser en F1 » ; plan, « Suites pour F1 ») [revue PR S3b, m5 ; seconde revue, m-g].
 - Le frontend (S4), qui lira cette route ; la sécurité (S5).
 - Pas d'étape « S3c » : PLAN-SOCLE-001 enchaîne S3b puis S4.
 
@@ -115,7 +115,7 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une route de santé :
 | Id | Sujet | Décision | Statut |
 |---|---|---|---|
 | S3b-D1 | Statut pour une base injoignable | **503** Service Unavailable. Il ne figure ni dans la liste de CLAUDE.md ni dans le tableau du cours (p. 4). CLAUDE.md est complété dans un commit `docs:` séparé, avec le texte exact ci-dessous [rS3b, m9]. | **Reconfirmée par nous le 2026-12-16** ; CLAUDE.md modifié dans le commit `docs:` séparé (commit 2b) |
-| S3b-D2 | Couches | Le router appelle directement le repository, **sans service** : aucune règle métier. Exception limitée à `/health`. | Idem |
+| S3b-D2 | Couches | Le router appelle directement le repository, **sans service** : aucune règle métier. Exception limitée à `/health`. | **Validée par nous avec le plan le 2026-12-15** ; tracée dans ADR-004 (section S3b-D2) après la revue PR [seconde revue PR S3b, m-f] |
 | S3b-D3 | Attente de connexion bornée | `connect_timeout=2` (secondes) pour les connexions de l'engine **de l'application** (pas celui d'Alembic), via une fonction `creer_engine(url)` utilisée par `get_engine()` et par les tests. Modifie `backend/app/db.py` (S3a). | **Approuvée par nous le 2026-12-16**, avec l'obligation de documenter ses limites (DNS, connexion figée) |
 | S3b-D4 | Erreurs interceptées | `sqlalchemy.exc.OperationalError` seulement : une autre erreur (bug, SQL invalide) doit rester visible, pas devenir « base indisponible ». | Décision de l'agent |
 | S3b-D5 | Envoi du 503 | Paramètre `response: Response` et `response.status_code = 503` : le corps passe toujours par `response_model`. 503 déclaré dans `responses=` pour OpenAPI. Le schéma accepterait `{"status": "ok", "database": "unavailable"}` : un commentaire le signale, et les tests d'égalité exacte des deux corps couvrent le risque [rS3b, m10]. | Décision de l'agent (vérifiée par une sonde, voir le plan) |

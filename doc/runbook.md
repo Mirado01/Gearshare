@@ -187,7 +187,7 @@ docker compose exec backend alembic current
 - **503 pour une dépendance indisponible** (S3b-D1, décision de l'équipe, inscrite dans CLAUDE.md).
 - **Router de santé → repository, sans service** (S3b-D2, validée avec le plan) : un contrôle de santé ne contient aucune règle métier. L'exception est limitée à `/health`.
 - **`connect_timeout=2`** (S3b-D3, proposée par l'agent, approuvée par l'équipe), avec les limites ci-dessus.
-- **Seule `OperationalError` signifie « base indisponible »** (S3b-D4) : une autre erreur, par exemple une requête invalide, remonte telle quelle et n'est pas masquée en 503.
+- **Seule `OperationalError` signifie « base indisponible »** (S3b-D4) : une autre erreur, par exemple une requête invalide, remonte telle quelle et n'est pas masquée en 503. Cette règle vaut pour le `SELECT 1` de `/health` ; pour les routes de F1, l'ensemble exact des exceptions à traduire en 503 reste à définir (ADR-004, « Suites à réaliser en F1 »).
 - **Backend `unhealthy` si la base est indisponible** (S3b-D6, décision de l'équipe).
 - **`start_period` (10 s) inchangé :** le backend était `healthy` en 6 s au démarrage mesuré le 2026-12-16.
 
@@ -202,6 +202,7 @@ docker compose exec backend alembic current
 | Le backend reste en `starting` ou passe `unhealthy` | `/health` ne répond pas | `docker compose logs backend`, puis `docker inspect ... .State.Health` (voir ci-dessus). |
 | `/health` répond 503 `{"status":"degraded","database":"unavailable"}` et le backend est `unhealthy` | La base est arrêtée ou injoignable (comportement voulu, S3b-D6) | `docker compose ps db`, `docker compose logs db`, puis `docker compose start db`. Le backend redevient sain sans redémarrage. |
 | `/health` met longtemps à répondre | Résolution DNS lente, ou base figée (`pause`) : non bornés par `connect_timeout` | `docker compose ps db` (état `paused` ?), puis `docker compose unpause db` le cas échéant (commande non exécutée pendant S3b : le cas « base figée » n'a pas été testé). |
+| `test_connexion_a_un_hote_muet_echoue_en_temps_borne` échoue avec « erreur d'origine … au lieu de psycopg.errors.ConnectionTimeout » | L'adresse de test `192.0.2.1` n'est pas ignorée mais **refusée** : poste sans route réseau (hors ligne), ou réseau qui répond « unreachable » pour cette adresse. Le délai de connexion ne peut alors pas être vérifié | Relancer la suite sur un poste avec une route réseau. **Ne pas désactiver le test** (CLAUDE.md) : il échoue volontairement au lieu de passer sans rien prouver (correction I2, seconde revue PR S3b, I-A). |
 | Un test échoue sur un « Warning » | `filterwarnings = error` | Lire l'avertissement ; corriger la cause, ou ajouter une exception ciblée et commentée dans `pytest.ini`. |
 | `Configuration invalide : DATABASE_URL — …` (backend arrêté, code 1) | URL mal formée, mauvais pilote, ou mot de passe avec un caractère spécial | Vérifier `POSTGRES_*` dans `.env`. Le pilote attendu est `postgresql+psycopg://`. |
 | Le backend s'arrête pendant `alembic upgrade head` avec une erreur de connexion | Mot de passe faux : `check_config` vérifie la forme de l'URL, pas la connexion | Vérifier `POSTGRES_PASSWORD`. Si le volume a été créé avec un autre mot de passe, `docker compose down -v` (efface les données). |

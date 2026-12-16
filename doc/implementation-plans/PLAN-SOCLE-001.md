@@ -462,6 +462,7 @@ Branche `chore/socle-s3b-health-db`, créée depuis `main` (`96823de`). Chaque c
 - Code : `backend/app/db.py`, `creer_engine(url: str) -> Engine` = `create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})` ; `get_engine()` l'appelle.
 - **Ce que le test prouve, et seulement cela (notre décision sur AC-7) :** la tentative de connexion TCP vers une adresse muette est bornée. Il ne prouve aucune durée maximale de `/health` en cas de DNS bloqué ou de connexion figée.
 - **Limite assumée :** sur un réseau où `192.0.2.1` est refusée immédiatement (« network unreachable »), le test passe sans prouver le délai. Il prouve au moins que l'échec est rapide.
+  - *Dépassé par `4a85eee` (correction I2, revue PR S3b) : le test exige désormais un `psycopg.errors.ConnectionTimeout`. Sur un tel réseau, ou sur un poste sans route réseau, il **échoue** explicitement au lieu de passer ; il ne doit pas être désactivé (diagnostic dans le runbook, « Dépannage ») [seconde revue PR S3b, I-A].*
 
 **Commit 2 — `feat(backend): /health vérifie la base (503 si injoignable)`**
 - Tests d'abord :
@@ -518,7 +519,7 @@ docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backen
 | Id | Risque | Parade |
 |---|---|---|
 | S3b-R1 | `stop db` ne donne pas un échec immédiat : l'échec passe par la résolution DNS de `db`, **non bornée** par `connect_timeout` (résolveur lent sous WSL ou hors ligne) | Mesure réelle avec `stop db` (`time_total` de `curl`), notée dans le journal ; si elle est lente, nous le signalons avant toute parade [rS3b, I2] |
-| S3b-R2 | Test de délai fragile selon le réseau (adresse refusée au lieu d'être muette) | Adresse RFC 5737 ; limite documentée ; sous-processus avec `timeout` |
+| S3b-R2 | Test de délai fragile selon le réseau (adresse refusée au lieu d'être muette) | Adresse RFC 5737 ; limite documentée ; sous-processus avec `timeout`. *Depuis `4a85eee` : sur un tel réseau, le test échoue explicitement (pas de faux vert) ; diagnostic dans le runbook, test non désactivé [seconde revue PR S3b, I-A]* |
 | S3b-R3 | Base gelée (`pause`) : une requête sur une connexion déjà ouverte n'a pas de délai ; chaque `/health` bloque un fil sans limite, toutes les 10 s, jusqu'à pouvoir figer toute l'API (analyse par lecture, non exécutée) | **Hors périmètre de S3b, par notre décision du 2026-12-16** : limite documentée (fiche § 6 et § 7, runbook au commit 3), aucun mécanisme ajouté ; le healthcheck Docker signale quand même `unhealthy` par son propre délai [rS3b, m6] |
 | S3b-R4 | La surcharge de `get_db` fuit vers d'autres tests | Fixture avec `finally` et `pop(get_db, None)` ; suite lancée dans les deux ordres donnés ci-dessus |
 | S3b-R5 | `client` dépend maintenant de `engine` : effet sur les tests EA-2 et 404 | EA-2 passe par des sous-processus sans la fixture ; l'engine est paresseux ; `creer_engine` n'est pas mis en cache, `get_engine` garde son `lru_cache` (I1 de S3a inchangé ; relu par le reviewer) ; constaté par la suite complète |
@@ -536,7 +537,9 @@ docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backen
 | `8328063` | Commit 3 : runbook, architecture, ADR-004 |
 | `007f42b` | Revue du diff complet et nos décisions |
 | `4a85eee` | Correction I2 : le test exige `psycopg.errors.ConnectionTimeout` |
-| *(ce commit)* | Documentation : I1, I3, m1 à m6 |
+| `a3c586b` | Documentation : I1, I3, m1 à m6 |
+| `4eaf257` | Seconde revue, m-a et m-b : test du délai sans variable `PG*` héritée, message clair si la connexion réussit |
+| *(commit suivant)* | Seconde revue : documentation (I-A, I-B, m-c, m-d, m-f, m-g) |
 
 **Vérifié :**
 - **Suite :** `44 passed`, dans deux ordres de fichiers.
@@ -562,12 +565,13 @@ docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backen
    - **Report :** ce bloc « réalisée » n'y figurait pas, car notre consigne limitait le commit à trois documents. Il est ajouté ici (I3).
 5. **Après la revue PR :**
    - `PR-SOCLE-S3b-review.md` a été créé (`007f42b`) ;
-   - le correctif I2 (`4a85eee`) a reproduit le faux vert de l'ancien test sur un réseau qui refuse l'adresse (`1 passed in 0.91s`), puis l'a supprimé ;
+   - le correctif I2 (`4a85eee`) a reproduit le faux vert de l'ancien test en remplaçant l'adresse muette par `127.0.0.1:1` (port fermé, connexion refusée) : `1 passed in 0.91s`. Le nouveau test échoue dans ce cas ;
    - le reste est traité en documentation (ce commit).
 6. **`start_period` (10 s)** n'a pas été modifié : le backend était `healthy` en 6 s.
 
 **Suites pour F1** (décisions humaines du 2026-12-16 ; détail dans ADR-004, « Suites à réaliser en F1 ») :
 - **I1 :** un gestionnaire global `OperationalError` → **503** au corps fixe, avec un test dédié, sera implémenté avec la **première route métier de F1**. CLAUDE.md reste inchangé. Aujourd'hui, seule `/health` respecte la règle « jamais de 500 pour une dépendance indisponible », parce qu'elle est la seule route qui touche la base.
+  - **Ensemble exact des exceptions à définir dans le plan de F1** [seconde revue PR S3b, m-c] : un `OperationalError` générique est trop large. Dans psycopg, il couvre aussi un deadlock (`DeadlockDetected`), une annulation de requête (`QueryCanceled`), un échec de sérialisation ou un verrou indisponible, qui ne sont pas des indisponibilités. À l'inverse, l'épuisement du pool (`sqlalchemy.exc.TimeoutError`) n'est pas un `OperationalError` : son traitement reste à décider. Rien n'est implémenté maintenant.
 - **m5 (dette) :** journalisation côté serveur de la cause d'un 503, reportée à F1.
 - **S4 :** le frontend ne doit pas être bloqué au démarrage par `backend: service_healthy` (S3b-D6).
 

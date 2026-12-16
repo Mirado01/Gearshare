@@ -813,3 +813,82 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - suite : `44 passed in 8.65s` ; `git diff --check` sans erreur.
 - **Correction de l'agent avant présentation :** le bloc « réalisée » attribuait d'abord à l'agent « trois mutations ». C'est inexact : le reviewer en a fait trois ; l'agent en a fait deux, et le troisième cas (sans `rollback()`) vient du rouge de l'implémentation. La phrase a été corrigée.
 - **STOP :** diff présenté pour validation avant le commit documentaire.
+- **Suite (ajoutée après coup, seconde revue I-B) :** nous avons autorisé le commit des 7 fichiers présentés, avec le message `docs: compléter le bilan et les suites de S3b`. Vérifications faites avant le commit :
+  - seuls les 7 fichiers annoncés étaient modifiés ;
+  - `git diff --check` sans erreur (101 lignes ajoutées, 5 retirées) ;
+  - `db.py` : arbre syntaxique identique hors docstring (`True`), et toutes les lignes modifiées sont de la docstring ou des commentaires ;
+  - `docker compose config` identique.
+
+  Commit **`a3c586b`**. Après le commit : `44 passed in 15.32s` ; working tree propre.
+- **Durée identique (question m-e de la seconde revue) :** `44 passed in 8.65s` figure dans l'entrée I2 et dans celle-ci. Ce sont deux sorties réelles de deux exécutions distinctes ; la durée identique est une coïncidence.
+
+## 2026-12-16 — S3b : commits et autorisations après la première revue (récapitulatif, seconde revue I-B)
+
+Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-dessous ne fait que les rattacher aux autorisations reçues :
+
+| Commit | Autorisation humaine | Contenu |
+|---|---|---|
+| `007f42b` | « J'autorise le commit documentaire des deux fichiers… », avec le message imposé `docs: consigner la revue complète et les décisions S3b` | Revue PR recopiée, nos décisions, ce journal |
+| `4a85eee` | « J'autorise la correction I2 uniquement… commit dédié `test: vérifier le type du timeout de connexion` » | Test du délai : exige `psycopg.errors.ConnectionTimeout` |
+| `a3c586b` | « J'autorise le commit documentaire des 7 fichiers présentés », avec le message `docs: compléter le bilan et les suites de S3b` | I1, I3, m1 à m6 |
+| `4eaf257` | « oui », en réponse à la présentation du diff de l'étape 1 | m-a et m-b de la seconde revue (entrée ci-dessous) |
+
+## 2026-12-16 — S3b : seconde revue indépendante du diff complet
+
+- **Prompt :** seconde revue indépendante de `git diff main...HEAD` (8 commits), dont le code, les tests, la configuration, la documentation, la revue initiale et nos décisions. Aucun fichier modifié, aucune correction automatique.
+- **Reviewer** (sous-agent, lecture seule ; texte complet recopié dans `doc/reviews/PR-SOCLE-S3b-review.md`) :
+  - aucun défaut critique, aucune régression ;
+  - 2 importants, tous deux de documentation :
+    - I-A : rouge d'environnement non documenté, plan l. 464 et S3b-R2 obsolètes ;
+    - I-B : revue PR et journal non à jour ;
+  - 7 mineurs : m-a à m-g.
+- **Ses sorties d'exécution :**
+  - `44 passed in 15.09s` ; autre ordre : `44 passed in 16.31s` ;
+  - six mutations du test du délai, toutes rouges ;
+  - deux sondes :
+    - `--network none` : `Network is unreachable`, donc le test échouerait ;
+    - `PGCONNECT_TIMEOUT=2` avec `db.py` sans délai : `1 passed`, un faux vert (m-b).
+- **Vérifié par l'agent avant de transmettre :** la ligne 464 du plan était bien obsolète. Les deux `8.65s` du journal sont deux sorties réelles distinctes (m-e).
+- **Nos décisions :** m-a et m-b en test (étape 1, un commit) ; I-A, I-B, m-c, m-d, m-f, m-g dans un seul commit documentaire (étape 2). Aucun changement fonctionnel, pas de S4, pas de fusion. Message recopié dans la revue PR.
+
+## 2026-12-16 — S3b, seconde revue, étape 1 : m-a et m-b (test seulement)
+
+- **Rouges sur l'ancien test** (copies montées en lecture seule) :
+  - m-b : `db.py` sans délai et `-e PGCONNECT_TIMEOUT=2` → `1 passed in 4.80s`. Le faux vert est reproduit ;
+  - m-a : test pointé vers la base de test, joignable → `ValueError: not enough values to unpack (expected 3, got 1)`, `1 failed in 2.16s`. Le test est rouge, mais le message n'aide pas.
+- **Modification** (`backend/tests/test_db.py`, ce test seulement) :
+  - les variables `PG*` sont retirées de l'`env` du sous-processus, sans toucher à l'assistant partagé `_sans_configuration()` ;
+  - une assertion `"connecte" not in resultat.stdout` est ajoutée avant le découpage de la sortie.
+- **Après la modification :**
+  - m-b : `Failed: connexion toujours en attente après 15 s : le délai de connexion n'est pas borné`, `1 failed in 15.81s` ;
+  - m-a : `AssertionError: connexion établie : l'adresse de test n'est pas muette, le délai de connexion ne peut pas être vérifié`, `1 failed in 2.88s` ;
+  - `PGCONNECT_TIMEOUT=2` avec le vrai `db.py` : `1 passed in 4.99s`, donc pas de faux rouge ;
+  - rouges de I2 toujours présents :
+    - adresse refusée : `… au lieu de psycopg.errors.ConnectionTimeout`, `1 failed in 2.46s` ;
+    - `db.py` sans délai : `1 failed in 15.40s` ;
+  - vert : `1 passed in 4.32s` ; suite : `44 passed in 15.09s` ; autre ordre : `44 passed in 15.77s`.
+- **Erreur de l'agent, corrigée avant présentation :** le premier message d'échec m-a affichait l'adresse tirée de `URL_BASE_MUETTE`. Il aurait été trompeur dans la mutation, qui pointe vers une autre adresse : il a été simplifié.
+- **Validation :** nous avons répondu « oui ». Commit **`4eaf257`** : `test: isoler le test du délai des variables PG* et clarifier le cas « connecté »`.
+
+## 2026-12-16 — S3b, seconde revue, étape 2 : documentation (non commitée, en attente de validation)
+
+- **I-A :**
+  - runbook : une ligne de dépannage pour `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (poste sans route, ou réseau qui refuse `192.0.2.1` ; ne pas désactiver le test) ;
+  - plan : la note d'origine de la l. 464 est conservée, avec un ajout « dépassé par `4a85eee` » ; S3b-R2 est complété.
+- **I-B :**
+  - revue PR :
+    - nombre de commits précisé ;
+    - « Suites données » mise à jour avec les hashes ;
+    - tableau des commits après la première revue ;
+    - tableau des suites de la seconde revue ;
+    - seconde revue recopiée telle quelle ;
+    - nos décisions recopiées ;
+    - « Relecture humaine » complétée par la liste des décisions réellement prises : fusion non validée, reste à décider par nous ;
+  - ce journal : l'entrée du lot I1/I3 est complétée, et un récapitulatif des commits et autorisations est ajouté.
+- **m-c :** ADR-004 et plan : l'ensemble exact des exceptions transformées en 503 est à définir dans le plan de F1 (deadlock, annulation, pool `TimeoutError`). Runbook : la phrase S3b-D4 est limitée au `SELECT 1` de `/health`. Rien d'implémenté.
+- **m-d :** plan, bloc « réalisée » : le faux vert a été reproduit avec `127.0.0.1:1` (port fermé), et non « sur un réseau qui refuse l'adresse ».
+- **m-f :** fiche : S3b-D2 « Validée par nous avec le plan le 2026-12-15 », au lieu de « Idem ».
+- **m-g :** fiche : renvoi vers la dette de journalisation pour F1.
+- **Bloc « réalisée » du plan :** `a3c586b`, `4eaf257` et le commit suivant y sont ajoutés.
+- **Inchangé :** les anciennes observations historiques ne sont pas réécrites ; seuls des ajouts marqués sont faits.
+- **STOP :** diff présenté pour validation avant le commit documentaire.
