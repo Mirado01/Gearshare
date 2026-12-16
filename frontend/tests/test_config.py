@@ -41,8 +41,10 @@ def test_config_backend_url_absente_est_signalee(monkeypatch):
         "backend:8000",  # sans schéma
         "http://u:p@backend:8000",  # identifiants dans l'URL
         "http://backend:8000/api?x=1",  # chemin et requête
+        "http://backend:8000/?",  # requête vide : appellerait « /?/health » (revue PR S4, m1)
+        "http://backend:8000#",  # fragment vide (revue PR S4, m1)
     ],
-    ids=["schema_ftp", "sans_schema", "identifiants", "chemin_et_requete"],
+    ids=["schema_ftp", "sans_schema", "identifiants", "chemin_et_requete", "requete_vide", "fragment_vide"],
 )
 def test_config_backend_url_invalide_est_signalee(monkeypatch, url):
     # Given une BACKEND_URL contraire à la règle de l'étape 2

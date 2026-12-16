@@ -38,9 +38,10 @@ def accueil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> H
 
 
 @app.exception_handler(BackendIndisponible)
-def page_indisponible(request: Request, exc: BackendIndisponible) -> HTMLResponse:
+async def page_indisponible(request: Request, exc: BackendIndisponible) -> HTMLResponse:
     """Page 503 au contenu fixe, identique pour toutes les causes (AC-12, S4-R3).
 
     Seule BackendIndisponible est traitée ici : toute autre exception reste une 500.
+    `async def` sans entrée-sortie : n'attend pas un thread libre si le pool est occupé (T9).
     """
     return templates.TemplateResponse(request, "erreur.html", {}, status_code=503)

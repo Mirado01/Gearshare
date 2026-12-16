@@ -125,8 +125,18 @@ def test_accueil_backend_503_affiche_page_503(client, backend_simule):
         lambda request: httpx2.Response(200, json={}),
         lambda request: httpx2.Response(200, json=[]),
         lambda request: httpx2.Response(200, json={"status": "degraded"}),
+        # Corps compressé invalide : httpx2.DecodingError, qui n'est pas une TransportError (revue PR S4, I1)
+        lambda request: httpx2.Response(200, headers={"content-encoding": "gzip"}, content=b"pas du gzip"),
     ],
-    ids=["statut_404", "redirection_307", "corps_non_json", "objet_vide", "json_non_objet", "status_autre_que_ok"],
+    ids=[
+        "statut_404",
+        "redirection_307",
+        "corps_non_json",
+        "objet_vide",
+        "json_non_objet",
+        "status_autre_que_ok",
+        "corps_compresse_invalide",
+    ],
 )
 def test_accueil_reponse_inattendue_affiche_page_503(client, backend_simule, fabrique):
     # Given une réponse du backend qui n'est pas exactement « 200, objet JSON, status ok » (S4-D4 Q2 a)
@@ -158,8 +168,14 @@ def test_page_503_ne_montre_aucun_detail_interne(client, backend_simule, fabriqu
     [
         (_injoignable, "backend indisponible : ConnectError"),
         (lambda request: httpx2.Response(500, text=SENTINELLE), "backend indisponible : statut 500"),
+        # Les deux autres causes (revue PR S4, m6), avec le texte témoin dans le corps reçu
+        (lambda request: httpx2.Response(200, text=f"pas du JSON {SENTINELLE}"), "backend indisponible : réponse non JSON"),
+        (
+            lambda request: httpx2.Response(200, json={"status": "degraded", "detail": SENTINELLE}),
+            "backend indisponible : réponse inattendue",
+        ),
     ],
-    ids=["exception_reseau", "statut_http"],
+    ids=["exception_reseau", "statut_http", "reponse_non_json", "reponse_inattendue"],
 )
 def test_indisponibilite_journalisee_sans_corps(client, backend_simule, caplog, fabrique, attendu):
     # Given une indisponibilité du backend

@@ -21,7 +21,8 @@ class Settings(BaseSettings):
         """Règle de l'étape 2 (PLAN-SOCLE-S4, [rS4, I2]) : une adresse de serveur, rien de plus."""
         if valeur.username or valeur.password:
             raise ValueError("identifiants interdits dans l'URL")
-        if valeur.query or valeur.fragment:
+        # « is not None » : une requête ou un fragment vides (« ? » ou « # » final) sont aussi refusés.
+        if valeur.query is not None or valeur.fragment is not None:
             raise ValueError("requête et fragment interdits dans l'URL")
         if valeur.path not in (None, "", "/"):
             raise ValueError("chemin interdit dans l'URL")

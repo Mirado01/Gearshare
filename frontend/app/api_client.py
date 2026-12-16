@@ -56,12 +56,13 @@ def verifier_api(client: httpx2.Client) -> None:
 
     Seule une réponse 200 dont le corps est un objet JSON avec status == "ok" signifie
     « disponible » (S4-D4 Q2 a, S4-D3 a). Toute autre issue lève BackendIndisponible.
-    Interception limitée : erreurs de transport et décodage JSON seulement ; une erreur
-    de programmation du frontend n'est jamais déguisée en indisponibilité.
+    Interception limitée : erreurs de l'échange HTTP (httpx2.RequestError : transport, délai,
+    décodage du corps) et décodage JSON seulement ; une erreur de programmation du frontend
+    n'est jamais déguisée en indisponibilité.
     """
     try:
         reponse = client.get("/health")
-    except httpx2.TransportError as exc:  # réseau, délai dépassé
+    except httpx2.RequestError as exc:  # réseau, délai dépassé, corps illisible (revue PR S4, I1)
         raise _indisponible(type(exc).__name__) from exc
     if reponse.status_code != 200:
         raise _indisponible(f"statut {reponse.status_code}")
