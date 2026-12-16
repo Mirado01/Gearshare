@@ -39,9 +39,16 @@ def test_config_database_url_absente_est_signalee(monkeypatch):
     assert _variables_en_erreur(erreur.value) == {"DATABASE_URL"}
 
 
-def test_config_database_url_invalide_est_signalee(monkeypatch):
-    # Given une DATABASE_URL qui n'est pas une URL
-    monkeypatch.setenv("DATABASE_URL", "pas-une-url")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "pas-une-url",  # pas une URL du tout
+        "postgresql+psycopg://demo:demo@db:5432",  # aucun nom de base (revue PR S3a, M5)
+    ],
+)
+def test_config_database_url_invalide_est_signalee(monkeypatch, url):
+    # Given une DATABASE_URL inutilisable
+    monkeypatch.setenv("DATABASE_URL", url)
 
     # When / Then
     with pytest.raises(ValidationError) as erreur:

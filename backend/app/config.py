@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     def pilote_psycopg(cls, valeur: PostgresDsn) -> PostgresDsn:
         if valeur.scheme != SCHEMA_ATTENDU:
             raise ValueError(f"le schéma doit être {SCHEMA_ATTENDU}://")
+        # Sans nom de base, psycopg se connecterait à la base du nom de l'utilisateur (revue PR S3a, M5).
+        if not (valeur.path or "").strip("/"):
+            raise ValueError("le nom de la base est absent")
         return valeur
 
 
