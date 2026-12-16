@@ -64,7 +64,7 @@ Tableau d'origine des options (conservé pour la traçabilité) :
 - **D3 b avec D4 Q2 a :** il faut une règle de priorité. Quel 503 donne l'état dégradé (par exemple exactement `{"status": "degraded", "database": "unavailable"}`) ? Que devient un 503 au corps inattendu (page 503) ? Le frontend lirait alors le champ `database`, ce qui est une interprétation du contenu, à la limite d'une règle dans le frontend.
 - **D3 b avec D4 Q2 b :** les deux règles doivent aussi être précisées ensemble (statut 503 attendu, corps attendu, reste).
 
-**Cohérence avec AC-12, quelles que soient les options :** AC-12 n'est pas modifié. Un backend injoignable, un délai dépassé ou une réponse 5xx donnent **toujours** la page 503. Aucune combinaison ne peut produire une 500 du frontend pour une réponse du backend.
+**Cohérence avec AC-12, quelles que soient les options :** AC-12 n'est pas modifié. Un backend injoignable, un délai dépassé ou une réponse 5xx donnent **toujours** la page 503. Aucune combinaison ne peut produire une 500 du frontend pour une réponse du backend, à une exception près, connue et assumée : un JSON très imbriqué (§ 9, revue de PR, m2).
 - **D3 b** est la seule exception envisagée. Elle suppose que nous acceptions explicitement qu'un 503 du backend au corps exact `{"status": "degraded", "database": "unavailable"}` n'est pas « en erreur » au sens d'AC-12. Cette lecture serait consignée dans le critère complémentaire de la fiche (§ 8), sans changer le texte d'AC-12.
 - **D4 Q2 b** ne laisse pas de cas sans réponse : l'affichage des réponses inattendues (4xx, redirection, corps non conforme) doit être fixé avec la décision, avant l'étape 4.
 
@@ -145,7 +145,7 @@ Commande de test du frontend, utilisée à chaque étape : `docker compose run -
 - **Fichiers :** `frontend/app/templates/erreur.html` ; `frontend/app/api_client.py` (conversion en `BackendIndisponible`, journalisation T8) ; `frontend/app/main.py` (gestionnaire d'exception) ; `frontend/tests/test_accueil.py`.
 - **Règle** (selon D4 Q2 a) [rS4, I3] : toute réponse qui n'est pas **exactement** « statut 200, corps JSON qui est un objet, `status == "ok"` » est convertie en `BackendIndisponible`, y compris un JSON qui n'est pas un objet.
 - **Interception limitée, pour ne pas masquer les erreurs de programmation :**
-  - le client intercepte seulement `httpx2.TransportError` (réseau, délai) et l'erreur de décodage JSON de la réponse ;
+  - le client intercepte seulement `httpx2.RequestError` (réseau, délai, corps illisible) et l'erreur de décodage JSON de la réponse. Le plan prévoyait `httpx2.TransportError` ; la revue de PR (I1) a montré que `httpx2.DecodingError` n'en hérite pas, et nous avons validé `RequestError` le 2026-12-16 ;
   - la forme du corps est contrôlée explicitement (`isinstance(corps, dict)`, valeur de `status`), sans s'appuyer sur une exception ;
   - aucun `except Exception` ni `except:` nu ;
   - le gestionnaire global ne traite que `BackendIndisponible`.
@@ -227,7 +227,8 @@ Aucune migration : S4 ne touche ni la base ni le backend. Retour arrière : chaq
 - pas de page HTML 404 (T5) ; pas de mise en forme soignée ; journalisation minimale (T8) ;
 - **AC-1 n'est que partiellement vérifié en S4.** La vérification tourne sur le dépôt de travail et ses volumes, pas sur un clone propre. Le test depuis un clone propre est reporté à la vérification finale du socle en S5 (PLAN-SOCLE-001) [rS4, m7, écart documenté dans la revue]. D'ici là, la fin de S4 ne présente pas AC-1 comme entièrement satisfait ;
 - la vérification du délai avec `pause` dépend de Docker sur le poste ;
-- le client asynchrone de `httpx2` n'est pas utilisé ni sondé (T9).
+- le client asynchrone de `httpx2` n'est pas utilisé ni sondé (T9) ;
+- **JSON très imbriqué** (revue de PR, m2, limite validée par nous) : un corps de la forme `[[[…]]]` très profond fait lever `RecursionError` au décodage et donne une 500, et la taille du corps n'est pas bornée. Il faudrait un backend défaillant ou hostile ; l'interception n'est volontairement pas élargie.
 
 ## 10. Hors périmètre
 
@@ -245,7 +246,8 @@ Pages métier, formulaires, authentification (S5, puis F1) ; toute modification 
 | 3 | `4e1e3e1` | `feat(frontend): client d'API et page d'accueil` |
 | 4 | `1b646e3` | `feat(frontend): page d'erreur si backend indisponible` |
 | 5 | `9ef3eb1` | `chore(compose): healthcheck du frontend et relation avec le backend` |
-| 6 | commit documentaire `docs: architecture des trois services et bilan de S4` (son hash est donné dans la revue de PR et le journal) | |
+| 6 | `31d96dd` | `docs: architecture des trois services et bilan de S4` |
+| Revue de PR | `7cff248` | `fix(frontend): corrections de la revue de PR S4` (I1, m1, m3, m6), puis un commit documentaire (revue recopiée, m2, m4, m5, m7, m8 ; un commit ne peut pas citer son propre hash : il sera reporté à la clôture de S4) |
 
 **Résultat :**
 - suite du frontend : `30 passed` ;
@@ -261,3 +263,4 @@ Sorties réelles dans `doc/agent/journal.md`.
 - **Journalisation :** les lignes apparaissent dans `docker compose logs frontend` sans préfixe de niveau. Aucune configuration de `logging` n'est faite : Python utilise son gestionnaire par défaut. Le niveau WARNING est vérifié par le test `caplog`.
 - **Étape 5, point 2 :** `docker compose config frontend` affiche aussi les services dont le frontend dépend. Le contrôle « pas de variable de base » a été refait par `docker compose exec frontend env`. C'est une erreur de méthode de l'agent, corrigée et consignée.
 - **Point d'arrêt n° 4 :** non déclenché, aucun comportement contraire à la fiche.
+- **Revue de PR** ([PR-SOCLE-S4-review.md](../reviews/PR-SOCLE-S4-review.md)) : 0 bloquant, 1 important, 8 mineurs ; toutes les suites proposées ont été validées par nous et appliquées. La suite du frontend compte ensuite 35 cas.

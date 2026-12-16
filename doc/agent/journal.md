@@ -1010,7 +1010,7 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 
 - **Commits autorisés par nous :** `ced8703` (`docs(s4): plan validé, revue du reviewer et décisions D1 à D5`) et `e282ca9` (`chore(frontend): outillage de test et santé du frontend`). Dépôt propre ensuite ; aucun push ni merge.
 - **Étape 2 (TDD) :**
-  - `frontend/tests/test_config.py` (11 cas) écrit d'abord.
+  - `frontend/tests/test_config.py` (10 cas) écrit d'abord.
   - **Rouge :** `docker compose run --build --rm --no-deps frontend pytest -v` → erreur de collecte `ImportError: cannot import name 'check_config' from 'app'`. Le rouge est réel mais global, à la collecte : les modules n'existaient pas encore.
   - **Code :**
     - `frontend/app/config.py` : `HttpUrl` avec un validateur qui refuse identifiants, requête, fragment et chemin ;
@@ -1087,3 +1087,33 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `doc/README.md` : lien vers l'architecture ;
   - plan : § 11 « S4 réalisée » (commits, écarts, constats).
   - Aucune nouvelle vérification exécutée : la documentation reprend les sorties déjà consignées ci-dessus.
+- **Étape 6 commitée :** `31d96dd` (`docs: architecture des trois services et bilan de S4`).
+- **Étape 7, revue de PR :**
+  - Le sous-agent `reviewer` a relu `main...HEAD` ; sa revue est recopiée telle quelle dans `doc/reviews/PR-SOCLE-S4-review.md`.
+  - Il a relancé la suite (`30 passed in 0.42s`) et fait deux sondes dans des conteneurs jetables. L'agent ne les a pas refaites.
+  - Résultat : 0 bloquant, 1 important, 8 mineurs. **I1** : `httpx2.DecodingError` (corps compressé invalide) n'hérite pas de `TransportError` et produit une 500, contrairement à D4 Q2 a et à deux phrases de la documentation. C'est une erreur de l'agent : la hiérarchie des exceptions de `httpx2` n'avait pas été vérifiée.
+  - Suites proposées par l'agent, non appliquées.
+- **Non fait :** aucune correction du code ni de la documentation relue ; revue et journal non commités ; aucun push ni merge.
+- **STOP :** revue de PR présentée pour notre décision (points d'arrêt n° 5 du plan et n° 5 de CLAUDE.md).
+
+## 2026-12-16 — S4 : corrections de la revue de PR (validées par nous)
+
+- **Décision :** nous avons validé toutes les suites proposées (I1, m1 à m8), y compris l'élargissement d'I1 à `httpx2.RequestError`.
+- **Code (TDD) :**
+  - Tests ajoutés d'abord. **Rouge :** `3 failed, 32 passed in 0.90s`.
+    - `corps_compresse_invalide` échouait avec `httpx2.DecodingError: Error -3 while decompressing data` ;
+    - `requete_vide` et `fragment_vide` échouaient parce que ces URL étaient acceptées.
+    - Les deux nouveaux cas de journalisation (m6) étaient déjà verts : tests de caractérisation.
+  - Corrections : `except httpx2.RequestError` (I1) ; `query is not None or fragment is not None` (m1) ; `async def page_indisponible` (m3).
+  - **Vert :** `35 passed in 0.52s`.
+  - Ensuite, une espace a été corrigée dans un commentaire de `config.py`, sans relancer la suite avant le commit. La relance finale couvre ce changement.
+  - **Commit :** `7cff248` (`fix(frontend): corrections de la revue de PR S4`).
+- **Documentation :**
+  - m2 : limite « JSON très imbriqué » consignée (plan § 3 et § 9, `architecture.md`) ;
+  - m4 : runbook, « non relevé » pour l'état du frontend pendant `stop db` ;
+  - m5 : « 10 cas » au lieu de « 11 cas » ; hash `31d96dd` ajouté au plan § 11 ;
+  - m7 : lecture de `BACKEND_URL` insensible à la casse, notée dans le runbook ;
+  - m8 : date de l'en-tête de `frontend/requirements.txt` corrigée ;
+  - I1 : phrases du plan (étape 4) et d'`architecture.md` alignées sur `RequestError` ;
+  - revue de PR : section « Suites données » mise à jour.
+- **STOP :** résultat final présenté pour notre validation ; aucun push ni merge.

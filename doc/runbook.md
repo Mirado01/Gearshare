@@ -165,7 +165,7 @@ docker compose exec backend alembic current
 
 Architecture et règles : [architecture/architecture.md](architecture/architecture.md).
 
-**Au démarrage**, `frontend/entrypoint.sh` lance `python -m app.check_config`. Si `BACKEND_URL` est absente ou invalide, le conteneur s'arrête avec le code 1 et une ligne du type `Configuration invalide : BACKEND_URL — valeur mal formée (URL http ou https attendue)`. La valeur reçue n'est jamais affichée. Compose fournit `BACKEND_URL=http://backend:8000` ; elle ne se règle pas dans `.env`.
+**Au démarrage**, `frontend/entrypoint.sh` lance `python -m app.check_config`. Si `BACKEND_URL` est absente ou invalide, le conteneur s'arrête avec le code 1 et une ligne du type `Configuration invalide : BACKEND_URL — valeur mal formée (URL http ou https attendue)`. La valeur reçue n'est jamais affichée. Compose fournit `BACKEND_URL=http://backend:8000` ; elle ne se règle pas dans `.env`. Le nom de la variable est lu **sans tenir compte de la casse** (comportement par défaut de `pydantic-settings`, comme pour `DATABASE_URL` côté backend) : une variable `backend_url` serait donc lue elle aussi.
 
 **Pendant le démarrage de la pile,** l'accueil peut afficher brièvement la page 503 : le frontend démarre dès que le conteneur backend est lancé, sans attendre qu'il soit sain (S4-D1). C'est attendu.
 
@@ -175,7 +175,7 @@ Architecture et règles : [architecture/architecture.md](architecture/architectu
 |---|---|---|
 | Pile saine | 200, « API disponible » | `healthy` |
 | `docker compose stop backend` | 503, « service momentanément indisponible » | reste `healthy` (relevé pendant 70 s) |
-| `docker compose stop db` | 503 (le backend répond lui-même 503) | `healthy` |
+| `docker compose stop db` | 503 (le backend répond lui-même 503) | non relevé |
 | `docker compose pause backend` | 503 après environ 5,1 à 5,3 s (délai de 5 s), y compris pour cinq requêtes simultanées | `healthy` ; `/health` du frontend répond en quelques millisecondes |
 
 La cause d'un 503 est écrite dans les journaux du frontend (`docker compose logs frontend`), par exemple `backend indisponible : ConnectError`, `backend indisponible : ReadTimeout` ou `backend indisponible : statut 503`. Le corps de la réponse du backend n'y figure jamais.

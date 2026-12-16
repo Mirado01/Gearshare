@@ -53,8 +53,8 @@ sequenceDiagram
     end
 ```
 
-- **Règle (S4-D4 Q2 a, S4-D3 a) :** seule une réponse 200 dont le corps est un objet JSON avec `status == "ok"` signifie « disponible ». Tout le reste donne la page 503.
-- **Erreurs interceptées :** seulement les erreurs de transport de `httpx2` et le décodage JSON. Une erreur de programmation du frontend reste une 500 ; elle n'est jamais déguisée en indisponibilité.
+- **Règle (S4-D4 Q2 a, S4-D3 a) :** seule une réponse 200 dont le corps est un objet JSON avec `status == "ok"` signifie « disponible ». Tout le reste donne la page 503 (limite connue : un JSON très imbriqué donne une 500, voir le plan S4, § 9).
+- **Erreurs interceptées :** seulement les erreurs de l'échange HTTP (`httpx2.RequestError` : réseau, délai, corps illisible) et le décodage JSON. Une erreur de programmation du frontend reste une 500 ; elle n'est jamais déguisée en indisponibilité.
 - **Page 503 :** identique pour toutes les causes. Elle ne montre ni statut reçu, ni corps, ni URL du backend, ni exception.
 
 ### Santé du frontend
