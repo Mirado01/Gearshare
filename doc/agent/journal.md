@@ -1042,3 +1042,17 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `pip check` → `No broken requirements found.` ; Jinja2 3.1.6 et MarkupSafe 3.0.4 installés.
   - **Pile réelle :** `curl localhost:8080/` → 200, avec la ligne `<p>État du service : API disponible.</p>`.
   - **État intermédiaire connu (plan, m5) :** un backend arrêté donnerait une 500 jusqu'à l'étape 4.
+- **Étape 3 commitée :** `4e1e3e1` (`feat(frontend): client d'API et page d'accueil`).
+- **Étape 4 (TDD) :**
+  - Écrits d'abord : 14 cas dans `tests/test_accueil.py` (injoignable, 500, délai dépassé, backend 503 selon D3 a, six réponses inattendues selon D4 Q2 a, absence de détail interne, journalisation sans corps).
+  - **Rouge :** `14 failed, 16 passed in 2.47s`, pour la bonne raison : l'exception de transport remonte, ou la page renvoie 200 au lieu de 503.
+  - Les imports, d'abord ajoutés au milieu du fichier de test, ont été regroupés en tête avant l'écriture du code.
+  - **Code :**
+    - `BackendIndisponible` ;
+    - `verifier_api` n'intercepte que `httpx2.TransportError` et l'erreur de décodage JSON (`ValueError`), sans `except Exception` ;
+    - logger `gearshare.frontend.api` au niveau WARNING ;
+    - gestionnaire global limité à `BackendIndisponible` ;
+    - template `erreur.html` au contenu fixe.
+  - **Vert :** `30 passed in 0.52s`.
+  - Le premier texte de la page 503 était maladroit. Reformulé : « GearShare : service momentanément indisponible ». Suite relancée : `30 passed in 0.50s`.
+  - Vérifications réelles reportées à l'étape 5, comme le prévoit le plan.

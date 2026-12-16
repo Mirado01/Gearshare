@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.api_client import get_api_client, verifier_api
+from app.api_client import BackendIndisponible, get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -35,3 +35,12 @@ def accueil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> H
     """
     verifier_api(api)
     return templates.TemplateResponse(request, "accueil.html", {})
+
+
+@app.exception_handler(BackendIndisponible)
+def page_indisponible(request: Request, exc: BackendIndisponible) -> HTMLResponse:
+    """Page 503 au contenu fixe, identique pour toutes les causes (AC-12, S4-R3).
+
+    Seule BackendIndisponible est traitée ici : toute autre exception reste une 500.
+    """
+    return templates.TemplateResponse(request, "erreur.html", {}, status_code=503)

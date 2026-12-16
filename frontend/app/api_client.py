@@ -5,12 +5,16 @@ jamais la base (cours, séance 4, §5.1, p. 8). Seul le transport est injectable
 pour les tests (T1) : le client lui-même est toujours construit ici.
 """
 
+import logging
 from collections.abc import Iterator
 
 import httpx2
 from fastapi import Depends
 
 from app.config import Settings, get_settings
+
+# T8 : cause d'indisponibilité écrite dans les journaux du conteneur, jamais dans la page.
+journal = logging.getLogger("gearshare.frontend.api")
 
 # S4-D4 Q1 : délai d'attente de 5 secondes (par phase : connexion, lecture, écriture, pool).
 DELAI_SECONDES = 5
@@ -37,6 +41,33 @@ def get_api_client(transport: httpx2.BaseTransport | None = Depends(get_transpor
         yield client
 
 
+class BackendIndisponible(Exception):
+    """Le backend ne peut pas servir la page : le frontend affiche la page 503 (T3, AC-12)."""
+
+
+def _indisponible(cause: str) -> BackendIndisponible:
+    # Une ligne, sans corps de réponse ni message d'exception reçu (T8).
+    journal.warning("backend indisponible : %s", cause)
+    return BackendIndisponible()
+
+
 def verifier_api(client: httpx2.Client) -> None:
-    """Interroge GET /health du backend (sur base_url, sans concaténation [rS4, I2])."""
-    client.get("/health")
+    """Interroge GET /health du backend (sur base_url, sans concaténation [rS4, I2]).
+
+    Seule une réponse 200 dont le corps est un objet JSON avec status == "ok" signifie
+    « disponible » (S4-D4 Q2 a, S4-D3 a). Toute autre issue lève BackendIndisponible.
+    Interception limitée : erreurs de transport et décodage JSON seulement ; une erreur
+    de programmation du frontend n'est jamais déguisée en indisponibilité.
+    """
+    try:
+        reponse = client.get("/health")
+    except httpx2.TransportError as exc:  # réseau, délai dépassé
+        raise _indisponible(type(exc).__name__) from exc
+    if reponse.status_code != 200:
+        raise _indisponible(f"statut {reponse.status_code}")
+    try:
+        corps = reponse.json()
+    except ValueError as exc:  # corps non JSON (JSONDecodeError, ou encodage invalide)
+        raise _indisponible("réponse non JSON") from exc
+    if not isinstance(corps, dict) or corps.get("status") != "ok":
+        raise _indisponible("réponse inattendue")
