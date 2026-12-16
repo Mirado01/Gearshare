@@ -13,6 +13,8 @@ Ce document explique comment installer, démarrer, vérifier et dépanner l'appl
 ```bash
 git clone <url-du-depot> gearshare && cd gearshare
 cp .env.example .env          # valeurs de démonstration, à ne pas réutiliser ailleurs
+# puis remplacez JWT_SECRET par une vraie clé (voir « Clé de signature des jetons ») :
+# celle de .env.example est publique.
 docker compose up --build     # ajoutez -d pour rendre la main au terminal
 ```
 
@@ -26,6 +28,18 @@ Si les ports 8000 ou 8080 sont déjà occupés, changez `BACKEND_PORT` ou `FRONT
 
 Si `.env` est absent, Compose s'arrête avec un message explicite :
 `required variable POSTGRES_USER is missing a value: Variable POSTGRES_USER manquante : copiez .env.example vers .env`.
+
+### Clé de signature des jetons (S5)
+
+- **`JWT_SECRET`** est **obligatoire** : au moins 64 caractères (et 32 octets UTF-8). La valeur de `.env.example` est une **clé de démonstration publique : ne jamais l'utiliser en production** ni sur un serveur accessible. Pour générer une vraie clé et la mettre dans `.env` :
+  ```bash
+  python3 -c "import secrets; print(secrets.token_hex(32))"   # 64 caractères hexadécimaux
+  ```
+  N'affichez ni ne commitez jamais cette clé (`.env` est ignoré par Git).
+- **`JWT_EXPIRE_MINUTES`** (facultative) : durée de validité des jetons, entier strictement positif, 30 par défaut.
+- **`.env` antérieur à S5 :** il ne contient pas `JWT_SECRET` ; Compose refuse alors de démarrer (`required variable JWT_SECRET is missing a value`). Ajoutez la ligne.
+- Comme les autres variables, elles sont lues **sans tenir compte de la casse** (`jwt_secret` est lue aussi).
+- Choix et justification : [ADR-005](adr/ADR-005-hachage-et-jwt.md).
 
 ### Ce qui se passe au démarrage du backend (S3a)
 
@@ -89,6 +103,15 @@ docker compose run --build --rm --no-deps frontend pytest -v
 - **`--no-deps`** : les tests du frontend n'ont besoin ni du backend ni de la base. Le backend est simulé au niveau du transport HTTP (`httpx2.MockTransport`) ; le client réel est construit par le code de production.
 - **Garde :** la suite fixe `BACKEND_URL=http://backend-simule.test:8000`, et tout appel que le test n'a pas simulé échoue explicitement (`AssertionError: appel réseau non simulé`).
 - **`frontend/pytest.ini`** contient aussi `filterwarnings = error`.
+
+### Couverture des tests (S5)
+
+```bash
+docker compose run --build --rm backend pytest --cov=app --cov-report=term-missing
+docker compose run --build --rm --no-deps frontend pytest --cov=app --cov-report=term-missing
+```
+
+C'est un **indicateur sans seuil** (cours séance 2, §3.6, p. 6) : une ligne exécutée n'est pas une règle vérifiée. Les tests de la clé et des jetons fixent leur propre `JWT_SECRET` (`backend/tests/conftest.py`), indépendamment du `.env` du poste.
 
 ## Santé de l'API et de la base (S3b)
 
@@ -229,6 +252,14 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 - **Route inconnue du frontend :** 404 JSON par défaut de FastAPI (T5, décision de l'équipe) ; une page HTML viendra avec les pages métier.
 - **`pytest` dans l'image d'exécution du frontend**, comme pour le backend (T7).
 
+## Choix techniques de S5 (ADR-005)
+
+- **`argon2-cffi==25.1.0`** (hachage argon2id, sel aléatoire, paramètres par défaut) et **`PyJWT==2.15.1`** (HS256 seul, claims `sub`, `iat`, `exp` exigés, aucune tolérance d'horloge) : S5-D1.
+- **Mot de passe faux → `False` ; haché illisible → `HacheIllisible`**, sans jamais le haché dans le message (T3, décision de l'équipe).
+- **Jeton refusé → `InvalidAccessToken`**, cause conservée (`__cause__`) ; FEATURE-001 en fera un 401.
+- **Sujet du jeton : chaîne non vide** (`str(user.id)` en FEATURE-001).
+- **`pytest-cov==7.1.0`** dans les dépendances de test (S5-D5).
+
 ## Dépannage
 
 | Symptôme | Cause probable | Solution |
@@ -245,6 +276,9 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 | L'accueil affiche « service momentanément indisponible » | Backend arrêté, figé, pas encore prêt, ou base indisponible | `docker compose logs frontend` (cause), `docker compose ps`, puis `docker compose start backend` ou `start db`. |
 | Un test du frontend échoue avec `appel réseau non simulé` | Le test appelle le backend sans l'avoir simulé | Programmer la réponse avec la fixture `backend_simule.repondre(...)`. |
 | Un test échoue sur un « Warning » | `filterwarnings = error` | Lire l'avertissement ; corriger la cause, ou ajouter une exception ciblée et commentée dans `pytest.ini`. |
+| `required variable JWT_SECRET is missing a value` | `.env` antérieur à S5 | Ajouter `JWT_SECRET` à `.env` (voir « Clé de signature des jetons »). |
+| `Configuration invalide : JWT_SECRET — trop courte (au moins 64 caractères)` (backend arrêté, code 1) | Clé trop courte | Générer une clé par `secrets.token_hex(32)`. |
+| `Configuration invalide : JWT_EXPIRE_MINUTES — entier strictement positif attendu` | Durée nulle, négative ou non numérique | Corriger ou retirer la ligne (30 par défaut). |
 | `Configuration invalide : DATABASE_URL — …` (backend arrêté, code 1) | URL mal formée, mauvais pilote, ou mot de passe avec un caractère spécial | Vérifier `POSTGRES_*` dans `.env`. Le pilote attendu est `postgresql+psycopg://`. |
 | Le backend s'arrête pendant `alembic upgrade head` avec une erreur de connexion | Mot de passe faux : `check_config` vérifie la forme de l'URL, pas la connexion | Vérifier `POSTGRES_PASSWORD`. Si le volume a été créé avec un autre mot de passe, `docker compose down -v` (efface les données). |
 | `Base de test refusée : …` (code 4) | `TEST_DATABASE_URL` ne vise pas une base `*_test`, ou vise la base de l'application | Ne pas surcharger `TEST_DATABASE_URL`, ou la faire pointer vers une base `*_test`. |

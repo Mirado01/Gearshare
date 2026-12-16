@@ -198,3 +198,16 @@ Risques S5-R1 à S5-R9 : fiche, § 8. Limites assumées :
 ## 10. Hors périmètre
 
 Voir la fiche, § 9.
+
+## 11. Avancement (rempli pendant l'implémentation)
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| Fiche, plan, revue, décisions | `9748151` | — |
+| 1 — `JWT_SECRET` obligatoire | `1986e2d` | `57 passed` ; clé courte, durée invalide, variable absente refusées au démarrage (code 1, valeur non affichée) ; trois services `healthy` |
+| 2 — hachage argon2 | `2fb1f38` | `63 passed` ; haché absent de la trace complète |
+| 3 — JWT | `9a72dad` | `77 passed` ; trois mutations détectées par les tests |
+| 4 — couverture | `787624f` | backend 99 % (`77 passed`), frontend 97 % (`35 passed`) |
+| 5 — documentation | commit de cette étape (voir `git log`) | liens vérifiés |
+
+**Écart au plan :** à l'étape 3, la vérification par mutation (dans des conteneurs jetables) a été ajoutée par l'agent ; elle n'était pas prévue.

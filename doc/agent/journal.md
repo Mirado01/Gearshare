@@ -1252,3 +1252,14 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Backend :** `pytest -q --cov=app --cov-report=term-missing` → `TOTAL 154 1 99%`, `77 passed in 17.50s`. La seule ligne non couverte est `check_config.py:46` (`sys.exit(main())`). Aucun avertissement bloquant sous `filterwarnings = error` : le risque S5-R5 est levé côté backend.
 - **Frontend :** `TOTAL 88 3 97%`, `35 passed in 0.86s`.
 - **Indicateur seulement :** aucun seuil n'est imposé. Un fort pourcentage ne prouve pas la qualité des assertions (cours p. 6).
+- **Étape 4 commitée :** `787624f`.
+
+## 2026-12-16 — S5 : étape 5 (documentation)
+
+- **Créé :** `doc/adr/ADR-005-hachage-et-jwt.md`, qui distingue les décisions de l'équipe (S5-D1 à D3, T3) des choix de l'agent validés avec le plan (T5, T6), et la proposition initiale de l'agent sur T3 que l'équipe a remplacée.
+- **Mis à jour :**
+  - `doc/README.md` : index des ADR ;
+  - `doc/runbook.md` : clé de signature, clé de démonstration à ne jamais utiliser en production, génération d'une clé, `.env` antérieur à S5, lecture insensible à la casse, couverture, choix de S5, trois lignes de dépannage ;
+  - `CLAUDE.md` : commande des tests du frontend et de la couverture, comme nous l'avons autorisé ;
+  - plan, § 11 « Avancement ».
+- **Vérification :** liens relatifs des six documents touchés vérifiés par script (aucun manquant) ; `git diff --check` propre.
