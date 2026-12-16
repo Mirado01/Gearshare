@@ -46,7 +46,7 @@ requête HTTP ──> get_db() ouvre une session
 
   *Une première version de ce document affirmait que le commit précédait la réponse avec `Depends(get_db)` : c'était faux. `TestClient` attend la fin de tout l'appel et ne pouvait pas le montrer.*
 - `pool_pre_ping=True` : une connexion devenue invalide, par exemple après un redémarrage de `db`, est remplacée de façon transparente.
-- `expire_on_commit=False` : les objets restent lisibles après le commit, ce qui permet de construire la réponse à partir d'eux.
+- `expire_on_commit=False` : les objets restent lisibles après le commit sans nouvelle requête. Avec `SessionDep`, la réponse est validée (`response_model`) **pendant** que la session est encore ouverte, donc avant le commit : une erreur de sérialisation provoque une 500 **et annule l'écriture**. Cela a été constaté par le reviewer lors de sa seconde revue, avec une sonde `/serialisation`.
 
 ## Modèles et migrations
 

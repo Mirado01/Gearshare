@@ -222,6 +222,7 @@ Chaque commit contient à la fois les tests et le code : le rouge n'est attesté
 - `docker compose run --rm backend pytest -q` : **`32 passed in 5.56s`**.
 
 **Le reviewer n'a pas relu les correctifs** `0139797`, `6a1152c` et `1b1a164`. Ils restent à examiner lors de notre relecture.
+*(Mise à jour : ils ont été relus lors de la seconde revue, ci-dessous.)*
 
 ## Points restant à surveiller
 
@@ -238,6 +239,246 @@ Chaque commit contient à la fois les tests et le code : le rouge n'est attesté
    - le passage du backend en `unhealthy` quand la base tombe reste à confirmer, comme prévu.
 5. **M9 :** `sh` est PID 1 pendant `alembic upgrade` ; c'est négligeable tant que les migrations sont courtes.
 6. **Le rouge n'est pas rejouable depuis Git** (M7).
+
+
+---
+
+## Seconde revue (2026-12-16), demandée par nous avant la décision de fusion
+
+**Demande :** relire C1, I1 et M5 sur le code et les tests (pas sur le journal) ; vérifier les preuves des critères complémentaires AC-4 (valeur jamais affichée) et AC-10 (arrêt de la suite) ; relire le diff complet par rapport à `main`.
+
+### Critique du reviewer (texte recopié tel quel)
+
+# Seconde revue indépendante : `chore/socle-s3a-config-db` (correctifs C1, I1, M5 ; AC-4 ; AC-10)
+
+Sous-agent `reviewer`. Je n'ai modifié aucun fichier du dépôt. Toutes mes commandes étaient non destructives : pas de `down -v`, pas de suppression, pas de commande git qui modifie l'état. Le seul ajout est une table jetable `revue_c1_scope`, créée puis supprimée dans `gearshare_test` (garde `assert ... endswith("_test")` dans le script). J'ai vérifié le code, les tests et les comportements sans m'appuyer sur le journal ni sur les messages de commit. Mes scripts d'essai sont dans `/tmp/claude-1000/s/423613537055/scratchpad/c1/` (`repro.py`, `m5.py`, `override.py`).
+
+**En bref :** aucun point critique, et aucun défaut important dans le code. C1, I1 et M5 sont réellement corrigés. Il reste deux trous de preuve sur AC-4 et AC-10 : le comportement est correct, mais il n'est pas couvert par un test automatique. La fusion vous revient.
+
+## 1. Sorties réelles
+
+**Suite complète** (`docker compose run --build --rm backend pytest -v -p no:cacheprovider`) :
+```
+collected 32 items
+... (32 lignes PASSED)
+============================== 32 passed in 5.50s ==============================
+```
+
+**Suite dans plusieurs ordres de fichiers :**
+```
+== tests/test_migrations.py tests/test_config.py tests/test_db.py
+19 passed in 3.23s
+== tests/test_db.py tests/test_config.py tests/test_migrations.py
+19 passed in 3.20s
+== tests/test_health.py tests/test_migrations.py tests/test_db_guard.py tests/test_db.py tests/test_config.py
+32 passed in 5.19s
+```
+
+**C1 : la vraie `get_db` avec les deux portées**, sur la vraie base de test avec une contrainte `UNIQUE DEFERRABLE INITIALLY DEFERRED`. Script `repro.py`, lancé par `run --no-deps` avec `DATABASE_URL=$TEST_DATABASE_URL` :
+```
+scope=None     /doublon        status=201 lignes=[]
+scope=None     /conflit        status=409 lignes=[]
+scope=None     /serialisation  status=500 lignes=[]
+scope=function /doublon        status=500 lignes=[]
+scope=function /conflit        status=409 lignes=[]
+scope=function /serialisation  status=500 lignes=[]
+checkedout 0
+```
+
+**Remplacement de `get_db` à travers `SessionDep`** (prévu pour le test du 503 en S3b) :
+```
+{'session': "'SESSION-REMPLACEE'"}
+caches: 0 0
+```
+
+**M5 et AC-4 : cas limites de `Settings`** (`m5.py`) :
+```
+REFUSE  'postgresql+psycopg://u:p@db:5432'                  le nom de la base est absent
+REFUSE  'postgresql+psycopg://u:p@db:5432/'                 le nom de la base est absent
+REFUSE  'postgresql+psycopg://u:p@db:5432//'                le nom de la base est absent
+REFUSE  'postgresql+psycopg://u:p@db:5432/?sslmode=disable' le nom de la base est absent
+REFUSE  'postgresql+psycopg://u:p@db:5432?sslmode=disable'  le nom de la base est absent
+ACCEPTE 'postgresql+psycopg://u:p@db:5432/%20'              path= '/%20'
+ACCEPTE '.../gearshare?sslmode=disable'                     path= '/gearshare'
+ACCEPTE 'postgresql+psycopg://u:p@db:5432/a/b'              path= '/a/b'
+REFUSE  'postgresql+psycopg:///gearshare'                   url_parsing, empty host
+REFUSE  'postgresql+psycopg://u:p@db:abc/gearshare'         url_parsing, invalid port number
+```
+
+**AC-4 : sortie de `check_config` pour chaque type d'erreur**, avec un mot de passe témoin `SECRETX` :
+```
+absente         code=1 fuite=False : Configuration invalide : DATABASE_URL — champ obligatoire
+mal formee      code=1 fuite=False : Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)
+pas une url     code=1 fuite=False : ... — valeur mal formée (URL PostgreSQL attendue)
+mauvais pilote  code=1 fuite=False : ... — le schéma doit être postgresql+psycopg://
+sans base       code=1 fuite=False : ... — le nom de la base est absent
+slash seul      code=1 fuite=False : ... — le nom de la base est absent
+mysql           code=1 fuite=False : ... — valeur mal formée (URL PostgreSQL attendue)
+vide            code=1 fuite=False : ... — valeur mal formée (URL PostgreSQL attendue)
+```
+
+**AC-4 par le vrai entrypoint** (`run --no-deps -e DATABASE_URL=... backend true`) :
+```
+Configuration invalide : DATABASE_URL — le nom de la base est absent
+code=1
+Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)
+code=1
+```
+
+**AC-10 : vraie suite pytest, cas lancés à la main :**
+```
+== même base (les deux en _test)
+Exit: Base de test refusée : la base « commune_test » est aussi la base de l'application (DATABASE_URL).
+code=4
+== TEST_DATABASE_URL absente
+Exit: Base de test refusée : TEST_DATABASE_URL est absente (voir doc/runbook.md).
+code=4
+== TEST_DATABASE_URL = base applicative
+Exit: Base de test refusée : la base « gearshare » ne se termine pas par « _test ».
+code=4
+```
+
+**État du dépôt :**
+- `git status --short` : vide ;
+- `git diff --check main...HEAD` : aucune erreur ;
+- `docker compose config -q` : code 0 ;
+- le mot de passe du `.env` n'apparaît dans aucun fichier suivi à `HEAD` ;
+- un seul `session.commit()` dans `backend/app` et `backend/alembic` (`db.py:70`) ;
+- aucun `Depends(get_db)` sans portée dans le code.
+
+## 2. Relecture des trois correctifs
+
+**C1 (`0139797`) : corrigé.**
+- `backend/app/db.py:88` : `SessionDep = Annotated[Session, Depends(get_db, scope="function")]`.
+- Le commit a bien lieu avant l'envoi de la réponse. Si le commit échoue, la réponse est 500 avec 0 ligne. Avec la portée par défaut, la même route renvoie **201** alors que rien n'est enregistré : c'est le défaut d'origine.
+- `test_echec_du_commit_ne_renvoie_pas_de_succes` (`test_db.py:223-239`) échouerait donc si l'on revenait à la portée par défaut (`assert 201 == 500`). Le test n'utilise aucun mock : la contrainte est réelle.
+- Une `HTTPException` est toujours annulée avec `scope="function"` (409, 0 ligne).
+- Constat supplémentaire : une erreur de validation du `response_model` survient pendant que la session est encore ouverte. On obtient 500 et un rollback, sans valider l'écriture.
+- `app.dependency_overrides[get_db]` fonctionne à travers l'alias. Le point 4 de la section « À surveiller » de la revue est donc juste.
+
+**I1 (`6a1152c`) : corrigé.**
+- `test_config.py:17-23` ne vide plus que `get_settings`.
+- La fixture `engine` (`conftest.py:62-75`) vide `get_session_factory` puis `get_engine` après `dispose()`.
+- Les tests EA-1 affirment `get_engine() is engine` avant de vérifier `engine.pool.checkedout() == 0`. Aucune fixture ne vide plus le cache de l'engine en cours de session. L'assertion sur le pool porte donc toujours sur l'engine réellement utilisé par `get_db`, dans tous les ordres essayés (voir les sorties ci-dessus).
+- Détail : rien n'affirme que la fabrique de sessions en cache est liée à `engine`. C'est vrai par construction, puisque les deux caches ne sont vidés qu'ensemble.
+
+**M5 (`1b1a164`) : corrigé.**
+- `config.py:26` utilise `(valeur.path or "").strip("/")`.
+- `/`, `//`, une URL sans chemin et une URL avec seulement des paramètres de requête (avec ou sans `/`) sont refusés. Une URL avec un nom de base et des paramètres est acceptée.
+- Restent acceptés : `/%20` et `/a/b`. Voir le point mineur m5.
+
+## 3. Constats, par gravité
+
+### Critique
+
+Aucun.
+
+### Important (trous de preuve, pas défauts de code)
+
+**I-a. AC-10 : le cas « même base que l'application » n'est pas testé au niveau de la suite réelle.**
+- **Fichier :** `backend/tests/test_db_guard.py:371-389`.
+- **Explication :** le seul test en sous-processus, `test_la_suite_refuse_une_base_qui_n_est_pas_de_test`, passe `TEST_DATABASE_URL=.../gearshare`. Il démontre donc seulement la **règle du suffixe** à travers `pytest_configure`.
+- **Ce qui est démontré, et à quel niveau :**
+  - la fonction seule, pour la même base : `test_garde_fou_refuse_l_url_de_l_application` ;
+  - `alembic_config_pour` : `test_alembic_config_pour_refuse_une_base_qui_n_est_pas_de_test[...commune_test]` ;
+  - le câblage réel, pour le seul cas du suffixe : le sous-processus ci-dessus ;
+  - le chemin applicatif : `test_la_session_de_l_application_vise_la_base_de_test` (`current_database()` se termine par `_test`).
+- **Ce qui n'est démontré par aucun test automatique :** le câblage de `pytest_configure`, qui transmet `DATABASE_URL` au garde-fou, et le cas « `TEST_DATABASE_URL` absente ». Supprimer l'argument `url_application` à la ligne 39 du conftest ne ferait échouer aucun test. Le refus ne viendrait alors qu'à l'appel de la fixture `engine`, sous forme d'erreur de test et non d'arrêt avant la collecte.
+- Je n'ai constaté le bon comportement (code 4, message explicite) qu'**à la main**.
+- **Correction proposée :** paramétrer le test en sous-processus sur trois environnements utiles :
+  1. le suffixe absent (le cas actuel) ;
+  2. `DATABASE_URL` et `TEST_DATABASE_URL` désignant la même base, par exemple `postgresql+psycopg://demo:x@db:5432/commune_test` et `postgresql+psycopg://demo:y@db/commune_test` ;
+  3. `TEST_DATABASE_URL` retirée de l'environnement.
+
+  Le garde-fou refuse avant toute connexion : ces bases n'ont pas besoin d'exister. Remplacer aussi `returncode != 0` par `== pytest.ExitCode.USAGE_ERROR`.
+
+**I-b. AC-4 : « la valeur reçue n'est jamais affichée » n'est démontré que pour une branche sur trois.**
+- **Fichiers :** `backend/tests/test_config.py:91-103` ; `backend/app/check_config.py:103-112`.
+- **Explication :** `_ligne` a trois branches :
+  - `missing` : couverte par `test_check_config_affiche_la_variable_sans_trace_de_pile`, dont l'égalité exacte de la ligne exclut toute fuite ;
+  - `value_error` : couverte par `test_check_config_n_affiche_pas_la_valeur_recue`, avec le mauvais pilote ;
+  - `else` (`url_parsing`, URL mal formée) : **pas testée contre la fuite**.
+
+  Le cas « sans nom de base » passe par `value_error`, mais avec un message différent, et n'est vérifié qu'au niveau de `Settings` (`ValidationError`), sans contrôle de la sortie. La branche `else` est justement celle où une modification future, par exemple afficher `erreur["msg"]` ou `erreur["input"]`, ferait fuiter le mot de passe sans qu'aucun test ne le voie.
+- Ma sonde montre **aucune fuite** pour les 8 types d'erreur.
+- **Correction proposée :** paramétrer `test_check_config_n_affiche_pas_la_valeur_recue` sur trois URL contenant le témoin :
+  - mauvais pilote : `postgresql+psycopg2://demo:temoin-secret@db:5432/gearshare` ;
+  - mal formée : `postgresql+psycopg://demo:temoin-secret@db:abc/gearshare` ;
+  - sans nom de base : `postgresql+psycopg://demo:temoin-secret@db:5432`.
+
+  Chacune est un cas utile, puisqu'elle passe par une branche ou un message différent.
+
+Ces deux points ne bloquent pas le fonctionnement, mais il s'agit d'AC dont la preuve est incomplète, au sens de la checklist (8.3) et de CLAUDE.md. Ces deux critères complémentaires sont d'ailleurs encore marqués « pas encore validé explicitement » dans la fiche (`doc/features/SOCLE-S3a-configuration-base-migrations.md:44` et `:63`). I4 de ma première revue reste donc ouvert, et c'est à vous de trancher.
+
+### Mineur
+
+- **m1. La traçabilité EA-1 ne cite pas le test de C1.**
+  - `doc/features/SOCLE-S3a-configuration-base-migrations.md:88` et `doc/implementation-plans/PLAN-SOCLE-001.md:324` annoncent « 3 tests » ; il y en a 4 avec `test_echec_du_commit_ne_renvoie_pas_de_succes`.
+  - `PLAN-SOCLE-001.md:273` décrit encore une application « qui dépend de `get_db` » au lieu de `SessionDep`.
+  - **Correction :** ajouter le test et `SessionDep` dans ces trois lignes.
+- **m2. Rien n'impose `SessionDep` automatiquement.** Un `Depends(get_db)` direct dans un futur router réintroduirait C1 sans faire échouer aucun test. C'est déjà noté dans « Points restant à surveiller », point 3.
+  - **Correction facultative :** un test qui parcourt `backend/app/**/*.py` et vérifie l'absence de `Depends(get_db`.
+- **m3. Assertions faibles dans le test en sous-processus** (`test_db_guard.py:387-389`) : `returncode != 0` et `"passed" not in sortie`.
+  - **Correction :** vérifier exactement le code 4 (voir I-a).
+- **m4. Imprécision dans `doc/architecture/backend-donnees.md:49`.** `expire_on_commit=False` y est justifié par « construire la réponse » après le commit. Or, avec `scope="function"`, la réponse est validée pendant que la session est encore ouverte (sonde `/serialisation` : 500 et rollback).
+  - **Correction :** reformuler. On pourrait aussi documenter cet effet utile : une erreur de sérialisation annule l'écriture.
+- **m5. Validateur M5 permissif sur des noms non vides mais inutilisables** : `/%20`, `/a/b`. L'erreur n'apparaîtrait qu'à la connexion.
+  - **Correction facultative :** exiger un seul segment non blanc. Faible valeur, puisque Compose construit l'URL.
+- **m6. `_meme_base` compare les hôtes comme des chaînes** (`db_guard.py:135-141`). `db` et l'IP du même serveur seraient vus comme différents. La règle du suffixe `_test` protège quand même. Rien à faire, sinon le savoir.
+- **m7. Découpage des commits.** Le commit C1 (`0139797`) contient aussi les assertions `get_engine() is engine`, qui relèvent de I1. C'est annoncé dans son message ; c'est seulement un découpage imparfait.
+- **m8. Revue à mettre à jour.** `doc/reviews/PR-SOCLE-S3a-review.md:224` dit « Le reviewer n'a pas relu les correctifs ». Il faut l'actualiser avec cette seconde revue, sans réécrire la première, ce qui est déjà prévu.
+
+### Points de la première revue : état vérifié dans le diff
+
+- **C1 :** fermé (code, test, architecture l. 41-47, ADR-004 l. 74-76, journal annoté l. 411 sans réécriture).
+- **I1 :** fermé.
+- **I2 :** plan l. 387, « cause non établie », laissé ouvert dans la revue.
+- **I3 :** runbook, `downgrade` retiré du bloc de commandes et averti comme destructif.
+- **I4 :** toujours ouvert. C'est une décision humaine, pas un défaut.
+- **M1 à M6 :** traités.
+- **M7 à M9 :** sans action, comme annoncé.
+
+Je n'ai trouvé dans le diff des correctifs et de la documentation :
+- ni secret ;
+- ni dépendance nouvelle (les trois commits de correctif n'en ajoutent aucune) ;
+- ni SQL concaténé avec une entrée utilisateur ;
+- ni `commit()` dispersé ;
+- ni mock de ce qui est vérifié.
+
+## 4. Verdict sur la fusion
+
+**Rien ne bloque la fusion côté code.** C1, I1 et M5 sont réellement corrigés, et je l'ai vérifié par exécution, pas par lecture du journal : la suite passe (`32 passed`) dans tous les ordres essayés, et aucun point critique ou important de la première revue n'est rouvert.
+
+Je recommande deux choses avant de fusionner :
+1. **Combler I-a et I-b** : deux paramétrages de tests existants, une quinzaine de lignes. Sinon, notez explicitement dans la relecture humaine que ces deux critères complémentaires ne sont prouvés que par des commandes manuelles.
+2. **Trancher I4** : valider ou non les deux critères complémentaires concernés.
+
+m1 et m8 sont des corrections de documentation à faire dans le même lot. La décision de fusionner vous appartient.
+
+### Suites données à la seconde revue (par l'agent)
+
+| Point | Suite |
+|---|---|
+| I-a | Commit `fc88444` : `test_la_suite_refuse_une_base_qui_n_est_pas_de_test` est paramétré sur 3 cas réels (`suffixe_absent`, `meme_base_que_l_application`, `url_de_test_absente`). Il exige le code `ExitCode.USAGE_ERROR` (4) et le motif exact du refus. |
+| I-b | Même commit : `test_check_config_n_affiche_pas_la_valeur_recue` est paramétré sur les 3 branches de message (`mauvais_pilote`, `sans_nom_de_base`, `mal_formee`), avec un mot de passe témoin. |
+| Contre-épreuve de I-a et I-b | Les nouveaux cas passaient d'emblée : le comportement était déjà correct. Pour prouver qu'ils détectent une régression, l'agent a monté dans un conteneur deux copies modifiées, sans toucher au dépôt (`git status` inchangé). (1) Avec un `conftest` qui ne transmet plus `DATABASE_URL` au garde-fou : `FAILED ...[meme_base_que_l_application]`, `1 failed, 2 passed`. (2) Avec un `check_config` qui affiche `erreur['input']` dans la branche générique : `FAILED ...[mal_formee]`, `AssertionError: assert 'temoin-secret' not in ...`, `1 failed, 9 passed`. |
+| m1 | La traçabilité EA-1 (fiche et plan) cite `test_echec_du_commit_ne_renvoie_pas_de_succes` (4 tests) et `SessionDep`. |
+| m3 | Traité avec I-a (code exact). |
+| m4 | Architecture reformulée : la réponse est validée pendant que la session est ouverte, donc une erreur de sérialisation donne une 500 et annule l'écriture (constat du reviewer). |
+| m8 | La phrase « le reviewer n'a pas relu les correctifs » est complétée par une mention, sans être effacée. |
+| m2 | **Non fait, facultatif** : un test qui interdirait `Depends(get_db)` dans `backend/app`. Il reste dans les points à surveiller ; c'est à nous de décider s'il est utile. |
+| m5 | **Non fait, facultatif** : `/%20` et `/a/b` restent acceptés. C'est de faible valeur, puisque Compose construit l'URL. |
+| m6, m7 | Aucune action : limites connues et signalées. |
+| I4 | **Toujours ouvert, décision humaine.** Les deux critères complémentaires sont désormais prouvés par des tests automatiques, mais pas encore validés par nous. |
+
+### Vérification finale (agent, sorties réelles)
+
+- `docker compose run --build --rm backend pytest -v -p no:cacheprovider` : **`36 passed in 5.05s`**.
+- Ordre inverse des fichiers (`test_migrations`, `test_health`, `test_db_guard`, `test_db`, `test_config`) : `36 passed in 5.12s`.
+- `docker compose config -q` : OK. Pile : `backend Up (healthy)`, `db Up (healthy)`, `frontend Up`.
+- `git diff --stat main...HEAD` : `32 files changed, 2540 insertions(+), 80 deletions(-)` (avant le commit de documentation de cette seconde revue). `git diff --check main...HEAD` : aucune erreur.
+- `grep` dans `backend/app` : la seule occurrence de `Depends(get_db` est la définition de `SessionDep` (avec `scope="function"`) et son commentaire. Un seul `.commit()`, dans `session_scope`.
+- Aucun point critique ouvert. Aucun point important ouvert côté code ; I4 et I2 (cause du volume vide) restent ouverts comme **questions**, pas comme défauts.
 
 ---
 

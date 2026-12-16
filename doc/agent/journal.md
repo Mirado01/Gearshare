@@ -523,3 +523,25 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - `run --rm backend pytest -q` : `32 passed in 5.56s`.
 - **Non fait :** le reviewer n'a pas relu les trois correctifs (signalé dans la revue). S3b n'est pas commencée.
 - **STOP :** en attente de notre relecture humaine. Questions ouvertes : les deux critères complémentaires non validés, et la cause non établie du volume vide.
+
+## 2026-12-16 — S3a : seconde revue demandée par nous, avant la décision de fusion
+
+- **Prompt :** relire C1, I1 et M5 sur le code ; vérifier les preuves des critères complémentaires AC-4 et AC-10 ; vérifier l'ensemble ; mettre à jour la revue sans effacer la première critique. Ne pas fusionner, ne pas commencer S3b, ne pas modifier les décisions validées.
+- **Seconde revue du reviewer :**
+  - 0 critique ;
+  - 2 importants, qui sont des **trous de preuve** et non des défauts de code : I-a (AC-10, cas « même base » au niveau de la suite réelle) et I-b (AC-4, fuite non testée dans la branche générique) ;
+  - 8 mineurs.
+
+  Elle est recopiée dans `doc/reviews/PR-SOCLE-S3a-review.md`. Le reviewer a vérifié par exécution que C1, I1 et M5 sont corrigés (`32 passed` dans plusieurs ordres ; reproduction des deux portées).
+- **Constat de l'agent avant la fin de la revue** (lecture des tests par `grep`) : il avait repéré les mêmes deux trous.
+- **Commit `fc88444` :** paramétrage des deux tests (3 cas chacun). Les nouveaux cas passent d'emblée ; ils ne sont pas présentés comme un rouge.
+- **Contre-épreuve par mutation :** copies modifiées dans le scratchpad, montées en lecture seule dans `docker compose run` ; dépôt inchangé (`git status` montrait seulement les deux fichiers de test en cours de modification).
+  - **Mutation 1**, `conftest` : `ensure_test_database_url(test_url)` au lieu de `(test_url, url_application)`. Résultat : `FAILED tests/test_db_guard.py::test_la_suite_refuse_une_base_qui_n_est_pas_de_test[meme_base_que_l_application]`, `1 failed, 2 passed in 3.69s`.
+  - **Mutation 2**, `check_config` : `motif = f"valeur mal formée : {erreur['input']}"`. Résultat : `AssertionError: assert 'temoin-secret' not in ...`, `FAILED tests/test_config.py::test_check_config_n_affiche_pas_la_valeur_recue[mal_formee]`, `1 failed, 9 passed in 0.22s`.
+- **Documentation :** m1 (traçabilité EA-1), m4 (architecture), m8 (revue).
+- **Non faits, facultatifs :** m2 (test interdisant `Depends(get_db)`) et m5 (`/%20`, `/a/b`), soumis à notre avis.
+- **Vérification finale :**
+  - `36 passed in 5.05s` (ordre alphabétique) ; `36 passed in 5.12s` (ordre inverse des fichiers) ;
+  - `docker compose config -q` OK ; pile saine ;
+  - `git diff --check main...HEAD` : aucune erreur.
+- **STOP :** en attente de notre relecture humaine. La décision I4 (deux critères complémentaires) reste ouverte, ainsi que la question I2 (cause du volume vide).
