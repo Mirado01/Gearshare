@@ -27,7 +27,7 @@ def test_garde_fou_refuse_une_base_sans_suffixe_test(nom_base):
     url = f"postgresql+psycopg://demo:demo@db:5432/{nom_base}"
 
     # When / Then le garde-fou la refuse
-    with pytest.raises(UnsafeTestDatabase, match="_test"):
+    with pytest.raises(UnsafeTestDatabase, match="ne se termine pas par"):
         ensure_test_database_url(url)
 
 

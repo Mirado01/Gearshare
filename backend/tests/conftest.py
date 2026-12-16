@@ -62,7 +62,7 @@ def base_de_test_migree():
 @pytest.fixture(scope="session")
 def engine():
     """Engine de l'application (get_engine), repassé au garde-fou avant usage (revue S3a, C2)."""
-    from app.db import get_engine
+    from app.db import get_engine, get_session_factory
 
     moteur = get_engine()
     ensure_test_database_url(
@@ -70,6 +70,8 @@ def engine():
     )
     yield moteur
     moteur.dispose()
+    # Ne laisser en cache ni l'engine fermé, ni une fabrique de sessions liée à lui (revue PR S3a, I1).
+    get_session_factory.cache_clear()
     get_engine.cache_clear()
 
 
