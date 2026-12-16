@@ -357,6 +357,37 @@ docker compose down && docker compose up -d && docker compose exec backend alemb
 | R9 | Deux `alembic upgrade head` simultanés sur la base de l'application. | Avec D7 option b (décidée), seul le serveur migre ; le risque ne subsiste que si deux serveurs démarrent ensemble, ce qui n'arrive pas avec un seul service backend. Runbook : attendre `healthy`. Verrou consultatif PostgreSQL : option facultative, non retenue. |
 | R10 | Alembic lancé dans pytest modifie la journalisation de toute la suite. | `configure_logger = False` dans les tests. |
 
+### ✅ S3a réalisée le 2026-12-16
+
+Branche `chore/socle-s3a-config-db` ; sorties réelles dans `doc/agent/journal.md`.
+
+- **Compatibilité des dépendances** vérifiée avant le commit 1 : `pip check` OK, import avec `-W error` OK, pydantic et FastAPI inchangés.
+- **Commits** (rouge constaté avant chaque vert) :
+
+| Commit | Rouge | Vert (suite complète) |
+|---|---|---|
+| `9736390` base de test et garde-fou | 8 `NotImplementedError`, 1 `assert 0 != 0` | 13 passed |
+| `faee423` configuration | 4 `DID NOT RAISE`, 3 `NotImplementedError` | 20 passed |
+| `d169c2e` session et transactions | 4 `NotImplementedError` (les 2 tests EA-2 passaient déjà : ce sont des garde-fous de non-régression) | 26 passed |
+| `45d790a` Alembic | 4 `NotImplementedError` | 30 passed |
+| `7f967c5` entrypoint | (infrastructure : preuves par commandes) | 30 passed via l'entrypoint |
+
+- **AC-4 :** `run -e DATABASE_URL=pas-une-url backend true` produit une ligne et le code 1.
+- **D7 :** `run backend true` ne migre pas.
+- **AC-9 :** `alembic current` donne `0001 (head)` ; l'aller-retour est testé.
+- **AC-10 :** les tests du garde-fou passent, et la base de l'application est restée sans table pendant toute la suite.
+- **AC-2b, deux cycles `down -v` / `up --build -d`** autorisés par nous :
+  - la table marqueur a disparu, et seule `alembic_version` reste ;
+  - `gearshare_test` existe ;
+  - le backend est `healthy` en 16 s.
+- **R1 :** aucun échec dans les deux cycles. Un essai à part (conteneur jetable `--tmpfs`, script d'initialisation ralenti) montre que, pendant l'initialisation, `pg_isready` sans `-h` répond déjà « accepting connections », alors qu'avec `-h 127.0.0.1` il répond « no response ».
+- **Procédure « créer une migration »** vérifiée réellement : le fichier est généré sur le poste avec l'UID 1000. Le fichier d'essai a été supprimé.
+- **Écarts avec cette section :**
+  - `start_period` conservé à 10 s, puisque le backend est sain en 15 à 16 s, construction comprise ;
+  - le `down -v` des prérequis n'a pas été nécessaire avant le commit 3 : la base de test existait déjà, et la cause en est notée dans le journal ;
+  - `Base` est bien au commit 4a ;
+  - aucun autre écart.
+
 ---
 
 ## S3b — `/health` vérifie la base (séances 1 et 3)

@@ -2,6 +2,7 @@
 
 - **Date :** 2026-12-16
 - **Statut :** **accepté le 2026-12-16** par notre relecture humaine. D1 et D7 sont des **décisions humaines** (D1 : SQLAlchemy 2.0.59 ; D7 : option b). D2 à D6 sont des choix de l'agent, **acceptés sous réserve des vérifications prévues** dans le plan S3a. D6 a été modifiée après notre correction 5 (script SQL au lieu d'un script shell).
+- **Vérifications prévues, réalisées le 2026-12-16** (implémentation S3a, journal) : compatibilité des versions (`pip check`) ; pilote et validateur (tests AC-4) ; configuration paresseuse (tests EA-2) ; migrations au seul lancement d'`uvicorn` (`run backend true` sans migration) ; base de test créée par le script SQL sur deux volumes neufs ; garde-fou (tests AC-10).
 - **Critique du reviewer :** `doc/reviews/PLAN-SOCLE-S3a-review.md` (renvois [rS3a, Xn]).
 - **Note de numérotation :** le futur ADR « hachage et JWT » (S5) devient ADR-005.
 

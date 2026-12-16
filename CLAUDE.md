@@ -74,7 +74,13 @@ Tu enchaînes seul les étapes d'un plan validé. Tu t'arrêtes (STOP) et attend
 
 ## Commandes du dépôt
 
-À compléter pendant le socle (`/bootstrap`) : lancer l'application, lancer les tests, créer/appliquer une migration, démarrer avec Docker Compose.
+Complétée en S3a (2026-12-16) ; le détail et le dépannage sont dans `doc/runbook.md`.
+
+- Démarrer : `cp .env.example .env` (une fois), puis `docker compose up --build -d`. Le backend vérifie sa configuration et migre la base au démarrage.
+- Lancer les tests du backend : `docker compose run --build --rm backend pytest -v` (base `*_test` isolée, garde-fou).
+- Créer une migration : `docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend alembic revision --rev-id 000N -m "titre"`, puis la relire avant commit.
+- Appliquer ou vérifier une migration : `docker compose run --rm backend alembic upgrade head` ; `docker compose exec backend alembic current`.
+- Remettre la base à zéro (destructif, accord humain requis) : `docker compose down -v`.
 
 ## Exigences pédagogiques complémentaires — obligatoires
 

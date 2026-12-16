@@ -349,3 +349,148 @@ gearshare_test
 - **Feu vert humain** pour l'implémentation (prompt 3). `docker compose down -v` est **exclu** de ce feu vert : un nouvel accord explicite est requis juste avant.
 - **Critères complémentaires :** nous avons accepté « les quatre » que l'agent avait cités. **Erreur de l'agent :** la fiche en contient six, et le résumé présenté n'en citait que quatre. Les deux autres (valeur jamais affichée, AC-4 ; garde-fou de la suite, AC-10) restent marqués « pas encore validés explicitement » dans la fiche ; la question sera posée au prochain point d'arrêt.
 - **EA-2 :** ajout de `test_creation_du_client_de_test_sans_configuration` (création de `TestClient(app)` et entrée dans son contexte, sans requête HTTP ; caches de configuration et d'engine vides).
+
+## 2026-12-16 — S3a : vérification de compatibilité des dépendances
+
+Conteneur jetable `python:3.12.14-slim`, avec les `requirements*.txt` actuels montés en lecture seule. Commande : `pip install -r requirements-dev.txt sqlalchemy==2.0.59 alembic==1.20.1 "psycopg[binary]==3.3.10" pydantic-settings==2.16.4`, puis `pip check`, puis un import avec `-W error`.
+
+```
+Python 3.12.14
+--- pip check
+No broken requirements found.
+rc=0
+--- import -W error
+sqlalchemy 2.0.59 | alembic 1.20.1 | psycopg 3.3.10 binary | pydantic-settings 2.16.4 | pydantic 2.14.4 | fastapi 0.168.1
+rc=0
+--- freeze
+alembic==1.20.1 annotated-doc==0.0.7 annotated-types==0.8.0 anyio==4.16.0 click==8.5.1 fastapi==0.168.1 greenlet==3.5.6 h11==0.16.0 httpcore2==2.18.1 httpx2==2.18.1 idna==3.22 iniconfig==2.3.1 Mako==1.4.3 MarkupSafe==3.0.4 opentelemetry-api==1.46.1 packaging==26.4 pluggy==1.7.0 psycopg==3.3.10 psycopg-binary==3.3.10 pydantic==2.14.4 pydantic-settings==2.16.4 pydantic_core==2.50.5 Pygments==2.21.0 pytest==9.2.0 python-dotenv==1.2.4 SQLAlchemy==2.0.59 starlette==1.10.0 truststore==0.10.5 typing-inspection==0.4.5 typing_extensions==4.16.0 uvicorn==0.57.0
+```
+
+- **Conclusion :** aucune incompatibilité ; `pydantic` et `fastapi` restent aux versions installées en S2. Nouvelles dépendances transitives : `greenlet`, `Mako`, `MarkupSafe`, `python-dotenv`, `psycopg-binary`.
+- **Constat :** `python-dotenv` est tiré par `pydantic-settings`. Il n'est pas utilisé, puisque `Settings` n'a pas d'`env_file` (D3).
+
+## 2026-12-16 — S3a : commits 1 et 2
+
+### Commit 1 `9736390` — base de test et garde-fou
+
+- **Rouge** (`docker compose run --build --rm backend pytest -v`, garde-fou en squelette, `conftest` inchangé) : `9 failed, 4 passed`. Causes, relevées par `grep` : 8 `NotImplementedError` et 1 `assert 0 != 0` (le sous-processus pytest passait les 4 tests de santé, faute de garde-fou). Aucune `ImportError`.
+- **Vert :** `13 passed in 2.59s`.
+- **Message réel** avec `-e TEST_DATABASE_URL=postgresql+psycopg://demo:temoin-secret@db:5432/gearshare` : `Exit: Base de test refusée : la base « gearshare » ne se termine pas par « _test ». `, code 4. Le mot de passe n'est pas affiché.
+- `docker compose config -q` : OK. `db` est `Up (healthy)` avec le nouveau healthcheck `pg_isready -h 127.0.0.1`.
+
+### Constat inattendu : la base de test existait déjà
+
+- `psql -l` (lecture seule) liste `gearshare`, `gearshare_test` et `postgres` ; `\dt` sur `gearshare` répond `Did not find any relations.`
+- `docker volume inspect gearshare_pgdata` donne `CreatedAt 2026-12-15T20:27:39+01:00`.
+- `docker compose logs db` contient, à 08:39:43 UTC aujourd'hui, `running /docker-entrypoint-initdb.d/01-create-test-db.sql`, `CREATE DATABASE` et `PostgreSQL init process complete`.
+- **Interprétation :** quand mon premier `run` du commit 1 a recréé le conteneur `db`, le répertoire de données du volume était vide. La cause de ce vide (volume recréé ou vidé après S2 ?) **n'est pas établie** par les traces disponibles. L'agent n'a lancé aucune commande destructive dans cette session : seulement `run`, `exec`, `ps`, `logs`, `config`, `volume inspect`.
+- **Conséquence :** `down -v` n'est pas nécessaire pour les commits 3 et 4a. Il reste prévu pour les preuves de l'AC-2b et de R1 (commit 4b), avec un nouvel accord humain.
+
+### Commit 2 `faee423` — configuration
+
+- **Rouge :** `7 failed` : 4 `Failed: DID NOT RAISE ValidationError` et 3 `NotImplementedError`.
+- **Vert :** `20 passed in 2.80s` (toute la suite).
+- **`python -m app.check_config` dans le conteneur :**
+
+| `DATABASE_URL` | Sortie | Code |
+|---|---|---|
+| `""` | `Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)` | 1 |
+| `pas-une-url` | même message | 1 |
+| `postgresql+psycopg2://demo:temoin-secret@...` | `Configuration invalide : DATABASE_URL — le schéma doit être postgresql+psycopg://` | 1 |
+| URL valide `postgresql+psycopg://...` | (rien) | 0 |
+
+- **Variable absente :** couverte par `test_check_config_affiche_la_variable_sans_trace_de_pile`, avec la ligne exacte `Configuration invalide : DATABASE_URL — champ obligatoire`. La commande AC-4 avec l'entrypoint viendra au commit 4b.
+
+## 2026-12-16 — S3a : commits 3, 4a et 4b
+
+### Commit 3 `d169c2e` — session et frontière transactionnelle
+
+- **Rouge :** `1 failed, 22 passed, 3 errors`. Causes : 4 `NotImplementedError` (3 à la mise en place de la fixture `engine`, 1 dans `get_db`). Les 2 tests EA-2 passaient **déjà** sur le squelette, qui ne lit rien à l'import : ce sont des garde-fous de non-régression, signalés comme tels dans le message de commit.
+- **Vert :** `26 passed in 6.49s`, aucun avertissement.
+- **Constat sur FastAPI 0.168.1** (`test_route_fastapi_valide_ou_annule_selon_la_reponse`, question laissée ouverte par le reviewer au point I4) : la ligne est déjà validée quand la réponse 201 arrive, et une `HTTPException(409)` atteint la dépendance, qui annule l'insertion.
+
+### Commit 4a `45d790a` — Alembic
+
+- `alembic.ini` et `script.py.mako` générés par `alembic init alembic` (1.20.1) dans le scratchpad de la session (hors dépôt), puis copiés et adaptés. Le modèle contient déjà `script_location = %(here)s/alembic` et `path_separator = os`.
+- **Rouge :** `4 failed`, 4 `NotImplementedError`. **Vert :** `30 passed in 7.29s`.
+- **Base de test** après la suite : `alembic_version` = `0001`, seule table. **Base de l'application :** `Did not find any relations.` La suite n'y a pas touché.
+- **Base de test absente** (`TEST_DATABASE_URL` vers `inexistante_test`, rien supprimé) : `Exit: Base de test « inexistante_test » injoignable ou absente. Elle est créée au premier démarrage d'un volume neuf : voir doc/runbook.md.`, code 4.
+
+### Commit 4b `7f967c5` — entrypoint (volume existant, sans `down -v`)
+
+| Vérification | Résultat réel |
+|---|---|
+| `docker compose config -q` | OK |
+| `run --build --rm -e DATABASE_URL=pas-une-url backend true` | `Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)`, code 1 (AC-4) |
+| `run --rm backend true` (D7) | code 0, aucune ligne Alembic ; base de l'application toujours sans table |
+| `up --build -d` | `db Healthy`, puis backend `Started` ; journaux : `Running upgrade  -> 0001, ...`, puis `Uvicorn running` |
+| Délai jusqu'à `healthy` | 15 s après la commande, construction de l'image comprise ; `start_period: 10s` conservé |
+| `exec backend alembic current` | `0001 (head)` |
+| `\dt` sur la base de l'application | seule `alembic_version` |
+| `down` puis `up -d` (sans `-v`) | backend `healthy`, **aucune** nouvelle ligne `Running upgrade`, `alembic current` = `0001 (head)` (idempotent) |
+| `curl /health` | `{"status":"ok"} 200` |
+| `run --rm backend pytest -v` (via l'entrypoint) | `30 passed in 8.05s` |
+
+- **Pas encore fait (nouvel accord humain requis) :** les deux cycles `docker compose down -v` / `up` pour l'AC-2b (avec la table témoin) et le risque R1.
+
+## 2026-12-16 — S3a : cycles destructifs autorisés (AC-2b, R1) et vérifications finales
+
+**Autorisation humaine** (prompt du 2026-12-16) : deux cycles `docker compose down -v` / `docker compose up --build -d`, exclusivement pour l'AC-2b et R1. Interdits : tout autre volume, `docker volume prune`, une troisième suppression, toute autre opération destructive.
+
+### Avant la suppression
+
+- `pwd` : `/home/mirado/Projets/GearShare` ; branche `chore/socle-s3a-config-db`.
+- `docker compose ls` : projet `gearshare`, `/home/mirado/Projets/GearShare/docker-compose.yml`.
+- `docker compose config --volumes` : `pgdata`, seul volume déclaré.
+- **Montages des conteneurs du projet :** `gearshare-db-1` monte le volume `gearshare_pgdata` sur `/var/lib/postgresql/data` et le dossier `db/init` en bind. Le backend et le frontend n'ont aucun montage, et aucun volume anonyme n'existe.
+- **Volumes du poste :** 35, dont `gearshare_pgdata`. La liste a été sauvegardée dans le scratchpad pour comparaison.
+- **Table marqueur :** `CREATE TABLE marqueur_ac2b (x int); INSERT INTO marqueur_ac2b VALUES (1);`. `\dt` liste `alembic_version` et `marqueur_ac2b`.
+
+### Cycle 1 (08:59:10 UTC)
+
+- `down -v` : `Volume gearshare_pgdata Removed`. `up --build -d` : `Volume gearshare_pgdata Created`, `db Healthy`, puis `backend Started`.
+- Backend `healthy` 16 s après la commande.
+- **Journaux de `db` :** serveur temporaire `[48] listening on Unix socket`, `running /docker-entrypoint-initdb.d/01-create-test-db.sql`, `CREATE DATABASE`, `PostgreSQL init process complete`, puis serveur définitif `[1] listening on IPv4 address "0.0.0.0", port 5432`.
+- **Journaux du backend :** `Running upgrade  -> 0001, ...`, puis `Uvicorn running`.
+- `alembic current` : `0001 (head)`.
+- **Bases :** `gearshare`, `gearshare_test`, `postgres`.
+- **`\dt` sur la base de l'application :** seule `alembic_version`. **La table marqueur a disparu.**
+- `/health` : `{"status":"ok"} 200`.
+
+### Cycle 2 (08:59:46 UTC)
+
+- Mêmes résultats : `Volume ... Removed` puis `Created`, backend `healthy` en 16 s, `0001 (head)`, trois bases, seule `alembic_version`, `/health` 200.
+- **Chronologie horodatée :**
+
+| Heure (UTC) | Événement |
+|---|---|
+| 08:59:54.867 | serveur temporaire, socket Unix seul |
+| 08:59:55.142 | exécution du script SQL |
+| 08:59:55.830 | serveur définitif à l'écoute en TCP |
+| 08:59:58.02 | premier contrôle de santé de `db` enregistré par Docker : `127.0.0.1:5432 - accepting connections`, code 0 |
+| 09:00:01.808 | migration du backend, sans erreur |
+
+- **Limite constatée :** l'initialisation a duré environ 1 s, moins que l'intervalle de 5 s du healthcheck. Ces deux cycles montrent donc l'absence d'échec, pas la nécessité de `-h`.
+
+### Essai complémentaire pour R1 (non destructif)
+
+- **Montage :** conteneur jetable `spike-s3a-r1`, données en mémoire (`--tmpfs`, **aucun volume**), script d'initialisation `SELECT pg_sleep(6);`.
+- **Mesure :** une boucle compare les deux formes de `pg_isready` :
+  - 3 premières itérations : sans `-h`, `code=0 (/var/run/postgresql:5432 - accepting connections)` ; avec `-h 127.0.0.1`, `code=2 (127.0.0.1:5432 - no response)` ;
+  - ensuite : les deux répondent code 0.
+- **Conclusion :** l'ancien healthcheck aurait déclaré `db` sain pendant l'initialisation ; R1 est réel et la parade fonctionne. Les étiquettes `t=` comptent des itérations de boucle (deux `docker exec` chacune), pas des secondes exactes.
+
+### Après les cycles
+
+- `docker volume ls` comparé à la liste d'avant : **identique**. `gearshare_pgdata` a été recréé sous le même nom ; aucun autre volume n'a été touché.
+- Aucune autre opération destructive. La seule suppression de fichier : `backend/alembic/versions/9999_essai_procedure.py`, généré par l'agent juste avant (voir ci-dessous).
+
+### Procédure « créer une migration » (point M11 du reviewer)
+
+- Commande : `docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend alembic revision --rev-id 9999 -m "essai procedure"`.
+- Résultat : `Generating /app/alembic/versions/9999_essai_procedure.py ...  done`, code 0. Le fichier apparaît sur le poste, propriétaire `1000:1000`, avec `Revises: 0001`.
+- Le fichier d'essai a été supprimé ; `git status backend/` est vide.
+
+### Documentation (commit 5)
+
+Runbook (état S3a, démarrage, migrations, dépannage), `doc/architecture/backend-donnees.md`, section « Commandes du dépôt » de CLAUDE.md, `doc/README.md`, plan (S3a cochée), statut de l'ADR-004.
