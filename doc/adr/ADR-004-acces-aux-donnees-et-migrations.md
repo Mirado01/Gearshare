@@ -101,6 +101,18 @@ Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="funct
   - une **résolution DNS** bloquée, que psycopg fait avant ses tentatives ;
   - une connexion **déjà établie** vers une base **figée**. Ce cas est hors périmètre de S3b, sans mécanisme ajouté.
 
+  De plus, le délai s'applique à **chaque adresse résolue** : si le nom résout vers N adresses, l'attente peut atteindre 2 s × N (revue PR S3b, m2).
+
+### S3b-D2 — Exception aux couches pour `/health` (validée avec le plan le 2026-12-15) [revue PR S3b, m4]
+
+- **Contexte :** CLAUDE.md impose Router → Service → Repository → Model. Un contrôle de santé ne contient aucune règle métier.
+- **Options :**
+  - un service `health` qui ne ferait que relayer l'appel au repository ;
+  - un appel direct du router au repository.
+- **Décision :** le router de `/health` appelle **directement** `repositories/health.py`, sans service.
+- **Portée :** l'exception est **limitée à `/health`**. Toutes les routes des fonctionnalités passent par un service.
+- **Conséquence liée (EA-3) :** le `rollback()` de `database_is_reachable` annule toute l'unité de travail de la requête. Cette fonction ne doit pas être appelée depuis une route qui écrit (docstring de `app/db.py`, revue PR S3b, m3).
+
 ### S3b-D6 — Backend `unhealthy` quand la base est indisponible (décision humaine)
 
 - **Contexte :** le healthcheck du backend appelle `/health`. Un 503 le fait échouer.
@@ -123,6 +135,13 @@ Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="funct
 **Limites constatées ou connues :**
 - sur notre poste, la résolution DNS de `db` arrêtée a échoué en environ 10 ms. Ce n'est pas garanti ailleurs : le DNS n'est pas borné par `connect_timeout` ;
 - une base figée n'est pas traitée : c'est hors périmètre de S3b, par notre décision.
+
+### Suites à réaliser en F1 (revue PR S3b, décisions humaines du 2026-12-16)
+
+- **I1, gestionnaire global `OperationalError` → 503 :**
+  - **Constat :** CLAUDE.md interdit toute 500 pour une dépendance indisponible, et nous conservons cette règle inchangée. Aujourd'hui, seule `/health` traite `OperationalError`. Le reviewer l'a constaté avec une sonde : une route ordinaire qui utilise la base pendant que celle-ci est injoignable renvoie 500.
+  - **Décision :** un **gestionnaire global** d'exception `OperationalError` → **503** avec un **corps fixe**, sans détail interne, et couvert par un **test dédié**, sera implémenté **avec la première route métier de F1**. Il n'est pas implémenté en S3b.
+- **m5, journalisation détaillée (dette) :** la cause d'un 503 (base arrêtée, authentification, base absente) n'est pas journalisée côté serveur ; seul le journal d'accès d'uvicorn montre le code. Une journalisation (type de l'exception, jamais renvoyé au client) est reportée à F1.
 
 ## Conséquences générales
 

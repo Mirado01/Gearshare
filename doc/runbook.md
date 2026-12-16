@@ -98,6 +98,7 @@ docker compose run --build --rm backend pytest -v
 **Limites connues : ce délai n'est PAS une durée maximale absolue de `/health`.**
 
 - **Résolution DNS :** psycopg résout le nom `db` **avant** sa tentative de connexion. Ce délai n'est donc pas borné par `connect_timeout`. S'il est lent (résolveur lent, poste hors ligne), `/health` attend d'autant.
+- **Plusieurs adresses :** le délai s'applique à **chaque adresse résolue**. Si `db` résout vers N adresses (IPv4 et IPv6, par exemple), l'attente peut atteindre 2 s × N. Ce n'est pas le cas sur notre réseau Compose actuel (revue PR S3b, m2).
 - **Base figée :** si une connexion est **déjà établie** vers une base figée (par exemple `docker compose pause db`), la requête attend sans limite. Chaque `/health` occupe alors un fil d'exécution, toutes les 10 s, ce qui peut finir par figer toute l'API. **Hors périmètre de S3b, par notre décision** ; aucun mécanisme n'est ajouté. Analyse faite par lecture, non exécutée.
 - **Engine d'Alembic :** il n'a pas ce délai. C'est sans gêne : le backend attend `db: service_healthy` avant de migrer.
 

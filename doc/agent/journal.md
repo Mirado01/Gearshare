@@ -792,3 +792,24 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **Contre-épreuve :** avec `db.py` sans `connect_args`, monté en lecture seule, le résultat est `Failed: connexion toujours en attente après 15 s …`, `1 failed in 15.20s`. Le test détecte toujours l'absence de délai.
 - **Limite restante :** sur un réseau qui refuse `192.0.2.1`, le test **échoue** de façon explicite, au lieu de passer à tort. Il faudrait alors une autre adresse muette ; aucune n'est garantie partout.
 - **Fichiers modifiés :** `backend/tests/test_db.py` (ce test seulement) et ce journal.
+
+## 2026-12-16 — S3b : lot documentaire I1, I3, m1 à m6 (non commité, en attente de validation)
+
+- **Prompt :** traiter I1, I3 et m1 à m6 en documentation, sans traiter m7. Pas de changement de comportement, ni de CLAUDE.md, ni des tests. Montrer le diff complet avant tout commit.
+- **I1 :**
+  - ADR-004 : nouvelle section « Suites à réaliser en F1 » (gestionnaire global `OperationalError` → 503, corps fixe, test dédié, avec la première route métier de F1) ;
+  - plan : « Suites pour F1 » dans le bloc « réalisée » ;
+  - CLAUDE.md inchangé ; rien d'implémenté.
+- **I3 :** bloc « ✅ S3b réalisée » dans PLAN-SOCLE-001 : commits et hashes, vérifications, six écarts réels avec le plan, renvoi au journal et à la revue.
+- **m1 :** fiche, § 7, « Pourquoi 2 s » : l'ancien raisonnement (« sous le `timeout: 3s` ») est corrigé et signalé comme tel. Le délai de `urllib` est de 2 s : avec une adresse muette, `unhealthy` vient de l'expiration de `urllib` et non du 503.
+- **m2 :** le délai s'applique à **chaque adresse résolue** (2 s × N). Ajouté dans `db.py` (commentaire), la fiche, le runbook et ADR-004.
+- **m3 :** docstring de `backend/app/db.py` : l'exception `rollback()` de `repositories/health.py`, et la consigne de ne pas appeler `database_is_reachable()` dans une route qui écrit.
+- **m4 :** ADR-004, nouvelle section « S3b-D2 — Exception aux couches pour `/health` ».
+- **m5 :** journalisation de la cause d'un 503 notée comme dette pour F1 (ADR-004, plan).
+- **m6 :** commentaire du healthcheck dans `docker-compose.yml` (la base est désormais consultée, `unhealthy` est voulu, délai `urllib` de 2 s). Aucun réglage changé.
+- **Vérification d'absence de changement de comportement :**
+  - `db.py` : l'arbre syntaxique (`ast.dump`, sans la docstring du module) est identique à celui de `HEAD` (`True`) ;
+  - `docker-compose.yml` : `docker compose config` est identique pour la version de `HEAD` et la nouvelle ;
+  - suite : `44 passed in 8.65s` ; `git diff --check` sans erreur.
+- **Correction de l'agent avant présentation :** le bloc « réalisée » attribuait d'abord à l'agent « trois mutations ». C'est inexact : le reviewer en a fait trois ; l'agent en a fait deux, et le troisième cas (sans `rollback()`) vient du rouge de l'implémentation. La phrase a été corrigée.
+- **STOP :** diff présenté pour validation avant le commit documentaire.

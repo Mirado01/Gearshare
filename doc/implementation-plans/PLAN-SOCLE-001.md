@@ -525,6 +525,52 @@ docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backen
 
 **AC couverts :** AC-6 complet, AC-7, AC-8 complété ; EA-3 ; vérification V-S3b-1 par commandes.
 
+**✅ S3b réalisée le 2026-12-16** (branche `chore/socle-s3b-health-db` ; commandes et sorties réelles dans `doc/agent/journal.md` ; revue dans `doc/reviews/PR-SOCLE-S3b-review.md`) [revue PR S3b, I3]
+
+| Commit | Contenu |
+|---|---|
+| `895602b` | Préparation : fiche, plan validé, ADR-004, critique du plan |
+| `ea8f97a` | Commit 1 : `connect_timeout=2` (`creer_engine`) |
+| `bafc66d` | Commit 2 : `/health` vérifie la base (200 / 503) |
+| `f4fdfc9` | Commit 2b : statut 503 dans CLAUDE.md |
+| `8328063` | Commit 3 : runbook, architecture, ADR-004 |
+| `007f42b` | Revue du diff complet et nos décisions |
+| `4a85eee` | Correction I2 : le test exige `psycopg.errors.ConnectionTimeout` |
+| *(ce commit)* | Documentation : I1, I3, m1 à m6 |
+
+**Vérifié :**
+- **Suite :** `44 passed`, dans deux ordres de fichiers.
+- **Pile réelle :** 200, puis 503 après `stop db`, sans aucune 500.
+- **Observations ponctuelles sur notre poste, pas des garanties :** `unhealthy` environ 52 s après l'arrêt ; `healthy` de nouveau environ 4 s après le retour de `db`, sans redémarrer le backend.
+- **Contre-épreuves :**
+  - **Reviewer :** trois mutations détectées (sans délai, sans `rollback()`, avec `except Exception`).
+  - **Agent :** deux mutations détectées (`db.py` sans délai ; `except SQLAlchemyError`). Le cas « sans `rollback()` » a été constaté par le rouge de l'implémentation.
+
+**Écarts réels avec ce plan :**
+
+1. **Commit 1.**
+   - **Prévu :** le test appelait `creer_engine(...)` directement, avec un rouge `ImportError` et une étape intermédiaire non commitée.
+   - **Fait :** le test passe par le chemin réel, `get_engine()` avec `DATABASE_URL`. Le rouge a été constaté sur le code existant : « connexion toujours en attente après 15 s », `1 failed in 15.27s`, sans étape jetable.
+   - **Pourquoi :** cela prouve que l'engine de l'application porte bien le délai.
+2. **Commit 2.**
+   - **Test ajouté hors plan :** `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`, à notre demande (S3b-D4). Il est passé dès la première version : c'est un garde-fou, prouvé par une contre-épreuve, pas un test d'abord en échec.
+   - **Vérification ajoutée :** le test du 503 contrôle aussi l'absence de détail interne (`127.0.0.1`, `sonde`).
+   - **Conforme au plan :** le rouge `PendingRollbackError` a été obtenu avec un repository d'abord sans `rollback()`.
+3. **Commit 2b :** CLAUDE.md reprend la formulation exacte de notre message (`/health` sans backticks), et non celle de la fiche.
+4. **Commit 3.**
+   - **Titre réel :** « runbook, architecture et ADR-004 ».
+   - **Report :** ce bloc « réalisée » n'y figurait pas, car notre consigne limitait le commit à trois documents. Il est ajouté ici (I3).
+5. **Après la revue PR :**
+   - `PR-SOCLE-S3b-review.md` a été créé (`007f42b`) ;
+   - le correctif I2 (`4a85eee`) a reproduit le faux vert de l'ancien test sur un réseau qui refuse l'adresse (`1 passed in 0.91s`), puis l'a supprimé ;
+   - le reste est traité en documentation (ce commit).
+6. **`start_period` (10 s)** n'a pas été modifié : le backend était `healthy` en 6 s.
+
+**Suites pour F1** (décisions humaines du 2026-12-16 ; détail dans ADR-004, « Suites à réaliser en F1 ») :
+- **I1 :** un gestionnaire global `OperationalError` → **503** au corps fixe, avec un test dédié, sera implémenté avec la **première route métier de F1**. CLAUDE.md reste inchangé. Aujourd'hui, seule `/health` respecte la règle « jamais de 500 pour une dépendance indisponible », parce qu'elle est la seule route qui touche la base.
+- **m5 (dette) :** journalisation côté serveur de la cause d'un 503, reportée à F1.
+- **S4 :** le frontend ne doit pas être bloqué au démarrage par `backend: service_healthy` (S3b-D6).
+
 ---
 
 ## S4 — Frontend distinct (séance 4)

@@ -130,7 +130,9 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une route de santé :
 - **Option B :** ne rien faire. `stop db` (cas courant) échoue de toute façon tout de suite (nom DNS absent, port fermé : sondes à 0,03 s et 0,00 s). Risque : blocage sur une coupure réseau.
 - **Option C :** délai configurable par une variable d'environnement. Écartée : aucun besoin de régler cette valeur, une variable de plus à documenter.
 
-**Pourquoi 2 s :** c'est le minimum accepté par psycopg (une valeur plus basse serait portée à 2 s sans le dire ; l'ancien plan prévoyait 1 s). Une connexion à `db` sur le réseau Compose prend quelques millisecondes, et 2 s restent sous le `timeout: 3s` du healthcheck Docker.
+**Pourquoi 2 s :** c'est le minimum accepté par psycopg (une valeur plus basse serait portée à 2 s sans le dire ; l'ancien plan prévoyait 1 s). Une connexion à `db` sur le réseau Compose prend quelques millisecondes.
+
+*Correction après la revue PR S3b (m1) : une version précédente disait que « 2 s restent sous le `timeout: 3s` du healthcheck Docker ». Ce raisonnement était inexact. La commande du healthcheck appelle elle-même `urlopen(..., timeout=2)`. Avec une adresse muette, `urllib` abandonne donc vers 2 s, au moment où le 503 arriverait (environ 2,0 s) : le backend passe `unhealthy` par expiration de `urllib`, pas par le 503. Le résultat reste conforme à S3b-D6. Quand la connexion est refusée ou que le nom ne se résout plus (cas `stop db` observé), le 503 arrive tout de suite et c'est lui qui fait échouer le contrôle.*
 
 **S3b-D1, texte exact proposé pour CLAUDE.md** (section « API REST », ligne des statuts) [rS3b, m9] :
 
@@ -139,7 +141,8 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une route de santé :
 **Limite de S3b-D3, à garder en tête (exigée par notre décision) :** `connect_timeout=2` borne **uniquement la tentative de connexion TCP** vers une adresse connue. Il ne garantit pas de durée maximale absolue à `/health` :
 
 - si la **résolution DNS** du nom `db` est bloquée ou lente, elle précède la tentative et n'est pas bornée ;
-- si une connexion **déjà établie** vers une base **figée** est réutilisée, la requête attend sans limite (R3, hors périmètre).
+- si une connexion **déjà établie** vers une base **figée** est réutilisée, la requête attend sans limite (R3, hors périmètre) ;
+- le délai s'applique à **chaque adresse résolue** : si le nom résout vers plusieurs adresses (par exemple IPv4 et IPv6), l'attente peut atteindre 2 s × N. Ce n'est pas le cas sur notre réseau Compose actuel (revue PR S3b, m2).
 
 ## 8. Décisions prises par nous (relecture humaine du 2026-12-16)
 
