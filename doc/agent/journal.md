@@ -914,3 +914,25 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Corrections demandées par nous :** dans la revue PR, mentions génériques remplacées par `829550f` et `5687647` (y compris I1 et m5 de la première revue), `5687647` ajouté au tableau des commits, étapes 6 à 8 ajoutées à « Relecture humaine » : seule la fusion reste soumise à notre validation. Titre de l'entrée précédente du journal actualisé.
 - **Portée :** documentation uniquement ; aucun code, test, configuration, fiche ni plan modifié. Hashes vérifiés par `git rev-parse --verify` et `git merge-base --is-ancestor`.
 - **STOP :** diff présenté pour validation avant le commit ; pas de push, pas de fusion, S4 non commencée.
+
+## 2026-12-16 — S3b : vérification réelle de la pile Docker complète (non commité, en attente de validation)
+
+- **Contexte :** vérification demandée par nous pour la validation humaine finale de S3b. Branche `chore/socle-s3b-health-db` (HEAD `76a79ae`), sans aucune modification de code, de test ni de configuration. Aucun `docker compose down -v` : le volume de la base est conservé.
+- **Contrôles exécutés et résultats réels :**
+
+| # | Commande | Résultat | Temps observé |
+|---|---|---|---|
+| 1 | `docker compose up -d --build` | 3 services démarrés ; backend recréé (nouvelle image) ; `db` déjà en marche depuis les lancements de tests précédents | — |
+| 2 | `docker inspect -f '{{.State.Health.Status}}'` sur le backend, toutes les 2 s | backend `healthy` ; db `healthy` | environ 12 s après le démarrage du backend |
+| 3 | `curl -s -w '%{http_code}' http://127.0.0.1:8000/health` | HTTP 200, `{"status":"ok","database":"ok"}` | 9 ms |
+| 4 | `docker compose stop db` | `db` arrêtée (15:36:01), volume conservé | — |
+| 5 | `curl …/health` | HTTP 503, `{"status":"degraded","database":"unavailable"}` | 41 ms, puis 20 ms |
+| 6 | état du backend et `FailingStreak`, toutes les 3 s environ | `FailingStreak` de 1 à 5, puis `unhealthy` ; dernier contrôle : `urllib.error.HTTPError: HTTP Error 503: Service Unavailable` | environ 48 s après `stop db` |
+| 7 | `docker compose start db` | `db` redémarrée (15:36:54) | — |
+| 8 | `curl …/health` et état du backend, toutes les 2 s environ | `/health` 503 à t=2 s, puis HTTP 200 `{"status":"ok","database":"ok"}` à t=5 s ; backend `healthy` (et db `healthy`) à t=8 s | 200 dès 5 s ; `healthy` à 8 s |
+
+- **Sans redémarrage du backend :** `StartedAt` identique avant et après (`2026-12-16T14:35:40Z`), `RestartCount=0`.
+- **Écart observé :** passage à `unhealthy` en environ 48 s, au lieu d'environ 52 s lors de la vérification précédente consignée dans ce journal. C'est cohérent avec 5 échecs consécutifs à 10 s d'intervalle : l'écart dépend du moment du dernier contrôle réussi avant l'arrêt.
+- **Erreur de l'agent, corrigée sans conséquence :** la première boucle d'attente cherchait `(healthy)` dans la sortie de `docker compose ps` pour tous les services ; elle s'est arrêtée trop tôt sur le `(healthy)` de `db` alors que le backend était encore `starting`. Elle a été relancée en ne lisant que l'état du backend (`docker inspect`). Aucun contrôle n'a été validé à tort.
+- **État final :** les trois services tournent (backend et db `healthy`) ; branche propre à la fin de la vérification, avant l'ajout de cette entrée ; aucun commit, push ni fusion ; S4 non commencée.
+- **STOP :** entrée présentée pour validation humaine.
