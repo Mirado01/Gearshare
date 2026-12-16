@@ -18,10 +18,22 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import get_settings
 
 
+# Délai de la tentative de connexion TCP à PostgreSQL, en secondes (S3b-D3, ADR-004). 2 est le minimum
+# accepté par psycopg. Sans lui, une adresse muette bloque 130 s (défaut de psycopg 3.3).
+# Limites : ne borne NI la résolution DNS du nom de la base (faite avant la tentative), NI une requête
+# sur une connexion déjà établie vers une base figée. Ce n'est pas une durée maximale absolue.
+DELAI_CONNEXION_S = 2
+
+
+def creer_engine(url: str) -> Engine:
+    """Engine avec les réglages de connexion de l'application (utilisé aussi par les tests)."""
+    # pool_pre_ping : une connexion morte (redémarrage de db) est détectée et remplacée.
+    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": DELAI_CONNEXION_S})
+
+
 @lru_cache
 def get_engine() -> Engine:
-    # pool_pre_ping : une connexion morte (redémarrage de db) est détectée et remplacée.
-    return create_engine(str(get_settings().database_url), pool_pre_ping=True)
+    return creer_engine(str(get_settings().database_url))
 
 
 @lru_cache

@@ -639,3 +639,41 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **CLAUDE.md non modifié** : sa mise à jour (503) est prévue au commit 2b, selon notre consigne.
 - **Aucun code modifié.** Commit de préparation documentaire sur `chore/socle-s3b-health-db`.
 - **STOP :** validation humaine attendue avant le commit 1 (délai de connexion, TDD).
+
+## 2026-12-16 — S3b, commit 1 : attente de connexion bornée à 2 s (TDD)
+
+- **Prompt :** autorisation du commit 1 seulement :
+  - TDD strict : test qui montre le problème, rouge conservé, implémentation, vert, suite pertinente ;
+  - vérifier que S3a n'est pas affectée ;
+  - ne pas prétendre à un délai maximal absolu ;
+  - aucune suppression de volume ; ne pas commencer le commit 2.
+- **Écart avec le plan, choisi par l'agent et signalé :**
+  - **Prévu :** le test appelait `creer_engine(...)` directement, et un rouge comportemental passait par une étape intermédiaire non commitée.
+  - **Fait :** le test passe par le **chemin réel de l'application**, `get_engine()` avec `DATABASE_URL` vers `192.0.2.1`.
+  - **Pourquoi :**
+    - il montre le problème **sur le code existant**, sans étape jetable ;
+    - il prouve que l'engine de l'application porte bien le délai : un test sur `creer_engine` seul passerait même si `get_engine` ne l'utilisait pas.
+  - `creer_engine` existe quand même, comme prévu, pour le commit 2.
+- **Test écrit d'abord :** `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (`backend/tests/test_db.py`).
+  - Il tourne dans un sous-processus, avec `timeout=15`.
+  - La durée est mesurée dans le sous-processus et doit être inférieure à 5 s.
+  - L'assistant `_python` reçoit les paramètres `timeout` et `env` [rS3b, m2].
+- **Rouge** (`docker compose run --build --rm backend pytest -v -p no:cacheprovider tests/test_db.py::test_connexion_a_un_hote_muet_echoue_en_temps_borne`) :
+  ```
+  tests/test_db.py::test_connexion_a_un_hote_muet_echoue_en_temps_borne FAILED [100%]
+  E           Failed: connexion toujours en attente après 15 s : le délai de connexion n'est pas borné
+  ============================== 1 failed in 15.27s ==============================
+  ```
+- **Code :** `backend/app/db.py`.
+  - `DELAI_CONNEXION_S = 2`, avec un commentaire sur les limites : ni la résolution DNS, ni une connexion déjà établie vers une base figée ; ce n'est pas une durée maximale absolue.
+  - `creer_engine(url)` = `create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})`.
+  - `get_engine()` l'appelle.
+- **Vert :** `1 passed in 3.07s`. Mesure directe par `run --no-deps -e DATABASE_URL=...192.0.2.1...` : `durée mesurée : 2.07 s ConnectionTimeout`.
+- **Non-régression S3a :**
+  - suite complète `39 passed in 8.33s` ; ordre inverse des fichiers `39 passed in 8.36s` ;
+  - `up --build -d` : backend `Up 7 seconds (healthy)` ;
+  - `alembic current` : `0001 (head)` ;
+  - `/health` : `{"status":"ok"} 200`, inchangé jusqu'au commit 2 ;
+  - l'URL de l'engine ne contient pas `connect_timeout` (le garde-fou, qui compare les URL, n'est pas affecté) ; `pool_pre_ping` vaut `True`.
+- **Aucun volume supprimé, aucune commande destructive.**
+- **STOP :** validation humaine attendue avant le commit 2.
