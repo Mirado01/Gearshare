@@ -1,6 +1,6 @@
 # SOCLE-S4 — Frontend distinct : page d'accueil et page d'erreur
 
-- **Statut :** proposée par l'agent le 2026-12-16, reprise le même jour après nos deux relectures (§ 13), **validée par nous le 2026-12-16**. Décision **S4-D2 validée** ([ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md)) ; S4-D1, S4-D3, S4-D4 et S4-D5 ne sont **pas tranchées** : les « propositions privilégiées » sont des propositions de l'agent, pas des décisions.
+- **Statut :** proposée par l'agent le 2026-12-16, reprise le même jour après nos deux relectures (§ 13), **validée par nous le 2026-12-16**. Décision **S4-D2 validée** ([ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md)) ; S4-D1, S4-D3, S4-D4 et S4-D5 **tranchées par nous le 2026-12-16** (voir § 8 et le [plan S4](../implementation-plans/PLAN-SOCLE-S4-frontend-accueil.md), § 3).
 - **Fiche parente :** [SOCLE-001](SOCLE-001-socle-technique.md). Cette fiche précise l'étape S4. Elle **ne crée aucun AC officiel nouveau** : elle détaille AC-11, AC-12 et complète AC-1, qui figurent déjà dans SOCLE-001. Toute proposition supplémentaire est marquée « facultatif, à valider par nous ».
 - **Plan :** section S4 de [PLAN-SOCLE-001](../implementation-plans/PLAN-SOCLE-001.md), rédigée le 2026-12-15, **avant S3a et S3b**. Elle n'a pas encore été réécrite ni revalidée (contrairement aux sections S3a et S3b) ; elle le sera après la validation de cette fiche.
 - **Décisions liées :** [ADR-001](../adr/ADR-001-architecture-trois-services.md) (trois services), [ADR-003](../adr/ADR-003-client-de-test-httpx2.md) (`httpx2` pour les tests du backend), [ADR-004](../adr/ADR-004-acces-aux-donnees-et-migrations.md) (complément S3b, décision S3b-D6 et sa consigne pour S4), [ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md) (`httpx2` seul pour le client HTTP du frontend, S4-D2).
@@ -111,15 +111,15 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une page sans formulaire
 | Mocker une dépendance externe, ne pas mocker ce que l'on vérifie | séance 2, §3.6, p. 6 | Backend simulé ; rendu de la page réel |
 | Grille de revue « Frontend » | p. 14 | Critère de la revue de PR |
 
-## 8. Décisions à prendre par nous (S4-D2 tranchée, les autres non)
+## 8. Décisions (toutes tranchées par nous ; S4-D2 par ADR-006, les autres le 2026-12-16)
 
 | Id | Sujet | Statut |
 |---|---|---|
-| S4-D1 | Relation de démarrage entre `frontend` et `backend` | **À valider par nous** |
+| S4-D1 | Relation de démarrage entre `frontend` et `backend` | **Validée par nous le 2026-12-16** : option a, `service_started` |
 | S4-D2 | Bibliothèque HTTP du client d'API du frontend | **Validée par nous le 2026-12-16** : option a, `httpx2==2.18.1` seul ([ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md)) |
-| S4-D3 | Affichage quand le backend répond 503 (base indisponible) | **À valider par nous** |
-| S4-D4 | Délai d'attente du client, et traitement des réponses 4xx ou inattendues | **À valider par nous** |
-| S4-D5 | Lecture et validation de `BACKEND_URL` | **À valider par nous** |
+| S4-D3 | Affichage quand le backend répond 503 (base indisponible) | **Validée par nous le 2026-12-16** : option a, page 503 |
+| S4-D4 | Délai d'attente du client, et traitement des réponses 4xx ou inattendues | **Validée par nous le 2026-12-16** : 5 s ; option a (seul 200 + `status: ok` = disponible) |
+| S4-D5 | Lecture et validation de `BACKEND_URL` | **Validée par nous le 2026-12-16** : `pydantic-settings`, validation au démarrage ; pas d'extension d'AC-4 |
 
 ### S4-D1 — Relation de démarrage entre `frontend` et `backend`
 
