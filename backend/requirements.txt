@@ -3,3 +3,5 @@ fastapi==0.168.1
 uvicorn==0.57.0
 # Accès aux données (S3a, ADR-004 D1 : version 2.0.x décidée par l'équipe, conforme à la stack imposée).
 sqlalchemy==2.0.59
+# Configuration par l'environnement, validée (S3a, cours p. 9 « 12-factor » ; SOCLE-001 §7).
+pydantic-settings==2.16.4
