@@ -4,7 +4,7 @@
 
 - **Branche :** `chore/socle-s3b-health-db`, partie de `main` (`96823de`). Pas de dépôt distant : la « PR » est cette branche, accompagnée de ce document. La fusion est faite par nous.
 - **Fiche :** [SOCLE-S3b](../features/SOCLE-S3b-sante-base.md). **Plan :** section S3b de [PLAN-SOCLE-001](../implementation-plans/PLAN-SOCLE-001.md). **Critique du plan :** [PLAN-SOCLE-S3b-review.md](PLAN-SOCLE-S3b-review.md).
-- **Commits relus par la première revue** (5 au-dessus de `main`). La branche en compte maintenant 9, plus le commit documentaire final (tableau « Suites données » ci-dessous) :
+- **Commits relus par la première revue** (5 au-dessus de `main`). Les commits suivants, jusqu'à `5687647`, sont listés sous le tableau « Suites données » ci-dessous :
 
 | Commit | Objet |
 |---|---|
@@ -252,14 +252,14 @@ Les mineurs peuvent suivre ou être notés comme dette documentée.
 
 | Point | Décision humaine | État |
 |---|---|---|
-| I1 | Option A : règle de CLAUDE.md conservée ; gestionnaire global `OperationalError` → 503 (corps fixe, test dédié) à tracer dans le plan et ADR-004, implémenté avec la première route métier de F1 | Documenté dans `a3c586b` (ADR-004, plan), non implémenté comme décidé. Réserve de la seconde revue (m-c) ajoutée au commit documentaire final |
+| I1 | Option A : règle de CLAUDE.md conservée ; gestionnaire global `OperationalError` → 503 (corps fixe, test dédié) à tracer dans le plan et ADR-004, implémenté avec la première route métier de F1 | Documenté dans `a3c586b` (ADR-004, plan), non implémenté comme décidé. Réserve de la seconde revue (m-c) ajoutée dans `829550f` |
 | I2 | Commit dédié : assertion explicite `ConnectionTimeout` (structure réelle de l'exception psycopg), rouge puis vert ; pas une simple mesure de durée | Fait dans `4a85eee`, complété par `4eaf257` (m-a, m-b) |
 | I3 | Commit documentaire : bloc « S3b réalisée » dans le plan (écarts, hashes, journal) | Fait dans `a3c586b` |
 | m1 | Corriger l'explication du timeout du healthcheck | Fait dans `a3c586b` (fiche) |
 | m2 | Préciser « par adresse résolue » | Fait dans `a3c586b` (`db.py`, fiche, runbook, ADR-004) |
 | m3 | Documenter l'exception de `rollback()` dans `db.py` | Fait dans `a3c586b` |
 | m4 | Tracer l'exception architecturale (S3b-D2) dans ADR-004 | Fait dans `a3c586b` |
-| m5 | Journalisation détaillée reportée à F1, notée comme dette | Fait dans `a3c586b` (ADR-004, plan) ; renvoi dans la fiche au commit documentaire final (m-g) |
+| m5 | Journalisation détaillée reportée à F1, notée comme dette | Fait dans `a3c586b` (ADR-004, plan) ; renvoi dans la fiche dans `829550f` (m-g) |
 | m6 | Actualiser le commentaire du healthcheck dans `docker-compose.yml` | Fait dans `a3c586b` |
 | m7 | Aucun changement | Clos |
 
@@ -272,20 +272,21 @@ Les mineurs peuvent suivre ou être notés comme dette documentée.
 | `a3c586b` | docs : compléter le bilan et les suites de S3b (I1, I3, m1 à m6) |
 | `4eaf257` | test : isoler le test du délai des variables PG* et clarifier le cas « connecté » (seconde revue, m-a et m-b) |
 | `829550f` | docs : seconde revue et suites (I-A, I-B, m-c, m-d, m-f, m-g) |
+| `5687647` | docs : reporter le hash `829550f` dans le plan, la revue et le journal S3b |
 
 ### Suites de la seconde revue
 
 | Point | Décision humaine | État |
 |---|---|---|
-| I-A | Diagnostic dans le runbook ; test non désactivé ; plan corrigé (l. 464 et S3b-R2) | Commit documentaire final |
-| I-B | Actualiser ce document et le journal ; ajouter la seconde revue | Commit documentaire final |
+| I-A | Diagnostic dans le runbook ; test non désactivé ; plan corrigé (l. 464 et S3b-R2) | Fait dans `829550f` |
+| I-B | Actualiser ce document et le journal ; ajouter la seconde revue | Fait dans `829550f` ; références « commit suivant » remplacées par le hash dans `5687647` |
 | m-a | Assertion explicite si la connexion réussit | Fait dans `4eaf257` |
 | m-b | Retirer les variables `PG*` de l'environnement du sous-processus | Fait dans `4eaf257` |
-| m-c | Ensemble exact des exceptions à définir dans le plan de F1 ; rien implémenté | Commit documentaire final (ADR-004, plan, runbook) |
-| m-d | Formulation du faux vert dans le plan | Commit documentaire final |
+| m-c | Ensemble exact des exceptions à définir dans le plan de F1 ; rien implémenté | Fait dans `829550f` (ADR-004, plan, runbook) |
+| m-d | Formulation du faux vert dans le plan | Fait dans `829550f` |
 | m-e | Non retenu dans nos décisions. Réponse de l'agent : les deux `44 passed in 8.65s` sont deux sorties réelles de deux exécutions distinctes (correction I2, puis vérification du lot documentaire) ; la suite relancée après `a3c586b` a donné `44 passed in 15.32s` | Sans modification |
-| m-f | Statut explicite de S3b-D2 dans la fiche | Commit documentaire final |
-| m-g | Renvoi vers la dette de journalisation dans la fiche | Commit documentaire final |
+| m-f | Statut explicite de S3b-D2 dans la fiche | Fait dans `829550f` |
+| m-g | Renvoi vers la dette de journalisation dans la fiche | Fait dans `829550f` |
 
 ## Seconde revue du reviewer (2026-12-16, texte recopié tel quel)
 
@@ -537,5 +538,8 @@ Décisions réellement prises par nous sur cette PR, dans l'ordre (le texte exac
 3. **Lot documentaire I1, I3, m1 à m6 :** diff relu avant commit, puis commit des 7 fichiers autorisé ; commit `a3c586b`.
 4. **Seconde revue :** demandée par nous ; décisions recopiées ci-dessus (m-a, m-b en test ; I-A, I-B, m-c, m-d, m-f, m-g en documentation).
 5. **Étape 1 (m-a, m-b) :** diff et vérifications relus, commit autorisé (« oui ») ; commit `4eaf257`.
+6. **Étape 2 (I-A, I-B, m-c, m-d, m-f, m-g) :** lot documentaire validé par nous ; commit `829550f`.
+7. **Report du hash `829550f` :** trois corrections validées ; phrase historique du journal (l. 892) conservée par notre décision ; commit autorisé ; commit `5687647`.
+8. **Vérification finale de la branche :** demandée par nous ; rapport de l'agent (44 tests dans deux ordres, diff propre) ; la présente mise à jour de la traçabilité a été demandée à la suite de ce rapport.
 
-**Reste à décider par nous :** la validation du commit documentaire final, puis la fusion de la branche dans `main`. L'agent ne fusionne pas. Aucune validation de fusion n'est donnée à ce stade.
+**Reste à décider par nous :** seule la fusion de la branche dans `main` reste soumise à validation humaine. L'agent ne fusionne pas. Aucune validation de fusion n'est donnée à ce stade.

@@ -893,10 +893,24 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Inchangé :** les anciennes observations historiques ne sont pas réécrites ; seuls des ajouts marqués sont faits.
 - **STOP :** diff présenté pour validation avant le commit documentaire.
 
-## 2026-12-16 — S3b : report du hash `829550f` (non commité, en attente de validation)
+## 2026-12-16 — S3b : report du hash `829550f` (validé et commité sous `5687647`)
 
 - **Plan et revue PR :** les deux références « *(commit suivant)* » au commit documentaire de la seconde revue sont remplacées par `829550f` (`PLAN-SOCLE-001.md`, bloc « réalisée » ; `PR-SOCLE-S3b-review.md`, tableau des commits).
 - **Journal :** le titre de l'entrée « seconde revue, étape 2 » est actualisé : « validée et commitée sous `829550f` ». Son corps est inchangé, y compris la phrase historique « et le commit suivant » : nous avons décidé de ne pas la modifier.
 - **Portée :** correction documentaire uniquement. Aucune modification du code, des tests ni de la configuration.
 - **Vérification :** `git diff --check` ne signale rien.
 - **Validation :** nous avons validé les trois corrections. STOP : diff final présenté, pas de commit.
+
+## 2026-12-16 — S3b : vérification finale de la branche et traçabilité (non commité, en attente de validation)
+
+- **Demande :** vérification complète de `chore/socle-s3b-health-db` par rapport à `main`, sans modifier de fichier.
+- **Vérifications réelles :**
+  - `git status --short --branch` : branche propre ; `git log --oneline main..HEAD` : 11 commits (`895602b` à `5687647`) ; `main` (`96823de`) est ancêtre de HEAD ;
+  - `git diff --check main...HEAD` et `git diff --check` : aucune erreur ;
+  - `docker compose run --build --rm backend pytest -v` : `44 passed in 14.06s` ; ordre inverse des fichiers : `44 passed in 13.78s` ;
+  - les points des deux revues sont traités ou explicitement reportés (I1, m-c et m5 vers F1 ; base figée et DNS hors périmètre, documentés).
+- **Non vérifié :** la pile complète n'a pas été relancée. Le backend et le frontend étaient arrêtés (`Exited (255)`) ; seul `db` tournait, démarré par les lancements de tests. `/health` et le healthcheck n'ont donc pas été revérifiés sur la pile réelle lors de cette vérification.
+- **Limites relevées par l'agent :** références génériques « commit documentaire final » dans la revue PR ; « Relecture humaine » incomplète ; titre de l'entrée précédente du journal dépassé. Hors S3b : l'en-tête de `PLAN-SOCLE-001.md` affiche « proposé » (déjà le cas sur `main`), non modifié.
+- **Corrections demandées par nous :** dans la revue PR, mentions génériques remplacées par `829550f` et `5687647` (y compris I1 et m5 de la première revue), `5687647` ajouté au tableau des commits, étapes 6 à 8 ajoutées à « Relecture humaine » : seule la fusion reste soumise à notre validation. Titre de l'entrée précédente du journal actualisé.
+- **Portée :** documentation uniquement ; aucun code, test, configuration, fiche ni plan modifié. Hashes vérifiés par `git rev-parse --verify` et `git merge-base --is-ancestor`.
+- **STOP :** diff présenté pour validation avant le commit ; pas de push, pas de fusion, S4 non commencée.
