@@ -88,9 +88,21 @@ def test_check_config_affiche_la_variable_sans_trace_de_pile(monkeypatch, capsys
     assert "Traceback" not in sortie.out + sortie.err
 
 
-def test_check_config_n_affiche_pas_la_valeur_recue(monkeypatch, capsys):
-    # Given une URL refusée (mauvais pilote) qui contient un mot de passe témoin
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://demo:temoin-secret@db:5432/gearshare")
+@pytest.mark.parametrize(
+    "url",
+    [
+        # branche « value_error » : notre validateur (mauvais pilote)
+        "postgresql+psycopg2://demo:temoin-secret@db:5432/gearshare",
+        # branche « value_error », autre message : nom de base absent
+        "postgresql+psycopg://demo:temoin-secret@db:5432",
+        # branche générique : URL mal formée (port invalide) — 2e revue, I-b
+        "postgresql+psycopg://demo:temoin-secret@db:abc/gearshare",
+    ],
+    ids=["mauvais_pilote", "sans_nom_de_base", "mal_formee"],
+)
+def test_check_config_n_affiche_pas_la_valeur_recue(monkeypatch, capsys, url):
+    # Given une URL refusée qui contient un mot de passe témoin
+    monkeypatch.setenv("DATABASE_URL", url)
 
     # When la vérification de démarrage s'exécute
     code = check_config.main()
@@ -100,7 +112,7 @@ def test_check_config_n_affiche_pas_la_valeur_recue(monkeypatch, capsys):
     assert code == 1
     assert "DATABASE_URL" in sortie.err
     assert "temoin-secret" not in sortie.out + sortie.err
-    assert "db:5432" not in sortie.out + sortie.err
+    assert "@db" not in sortie.out + sortie.err
 
 
 def test_check_config_accepte_une_configuration_valide(monkeypatch, capsys):

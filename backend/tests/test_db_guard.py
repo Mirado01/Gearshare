@@ -69,9 +69,34 @@ def test_garde_fou_refuse_une_url_sans_base_ou_illisible(url):
         ensure_test_database_url(url)
 
 
-def test_la_suite_refuse_une_base_qui_n_est_pas_de_test():
-    # Given une URL de test qui vise la base de l'application
-    env = {**os.environ, "TEST_DATABASE_URL": URL_APPLICATION}
+@pytest.mark.parametrize(
+    ("variables", "motif"),
+    [
+        # base de l'application : suffixe _test absent
+        ({"TEST_DATABASE_URL": URL_APPLICATION}, "ne se termine pas par"),
+        # suffixe correct, mais même base que DATABASE_URL (port implicite d'un côté) : câblage
+        # réel de pytest_configure, qui doit transmettre DATABASE_URL au garde-fou (2e revue, I-a)
+        (
+            {
+                "TEST_DATABASE_URL": "postgresql+psycopg://demo:x@db:5432/commune_test",
+                "DATABASE_URL": "postgresql+psycopg://demo:y@db/commune_test",
+            },
+            "aussi la base de l'application",
+        ),
+        # aucune URL de test
+        ({"TEST_DATABASE_URL": None}, "TEST_DATABASE_URL est absente"),
+    ],
+    ids=["suffixe_absent", "meme_base_que_l_application", "url_de_test_absente"],
+)
+def test_la_suite_refuse_une_base_qui_n_est_pas_de_test(variables, motif):
+    # Given un environnement où l'URL de test n'est pas sûre (aucune base n'est contactée :
+    # le garde-fou refuse avant toute connexion)
+    env = dict(os.environ)
+    for nom, valeur in variables.items():
+        if valeur is None:
+            env.pop(nom, None)
+        else:
+            env[nom] = valeur
 
     # When pytest est lancé (sur un fichier de test rapide, dans un autre processus)
     resultat = subprocess.run(
@@ -84,7 +109,8 @@ def test_la_suite_refuse_une_base_qui_n_est_pas_de_test():
     )
     sortie = resultat.stdout + resultat.stderr
 
-    # Then la suite s'arrête avant le premier test, avec un message explicite
-    assert resultat.returncode != 0, sortie
+    # Then la suite s'arrête avant le premier test, avec le code d'usage et le motif du refus
+    assert resultat.returncode == pytest.ExitCode.USAGE_ERROR, sortie
     assert "Base de test refusée" in sortie
+    assert motif in sortie
     assert "passed" not in sortie
