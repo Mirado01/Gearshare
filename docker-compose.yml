@@ -11,15 +11,24 @@ services:
       POSTGRES_DB: "${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Crée la base de test <POSTGRES_DB>_test au premier démarrage d'un volume neuf (S3a, AC-10).
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     # Aucun "ports:" : la base n'est jamais publiée sur la machine hôte (cours p. 8).
+    # -h 127.0.0.1 : pendant l'initialisation d'un volume neuf, l'image lance un serveur temporaire
+    # qui n'écoute que le socket Unix ; via TCP, le contrôle ne passe qu'avec le serveur définitif
+    # (risque R1 de PLAN-SOCLE-001, S3a).
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10
 
   backend:
     build: ./backend
+    environment:
+      # Base de test isolée, utilisée uniquement par pytest (garde-fou : nom en _test).
+      # Construite à partir de POSTGRES_* (ADR-004, D4) : mot de passe sans caractère spécial d'URL ni « $ ».
+      TEST_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?Variable POSTGRES_USER manquante : copiez .env.example vers .env}:${POSTGRES_PASSWORD:?Variable POSTGRES_PASSWORD manquante : copiez .env.example vers .env}@db:5432/${POSTGRES_DB:?Variable POSTGRES_DB manquante : copiez .env.example vers .env}_test"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:

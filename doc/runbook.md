@@ -53,12 +53,13 @@ docker compose logs -f backend                                        # journaux
 Les tests tournent **dans le conteneur backend**, avec le même Python et les mêmes dépendances que l'application. Il n'y a rien à installer sur le poste.
 
 ```bash
-docker compose run --build --rm --no-deps backend pytest -v
+docker compose run --build --rm backend pytest -v
 ```
 
 - **`--build`** reconstruit l'image avant les tests, pour ne jamais tester une version périmée du code.
 - **`--rm`** supprime le conteneur de test à la fin.
-- **`--no-deps`** évite de démarrer `db`, inutile tant que les tests n'utilisent pas la base. Cette option disparaîtra en S3a.
+- **Plus de `--no-deps` depuis S3a** : les tests utilisent la base de test, donc `db` doit démarrer.
+- **Garde-fou (S3a) :** la suite lit `TEST_DATABASE_URL` (fournie par Compose) et refuse de démarrer si la base ne se termine pas par `_test` ou si c'est la base de l'application (message `Base de test refusée : …`, code 4).
 - **Un `.env` doit exister**, même avec `--no-deps` : Compose lit toute la configuration avant de lancer le service.
 - **Réglage de pytest :** `backend/pytest.ini` contient `filterwarnings = error`, donc **tout avertissement fait échouer la suite**. C'est volontaire, pour repérer tôt une dépréciation. En cas de blocage par une bibliothèque tierce, ajoutez une exception ciblée et commentée, jamais une désactivation globale.
 
