@@ -1244,3 +1244,11 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - Sans `from erreur` → `10 failed, 4 passed`.
 
   Les tests échouent donc bien quand la règle est cassée (cours p. 6).
+- **Étape 3 commitée :** `9a72dad`.
+
+## 2026-12-16 — S5 : étape 4 (mesure de couverture)
+
+- `pytest-cov==7.1.0` ajouté aux deux fichiers `requirements-dev.txt` (décision S5-D5) ; `pip check` propre des deux côtés. `.coverage` et `htmlcov/` étaient déjà ignorés par Git (`.gitignore`, lignes 11 et 12, vérifié par `git check-ignore`).
+- **Backend :** `pytest -q --cov=app --cov-report=term-missing` → `TOTAL 154 1 99%`, `77 passed in 17.50s`. La seule ligne non couverte est `check_config.py:46` (`sys.exit(main())`). Aucun avertissement bloquant sous `filterwarnings = error` : le risque S5-R5 est levé côté backend.
+- **Frontend :** `TOTAL 88 3 97%`, `35 passed in 0.86s`.
+- **Indicateur seulement :** aucun seuil n'est imposé. Un fort pourcentage ne prouve pas la qualité des assertions (cours p. 6).
