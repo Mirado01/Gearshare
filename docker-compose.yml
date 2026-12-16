@@ -50,7 +50,10 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8000"
-    # Healthcheck et dépendance « backend sain » ajoutés en S4 (PLAN-SOCLE-001).
+    environment:
+      # Adresse interne du backend, par son nom DNS Compose (cours p. 3) ; obligatoire (S4-D5).
+      BACKEND_URL: "http://backend:8000"
+    # Healthcheck et relation avec le backend ajoutés à l'étape 5 de S4 (PLAN-SOCLE-S4).
 
 volumes:
   pgdata:

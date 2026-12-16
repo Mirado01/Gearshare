@@ -1005,3 +1005,24 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `test_route_inconnue_retourne_404` passe : test de caractérisation, vert attendu.
 - **Vert :** même commande → `2 passed in 0.02s`. `pip check` → `No broken requirements found.` `docker compose up --build -d` : `curl localhost:8080/health` → `{"status":"ok"} 200`. Le frontend est `Up` (sans healthcheck avant l'étape 5) ; `db` et `backend` sont `healthy`.
 - **Non fait :** aucun commit (autorisation attendue), aucun push ni merge ; étapes 2 à 7 non commencées.
+
+## 2026-12-16 — S4 : commits du plan et de l'étape 1, étape 2 (étape 2 non commitée, en attente d'autorisation)
+
+- **Commits autorisés par nous :** `ced8703` (`docs(s4): plan validé, revue du reviewer et décisions D1 à D5`) et `e282ca9` (`chore(frontend): outillage de test et santé du frontend`). Dépôt propre ensuite ; aucun push ni merge.
+- **Étape 2 (TDD) :**
+  - `frontend/tests/test_config.py` (11 cas) écrit d'abord.
+  - **Rouge :** `docker compose run --build --rm --no-deps frontend pytest -v` → erreur de collecte `ImportError: cannot import name 'check_config' from 'app'`. Le rouge est réel mais global, à la collecte : les modules n'existaient pas encore.
+  - **Code :**
+    - `frontend/app/config.py` : `HttpUrl` avec un validateur qui refuse identifiants, requête, fragment et chemin ;
+    - `frontend/app/check_config.py` : même forme que celui du backend, sans afficher la valeur reçue ;
+    - `frontend/entrypoint.sh` et `ENTRYPOINT` du `Dockerfile` ;
+    - `pydantic-settings==2.16.4` dans `frontend/requirements.txt`, même version que le backend ;
+    - `docker-compose.yml` : `BACKEND_URL: "http://backend:8000"` pour le frontend, et commentaire S4 remplacé.
+  - **Vert :** `12 passed in 0.05s`.
+- **Vérifications :**
+  - `pip check` → `No broken requirements found.` ;
+  - `docker compose run --rm --no-deps -e BACKEND_URL= frontend true` → `Configuration invalide : BACKEND_URL — valeur mal formée (URL http ou https attendue)`, code 1 ;
+  - même commande avec une URL à identifiants → `Configuration invalide : BACKEND_URL — identifiants interdits dans l'URL`, code 1, mot de passe témoin non affiché ;
+  - `docker compose up --build -d` puis `curl localhost:8080/health` → `{"status":"ok"} 200`.
+  - La variable absente n'a été vérifiée que par pytest, pas sur le conteneur.
+- **Non fait :** aucun commit de l'étape 2 (autorisation attendue) ; étapes 3 à 7 non commencées.

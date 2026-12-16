@@ -21,4 +21,6 @@ USER appuser
 
 # EXPOSE documente le port ; c'est "ports:" dans Compose qui le publie sur l'hôte.
 EXPOSE 8000
+# Vérifie la configuration avant toute commande (S4-D5), puis exécute la commande.
+ENTRYPOINT ["sh", "./entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
