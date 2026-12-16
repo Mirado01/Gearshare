@@ -577,3 +577,9 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - `33 files changed, 2873 insertions(+), 80 deletions(-)` par rapport à `main`, avant ce commit de documentation.
 - **Cause du volume trouvé vide à 08:39 UTC : toujours inconnue.**
 - **STOP :** en attente de notre validation humaine finale et de la décision de fusion.
+
+## 2026-12-16 — S3a : validation humaine consignée
+
+- **Prompt :** nous validons S3a (test m2, critères AC-4 et AC-10). Nous confirmons que m5 reste non implémenté, que la cause du volume vide reste inconnue, que 38 tests passent et que la branche n'est pas fusionnée. Nous demandons de compléter la section « Relecture humaine » de la revue sans modifier les deux reviews précédentes.
+- **Fait :** l'agent a rédigé la section « Relecture humaine » de `doc/reviews/PR-SOCLE-S3a-review.md`, à partir de notre message. Il n'a lancé aucun nouveau test : les résultats cités sont ceux de l'entrée précédente.
+- **STOP :** fusion à faire par nous ; S3b n'est pas commencée.

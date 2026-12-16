@@ -518,4 +518,38 @@ Ces décisions sont les nôtres. L'agent les a seulement appliquées.
 
 ## Relecture humaine
 
-*À compléter par nous.*
+*Section rédigée par l'agent à notre demande, à partir de notre message de validation du 2026-12-16. Les décisions et la validation sont les nôtres ; les résultats sont ceux des commandes réellement exécutées et consignées dans le journal.*
+
+- **Date de validation :** 2026-12-16.
+- **Objet :** branche `chore/socle-s3a-config-db` : configuration validée, base de test isolée, session et frontière transactionnelle, migrations Alembic.
+
+### Résultats finaux vérifiés
+
+- Suite complète : **38 tests réussis** (`38 passed in 5.00s` ; `38 passed in 5.48s` après le dernier commit de documentation). Elle réussit aussi avec les fichiers de test en ordre inverse (`38 passed in 5.17s`).
+- `docker compose config -q` : OK. `git diff --check main...HEAD` : aucune erreur.
+- Correctifs de la première revue (C1, I1, M5) : vérifiés par exécution lors de la seconde revue.
+- Preuves automatiques complètes pour AC-4 et AC-10. Contre-épreuves par mutation : un test qui échoue pour chaque régression introduite volontairement.
+- Règle `SessionDep` vérifiée par `tests/test_architecture.py` ; la contre-épreuve détecte un `Depends(get_db)` direct.
+- Branche **non fusionnée** au moment de cette validation.
+
+### Décisions prises
+
+- D1 : `sqlalchemy==2.0.59`.
+- D7 : option b, la migration ne s'exécute que lorsque l'entrypoint lance `uvicorn`.
+- D2 à D6 : choix acceptés sous réserve des vérifications, qui ont été faites.
+- Critères complémentaires AC-4 (aucune valeur reçue exposée dans les messages d'erreur) et AC-10 (refus de toute base qui n'est pas une base de test distincte de la base applicative) : **approuvés**, distincts des exigences initiales du professeur.
+- m2 : test architectural ajouté et **validé**.
+- m5 : **volontairement non implémenté** ; le gain ne justifie pas la complexité.
+
+### Limites connues et points non résolus
+
+- **Cause du volume trouvé vide** (2026-12-16, 08:39 UTC) : **inconnue**. Les journaux qui auraient pu l'expliquer ont disparu avec les deux `down -v` autorisés.
+- m5 : des noms de base non vides mais inutilisables (`/%20`, `/a/b`) restent acceptés par la configuration. L'erreur n'apparaîtrait qu'à la connexion.
+- m6 : le garde-fou compare les hôtes comme des chaînes. La règle du suffixe `_test` reste la protection principale.
+- Test m2 : plus strict que « les routes ». Tout usage futur de `get_db` hors de `app/db.py` devra modifier ce test explicitement.
+- `downgrade` est destructif dès que des migrations métier existeront (voir le runbook).
+- La review a été faite par le sous-agent `reviewer` et par notre relecture, pas par un pair.
+
+### Validation humaine
+
+**Nous validons S3a le 2026-12-16** : les modifications apportées, dont le test architectural m2, et les critères complémentaires AC-4 et AC-10. La fusion dans `main` reste à faire par nous. S3b n'est pas commencée.
