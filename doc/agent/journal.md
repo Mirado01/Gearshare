@@ -936,3 +936,36 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Erreur de l'agent, corrigée sans conséquence :** la première boucle d'attente cherchait `(healthy)` dans la sortie de `docker compose ps` pour tous les services ; elle s'est arrêtée trop tôt sur le `(healthy)` de `db` alors que le backend était encore `starting`. Elle a été relancée en ne lisant que l'état du backend (`docker inspect`). Aucun contrôle n'a été validé à tort.
 - **État final :** les trois services tournent (backend et db `healthy`) ; branche propre à la fin de la vérification, avant l'ajout de cette entrée ; aucun commit, push ni fusion ; S4 non commencée.
 - **STOP :** entrée présentée pour validation humaine.
+
+## 2026-12-16 — S4 : fiche validée et sonde technique de S4-D2 (non commité, en attente de validation)
+
+- **Contexte :** branche `chore/socle-s4-frontend`, créée depuis `main` (`39b75ac`, fusion de S3b). La fiche `doc/features/SOCLE-S4-frontend-accueil.md` a été rédigée par l'agent, reprise après deux relectures humaines (précisions tracées dans son § 13), puis **validée par nous le 2026-12-16**. Ces étapes de rédaction n'avaient pas encore été consignées ici : nous avions demandé de ne modifier que la fiche.
+- **Demande :** vérification technique isolée de S4-D2 (`httpx2` seul, ou `httpx` + `httpx2`), sans modifier le dépôt, sans implémentation ni plan.
+- **Méthode réelle :**
+  - `pip index versions httpx2` et `pip index versions httpx` dans `gearshare-frontend` : dernières versions publiées `httpx2` 2.18.1 et `httpx` 0.29.0 ;
+  - deux images jetables `FROM gearshare-frontend:latest` (Python 3.12.14, FastAPI 0.168.1, starlette 1.10.0), construites dans le scratchpad, hors du dépôt : option a `pip install httpx2==2.18.1 && pip check` ; option b `pip install httpx==0.29.0 httpx2==2.18.1 && pip check`. `docker build` a affiché l'avis de dépréciation du constructeur classique (lien vers buildx), sans effet sur le résultat ;
+  - un même script de sonde, monté en lecture seule, exécuté par `docker run --rm -v …/scripts:/sonde:ro s4-d2-opt-X python -W error /sonde/sonde.py <httpx2|httpx>` (client synchrone) ;
+  - un second script pour l'option b (`croise.py`), sur l'usage croisé des deux bibliothèques ;
+  - les deux images ont ensuite été supprimées (`docker rmi`) ; aucun conteneur ni volume existant n'a été touché.
+- **Versions résolues :** option a : `httpx2` 2.18.1, `httpcore2` 2.18.1, `h11` 0.16.0, `idna` 3.22, `truststore` 0.10.5 ; option b : les mêmes, plus `httpx` 0.29.0, `httpcore` 1.0.9, `certifi` 2026.11.20. `pip check` : « No broken requirements found. » dans les deux cas.
+- **Contrôles réussis par les deux options** (option a : `14 OK, 0 ECHEC` ; option b : les mêmes 14, code de sortie 0, aucun avertissement sous `-W error`) :
+  - `MockTransport` 200, 500, 503 : statut et JSON exacts, appel `GET http://backend:8000/health` ;
+  - `raise_for_status()` sur 503 : `HTTPStatusError` ; redirection 307 non suivie (historique vide) ; corps 200 non JSON : `json.decoder.JSONDecodeError` ;
+  - connexion refusée `127.0.0.1:1` : `ConnectError` (0,04 s avec `httpx2`, 0,03 s avec `httpx`) ;
+  - serveur qui accepte sans répondre, `timeout=1` : `ReadTimeout` en 1,01 s ; `192.0.2.1`, `timeout=1` : `ConnectTimeout` en 1,01 s ;
+  - classe commune : `ConnectError > NetworkError > TransportError > RequestError > HTTPError` et `…Timeout > TimeoutException > TransportError > …` ;
+  - `TestClient` de FastAPI avec une application de test jouet (une route écrite pour la sonde, **pas le frontend réel**) : elle répond 200 si le backend simulé répond 200 ; 503 pour 500, 503 et connexion refusée. `starlette.testclient utilise le module : httpx2` dans les deux images.
+- **Risque reproduit avec l'option b :**
+  - `httpx.ConnectError est httpx2.ConnectError ? False ; isinstance(httpx.ConnectError(), httpx2.TransportError) = False` ;
+  - une route de l'application de test jouet qui utilise le client `httpx` mais intercepte `httpx2.TransportError` : `statut renvoyé par le frontend : 500 ; corps : 'Internal Server Error'` (libellé imprimé par le script ; « frontend » y désigne l'application jouet) ;
+  - client `httpx` avec un `MockTransport` de `httpx2` : `AssertionError` sans message, levée par `assert isinstance(response.stream, SyncByteStream)` (`httpx/_client.py`, l. 1016). Ce contrôle est compté « ECHEC » dans le bilan de la sonde de l'option b (`15 OK, 1 ECHEC`) : c'est le risque recherché, pas un défaut de la sonde.
+- **Erreur de l'agent, corrigée avant exécution :** la première version du contrôle « redirection » contenait une expression sans sens (`r.next_request is not None and False`) ; elle a été remplacée par `is_redirect` et la longueur de l'historique avant le premier lancement.
+- **Limites :** application jouet, pas le vrai frontend ; client synchrone seul ; délai de connexion vers `192.0.2.1` dépendant du réseau ; la maturité de `httpx2` n'est pas mesurable par une sonde ; les scripts sont restés dans un dossier temporaire (scratchpad), ils ne sont pas versionnés : la sonde **n'est pas reproductible à l'identique** depuis le dépôt, seuls les commandes et les résultats sont consignés ici.
+- **Avis de l'agent :** option a techniquement plus fiable (mêmes résultats, une seule hiérarchie d'exceptions, pas de confusion possible) ; l'option b garde l'avantage de l'ancienneté de `httpx`.
+- **Décision humaine (2026-12-16) :** S4-D2, option a : `httpx2==2.18.1` seul pour le client HTTP du frontend et le `TestClient`. Justifications : une seule hiérarchie d'exceptions, un seul écosystème de transports, risque de confusion reproduit avec l'option b, cohérence avec ADR-003. Risque résiduel : jeunesse de `httpx2`.
+- **Documentation (ce lot) :**
+  - nouvel ADR-006 ; le numéro 005 reste réservé à « hachage et JWT » (S5), comme l'annoncent ADR-004 et PLAN-SOCLE-001. Numéro ADR-006 validé par nous le 2026-12-16.
+  - fiche : statut, D2 « Validée », ambiguïté 2 résolue, § 13 ;
+  - `doc/README.md` : ADR-006 ajouté à l'index.
+- **Non fait :** aucune dépendance ajoutée, aucun code, pas de plan S4 ; D1, D3, D4 et D5 non tranchées ; AC-1, AC-11 et AC-12 inchangés.
+- **STOP :** diff présenté pour validation ; pas de commit, pas de push, pas de fusion.

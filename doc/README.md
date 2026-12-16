@@ -12,6 +12,7 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-002](adr/ADR-002-frontiere-socle-authentification.md) : frontière entre socle et authentification.
    - [ADR-003](adr/ADR-003-client-de-test-httpx2.md) : `httpx2` comme client du TestClient.
    - [ADR-004](adr/ADR-004-acces-aux-donnees-et-migrations.md) : accès aux données, configuration et migrations.
+   - [ADR-006](adr/ADR-006-client-http-frontend-httpx2.md) : `httpx2` seul comme client HTTP du frontend (S4-D2). ADR-005 est réservé à « hachage et JWT » (S5).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
