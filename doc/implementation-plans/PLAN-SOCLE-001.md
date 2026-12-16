@@ -396,42 +396,184 @@ Branche `chore/socle-s3a-config-db` ; sorties réelles dans `doc/agent/journal.m
 
 ---
 
-## S3b — `/health` vérifie la base (séances 1 et 3)
+## S3b — `/health` vérifie la base (séances 1, 2 et 3)
+
+> Section **réécrite le 2026-12-16** à partir de la version validée du 2026-12-15 (visible dans l'historique Git, commit `96823de` et antérieurs). Elle intègre S3a (`SessionDep`, test d'architecture, `pool_pre_ping`), la fiche [SOCLE-S3b](../features/SOCLE-S3b-sante-base.md), des sondes réelles et la critique du reviewer ([PLAN-SOCLE-S3b-review.md](../reviews/PLAN-SOCLE-S3b-review.md), renvois `[rS3b, …]`). **Statut : validée par nous le 2026-12-16** avec les précisions de la fiche, § 8.
+
+**Ce qui change par rapport à la version du 2026-12-15 :**
+- la route reçoit la session par `SessionDep` (S3a, C1) ;
+- le test du 503 remplace `get_db` (la fonction référencée par `SessionDep`, revue PR S3a), par une session sur un **port fermé** (`127.0.0.1:1`, refus immédiat et local) plutôt que sur un « hôte inexistant avec un délai de 1 s » : pas de dépendance au DNS ni au réseau ;
+- **nouveau :** attente de connexion bornée (`connect_timeout=2`, S3b-D3), proposée après la sonde « hôte muet » ;
+- **nouveau :** OpenAPI documente aussi la réponse 503 (précision d'AC-8) ;
+- la fixture `client` dépendra de la fixture `engine`, pour que tout accès à la base par l'application passe d'abord par le garde-fou (principe de la revue S3a, C2).
 
 **Notions du cours appliquées :**
-- ne jamais transformer une indisponibilité en 500 (p. 5) ;
-- couche repository pour l'accès aux données, sans SQL dans le router (p. 9) ;
-- transaction et rollback (p. 8).
+- « ne pas laisser une absence de ressource devenir une erreur 500 », `response_model` contrôle la sortie, OpenAPI décrit le contrat (séance 1, §2.6 et §2.7, p. 5). **Nous étendons** la première règle à une dépendance indisponible : base injoignable → 503 au corps fixe. Cette extension vient d'AC-7 et de S3b-D1, pas du cours [rS3b, I4] ;
+- tester les cas d'erreur, dont l'« erreur de dépendance » (cahier de cadrage, p. 18) et ne pas mocker ce que l'on vérifie (séance 2, §3.6, p. 6) : le test du 503 fait une vraie tentative de connexion qui échoue ;
+- transaction, `ROLLBACK` (séance 3, §4.4, p. 8) : après l'échec, la transaction est annulée et la frontière de `get_db` reste saine ;
+- repository pour l'accès aux données, router pour HTTP (séance 4, §5.3, p. 9) ;
+- healthchecks et ordre de disponibilité des dépendances (cahier de cadrage, p. 18).
 
-**Utilité dans le projet :** un contrôle de santé fiable, utilisé par le healthcheck Docker et par la page d'accueil du frontend.
+**Utilité dans le projet :** un `/health` honnête, utilisé par le healthcheck Docker et, en S4, par la page d'accueil du frontend.
 
-**Fichiers :**
-- `backend/app/repositories/__init__.py` ;
-- `backend/app/repositories/health.py` : `database_is_reachable(session) -> bool` exécute `SELECT 1`. Sur `OperationalError`, la fonction fait un **`rollback()`** puis renvoie `False`. Ainsi, le commit de `get_db` ne peut pas produire une 500 [revue, point 7].
-- `backend/app/routers/health.py` et `backend/app/schemas/health.py` : ajout du champ `database` et de la réponse 503.
+**Dépendances :**
+- **amont (fait) :** S2 (route, schéma, healthcheck HTTP du backend), S3a (`get_db`, `SessionDep`, `session_scope`, `pool_pre_ping`, base de test, garde-fou, `test_architecture.py`) ;
+- **aval :** S4 lira `/health` (AC-11) et affichera une page 503 si le backend répond 503 (AC-12 ; revue PLAN-SOCLE-001, point 12). **Consigne pour S4 (notre décision S3b-D6)** : le frontend ne doit pas être bloqué au démarrage par `depends_on: backend: service_healthy` si le backend est temporairement indisponible.
 
-**Décisions soumises avec ce plan [revue, points 14 et 15] :**
-- **Statut 503.** Il ne figure pas dans la liste de CLAUDE.md. Nous l'utilisons pour signaler qu'une **dépendance est indisponible**, ce qui n'est ni une donnée invalide ni une ressource absente. CLAUDE.md sera complété dans ce sens dans le même commit.
-- **Exception aux couches.** Le router appelle directement le repository, sans service, parce qu'un contrôle de santé ne contient aucune règle métier. Cette exception est limitée à `/health`. Toutes les routes des fonctionnalités passent par un service.
+### Vérifications préalables (sondes du 2026-12-16, scripts jetables dans le scratchpad, dépôt et pile inchangés)
 
-**Tests, écrits avant le code :**
-- `test_health_base_disponible_retourne_ok` (AC-6).
-- `test_health_base_injoignable_retourne_503` (AC-7).
-  - `get_db` est remplacé par une session sur un hôte inexistant, avec un délai de connexion de 1 s : c'est une vraie connexion qui échoue, pas un mock.
-  - Le test vérifie le statut 503, le corps de la réponse, et qu'aucune exception ne remonte (`TestClient(raise_server_exceptions=True)`).
+Lancées par `docker compose run --rm --no-deps ... backend python -W error ...`. Sorties réelles, recopiées dans le journal.
 
-**Commit :** `feat(backend): /health vérifie la base (503 si injoignable)`
+| Sonde | Résultat | Conséquence |
+|---|---|---|
+| Hôte inconnu (`hote-inexistant.invalid`) | `OperationalError` en 0,03 s | Cas `stop db` : échec immédiat attendu (à confirmer par la commande réelle) |
+| Port fermé (`db:5433`) | `OperationalError` en 0,00 s | Cas retenu pour le test du 503 (avec `127.0.0.1:1`) |
+| Adresse muette `10.255.255.1`, **sans** `connect_timeout` | aucune réponse ; script interrompu par `timeout 60` | Risque de blocage : S3b-D3 |
+| Même adresse `10.255.255.1`, `connect_timeout=2` (script `sonde_connexion.py`) | `ConnectionTimeout` en 2,00 s | |
+| Adresse muette `192.0.2.1` (RFC 5737, réservée à la documentation), sans délai | interrompu par `timeout 15` (code 124) | Idem ; adresse retenue pour le test (jamais attribuée sur un vrai réseau) |
+| Adresse `192.0.2.1`, `connect_timeout=2` (commande en ligne, code recopié dans le journal) [rS3b, m3] | `ConnectionTimeout` en 2,08 s ; confirmé par la sonde du reviewer : 2,00 s | S3b-D3 efficace pour une adresse muette. **Ne couvre pas la résolution DNS** (lue dans psycopg 3.3.10) [rS3b, I2] |
+| Session : échec de connexion puis `commit()` **sans** `rollback()` | commit sans erreur, `in_transaction=False` | Aucune transaction n'avait commencé : ce cas ne peut pas prouver le `rollback()` |
+| Sonde du reviewer : connexion **coupée après `BEGIN`** (`pg_terminate_backend` sur la base `_test`), puis `commit()` | sans `rollback()` : `PendingRollbackError` ; avec : commit sans erreur | Le `rollback()` est nécessaire dans ce cas ; il a son propre test [rS3b, I1] |
+| Sonde du reviewer : `dependency_overrides[get_db]` sur une route `SessionDep` | fonction génératrice : 503 en 0,01 s, la fin de la surcharge s'exécute ; `lambda: session_scope(...)` : `AttributeError: 'generator' object has no attribute 'execute'` | La surcharge doit être une **fonction génératrice** [rS3b, m1] |
+| Code source de psycopg 3.3.10 (lu) | délai par défaut 130 s ; valeur minimale 2 s ; `getaddrinfo` avant les tentatives | Arguments de S3b-D3 corrigés (fiche § 7) [rS3b, m4] |
+| `response.status_code = 503` avec `response_model` | 503, corps filtré par le schéma (un champ en trop est retiré) ; OpenAPI liste `200` et `503` avec `HealthRead` | S3b-D5 |
 
-**AC couverts :** AC-6 complet, AC-7.
+### Décisions (détail, contexte et options : fiche § 7)
 
-**Vérification :**
+| Id | Décision | Statut |
+|---|---|---|
+| S3b-D1 | 503 pour « dépendance indisponible » ; CLAUDE.md complété (commit 2b) | **Reconfirmée par nous le 2026-12-16** |
+| S3b-D2 | Router → repository sans service, pour `/health` seulement | Validée avec le plan le 2026-12-15 |
+| S3b-D3 | `connect_timeout=2` via `creer_engine(url)` ; limites (DNS, connexion figée) documentées | **Approuvée par nous le 2026-12-16** |
+| S3b-D4 | Seule `OperationalError` est interceptée | Décision de l'agent |
+| S3b-D5 | `response.status_code = 503`, `responses={503: ...}` | Décision de l'agent |
+| S3b-D6 | Backend `unhealthy` quand la base est indisponible ; consigne pour S4 ci-dessus | **Approuvée par nous le 2026-12-16** [rS3b, I3] |
+
+### Branche et commits
+
+Branche `chore/socle-s3b-health-db`, créée depuis `main` (`96823de`). Chaque commit laisse l'application démarrable ; chaque test est lancé en échec avant le code, avec la sortie notée dans le journal.
+
+**Commit 0 — `docs: fiche, plan S3b validé, critique du reviewer`** (après notre validation).
+
+**Commit 1 — `feat(backend): attente de connexion à la base bornée à 2 s`** (S3b-D3)
+- Test d'abord, dans `backend/tests/test_db.py` :
+  - `test_connexion_a_un_hote_muet_echoue_en_temps_borne` : dans un **sous-processus** (comme les tests EA-2) avec `timeout=15`, `creer_engine("postgresql+psycopg://u:p@192.0.2.1:5432/sonde_test").connect()` doit lever `OperationalError`. La durée est **mesurée dans le sous-processus** (pas dans pytest, qui compterait le démarrage de l'interpréteur) et doit être inférieure à 5 s. L'assistant `_python` de `test_db.py` fixe aujourd'hui `timeout=60` en dur : il reçoit un paramètre `timeout` [rS3b, m2]. Le sous-processus évite qu'un rouge bloque la suite : sans délai (130 s par défaut), `subprocess.TimeoutExpired` fait échouer le test proprement à 15 s.
+  - Rouge attendu : `creer_engine` n'existe pas encore (`ImportError` dans le sous-processus). Pour constater aussi le **vrai** rouge comportemental, une étape intermédiaire `creer_engine` sans `connect_timeout` est lancée une fois : `TimeoutExpired` attendu, noté dans le journal, non commitée.
+- Code : `backend/app/db.py`, `creer_engine(url: str) -> Engine` = `create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})` ; `get_engine()` l'appelle.
+- **Ce que le test prouve, et seulement cela (notre décision sur AC-7) :** la tentative de connexion TCP vers une adresse muette est bornée. Il ne prouve aucune durée maximale de `/health` en cas de DNS bloqué ou de connexion figée.
+- **Limite assumée :** sur un réseau où `192.0.2.1` est refusée immédiatement (« network unreachable »), le test passe sans prouver le délai. Il prouve au moins que l'échec est rapide.
+  - *Dépassé par `4a85eee` (correction I2, revue PR S3b) : le test exige désormais un `psycopg.errors.ConnectionTimeout`. Sur un tel réseau, ou sur un poste sans route réseau, il **échoue** explicitement au lieu de passer ; il ne doit pas être désactivé (diagnostic dans le runbook, « Dépannage ») [seconde revue PR S3b, I-A].*
+
+**Commit 2 — `feat(backend): /health vérifie la base (503 si injoignable)`**
+- Tests d'abord :
+  - `backend/tests/test_health.py` :
+    - `test_health_base_disponible_retourne_ok` (AC-6) : remplace `test_health_retourne_200_et_statut_ok` ; 200, JSON, corps exact `{"status": "ok", "database": "ok"}`, sur la vraie base de test ;
+    - `test_health_base_injoignable_retourne_503` (AC-7) : fixture `base_injoignable` qui pose `app.dependency_overrides[get_db] = _session_injoignable`, une **fonction génératrice** `def _session_injoignable(): yield from session_scope(fabrique)`, où `fabrique = sessionmaker(bind=creer_engine("postgresql+psycopg://u:p@127.0.0.1:1/injoignable_test"))` (une `lambda` injecterait le générateur lui-même, constaté par le reviewer). Dans un `finally`, elle retire seulement cette surcharge (`pop(get_db, None)`, pas `clear()`) et fait `dispose()` sur l'engine [rS3b, m1]. Le test vérifie 503, JSON, corps exact. `TestClient` relance toute exception du serveur (`raise_server_exceptions=True` par défaut) : une 500 ou une exception ferait échouer le test ;
+    - `test_openapi_documente_la_route_health` (AC-8, complété) : réponses `200` et `503` → `HealthRead` ; `status` et `database` dans `required`.
+  - `backend/tests/test_health_repository.py` (EA-3) :
+    - `test_depot_detecte_une_base_joignable` : `database_is_reachable(session)` vaut `True` sur la base de test ;
+    - `test_depot_signale_une_base_injoignable_sans_exception` : vaut `False` sur `127.0.0.1:1`, puis `session.commit()` et `session.close()` ne lèvent rien, et `session.in_transaction()` vaut `False` ;
+    - `test_depot_annule_la_transaction_si_la_connexion_est_coupee` [rS3b, I1] : *Given* une session sur la base de test qui a exécuté `SELECT pg_backend_pid()` ; *And* cette connexion est coupée par `pg_terminate_backend(pid)` depuis une autre connexion de la fixture `engine` ; *When* `database_is_reachable(session)` ; *Then* `False`, puis `session.commit()` ne lève rien. Rouge attendu sans `rollback()` : `PendingRollbackError` (constaté par la sonde du reviewer). Le rouge sera produit en écrivant d'abord la fonction sans `rollback()` (étape notée dans le journal, non commitée). `pg_terminate_backend` ne vise que ce `pid`, sur la base `_test`.
+  - `backend/tests/conftest.py` : la fixture `client` dépend de `engine` (garde-fou appliqué avant toute requête).
+  - Rouge attendu : `ModuleNotFoundError` (`app.repositories`) pour EA-3 ; `assert` sur le corps pour AC-6 ; `assert 200 == 503` pour AC-7 ; absence de `503` dans OpenAPI pour AC-8.
+- Code :
+  - `backend/app/repositories/__init__.py` ;
+  - `backend/app/repositories/health.py` : `database_is_reachable(session: Session) -> bool` exécute `SELECT 1` ; sur `OperationalError`, `session.rollback()` puis `False` (S3b-D4) ;
+  - `backend/app/schemas/health.py` : `HealthRead` avec `status: Literal["ok", "degraded"]` et `database: Literal["ok", "unavailable"]`, et un commentaire : les deux combinaisons valides sont construites par la route [rS3b, m10] ;
+  - `backend/app/routers/health.py` : `get_health(session: SessionDep, response: Response) -> HealthRead`, `responses={503: {"model": HealthRead, ...}}` (S3b-D5) ; docstring qui signale l'exception de couches (S3b-D2) ;
+
+**Commit 2b — `docs: statut 503 pour une dépendance indisponible (CLAUDE.md)`** (S3b-D1, reconfirmée) : texte exact proposé dans la fiche, § 7. Commit séparé, pour qu'une règle du projet ne change pas dans un commit `feat` [rS3b, m9].
+
+**Commit 3 — `docs: runbook, architecture, plan et journal après S3b`**
+- Runbook : état S3b, corps de `/health` (200 et 503), comportement `unhealthy` voulu quand la base tombe, procédure `stop db` / `start db`, dépannage.
+- `doc/architecture/backend-donnees.md` : premier repository, exception de couches de `/health`, `connect_timeout`.
+- ADR-004 : complément « attente de connexion bornée » (S3b-D3).
+- Plan : bloc « ✅ S3b réalisée » ; journal.
+
+**Ensuite :** le reviewer relit le diff complet ; revue recopiée dans `doc/reviews/PR-SOCLE-S3b-review.md` ; chaque défaut retenu reçoit un commit `fix:` ; STOP pour notre relecture. Pas de fusion par l'agent.
+
+### Vérification (commandes réelles, sorties collées dans le journal)
+
+Le shell ne lit pas `.env` : `${BACKEND_PORT:-8000}` ne suit le port de `.env` que si la variable est exportée. Charger d'abord `.env` [rS3b, m11].
 
 ```bash
-docker compose run --build --rm backend pytest -v
-docker compose up --build -d && curl -s localhost:8000/health           # {"status":"ok","database":"ok"}
-docker compose stop db && curl -s -w ' %{http_code}' localhost:8000/health   # 503
-docker compose start db && sleep 5 && curl -s localhost:8000/health      # ok de nouveau (pool_pre_ping)
+set -a; . ./.env; set +a                                                   # BACKEND_PORT de .env dans le shell
+docker compose run --build --rm backend pytest -v                          # toute la suite
+docker compose run --rm backend pytest -q tests/test_health.py tests/test_health_repository.py tests/test_db.py   # un ordre
+docker compose run --rm backend pytest -q tests/test_db.py tests/test_health_repository.py tests/test_health.py   # ordre inverse [rS3b, m7]
+docker compose up --build -d && docker compose ps                         # backend healthy
+curl -s -w ' %{http_code}\n' 127.0.0.1:${BACKEND_PORT:-8000}/health      # {"status":"ok","database":"ok"} 200
+docker compose stop db                                                    # arrêt NON destructif (volume conservé)
+curl -s -w ' %{http_code} %{time_total}s\n' 127.0.0.1:${BACKEND_PORT:-8000}/health   # {"status":"degraded","database":"unavailable"} 503, durée MESURÉE (DNS compris) [rS3b, I2]
+# attendre ~60 s, puis constater l'état : unhealthy attendu (5 échecs à 10 s d'intervalle ; S3b-D6)
+docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backend)
+docker compose start db                                                   # puis attendre db healthy
+curl -s -w ' %{http_code}\n' 127.0.0.1:${BACKEND_PORT:-8000}/health      # 200 de nouveau, sans redémarrer le backend
+docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backend)   # healthy
 ```
+
+`start_period` (10 s) : réévalué en mesurant le délai jusqu'à `healthy` après `up --build -d` (16 s mesurées en S3a, déjà compatibles avec 5 essais à 10 s). Modifié seulement si la mesure l'exige.
+
+### Risques
+
+| Id | Risque | Parade |
+|---|---|---|
+| S3b-R1 | `stop db` ne donne pas un échec immédiat : l'échec passe par la résolution DNS de `db`, **non bornée** par `connect_timeout` (résolveur lent sous WSL ou hors ligne) | Mesure réelle avec `stop db` (`time_total` de `curl`), notée dans le journal ; si elle est lente, nous le signalons avant toute parade [rS3b, I2] |
+| S3b-R2 | Test de délai fragile selon le réseau (adresse refusée au lieu d'être muette) | Adresse RFC 5737 ; limite documentée ; sous-processus avec `timeout`. *Depuis `4a85eee` : sur un tel réseau, le test échoue explicitement (pas de faux vert) ; diagnostic dans le runbook, test non désactivé [seconde revue PR S3b, I-A]* |
+| S3b-R3 | Base gelée (`pause`) : une requête sur une connexion déjà ouverte n'a pas de délai ; chaque `/health` bloque un fil sans limite, toutes les 10 s, jusqu'à pouvoir figer toute l'API (analyse par lecture, non exécutée) | **Hors périmètre de S3b, par notre décision du 2026-12-16** : limite documentée (fiche § 6 et § 7, runbook au commit 3), aucun mécanisme ajouté ; le healthcheck Docker signale quand même `unhealthy` par son propre délai [rS3b, m6] |
+| S3b-R4 | La surcharge de `get_db` fuit vers d'autres tests | Fixture avec `finally` et `pop(get_db, None)` ; suite lancée dans les deux ordres donnés ci-dessus |
+| S3b-R5 | `client` dépend maintenant de `engine` : effet sur les tests EA-2 et 404 | EA-2 passe par des sous-processus sans la fixture ; l'engine est paresseux ; `creer_engine` n'est pas mis en cache, `get_engine` garde son `lru_cache` (I1 de S3a inchangé ; relu par le reviewer) ; constaté par la suite complète |
+
+**AC couverts :** AC-6 complet, AC-7, AC-8 complété ; EA-3 ; vérification V-S3b-1 par commandes.
+
+**✅ S3b réalisée le 2026-12-16** (branche `chore/socle-s3b-health-db` ; commandes et sorties réelles dans `doc/agent/journal.md` ; revue dans `doc/reviews/PR-SOCLE-S3b-review.md`) [revue PR S3b, I3]
+
+| Commit | Contenu |
+|---|---|
+| `895602b` | Préparation : fiche, plan validé, ADR-004, critique du plan |
+| `ea8f97a` | Commit 1 : `connect_timeout=2` (`creer_engine`) |
+| `bafc66d` | Commit 2 : `/health` vérifie la base (200 / 503) |
+| `f4fdfc9` | Commit 2b : statut 503 dans CLAUDE.md |
+| `8328063` | Commit 3 : runbook, architecture, ADR-004 |
+| `007f42b` | Revue du diff complet et nos décisions |
+| `4a85eee` | Correction I2 : le test exige `psycopg.errors.ConnectionTimeout` |
+| `a3c586b` | Documentation : I1, I3, m1 à m6 |
+| `4eaf257` | Seconde revue, m-a et m-b : test du délai sans variable `PG*` héritée, message clair si la connexion réussit |
+| `829550f` | Seconde revue : documentation (I-A, I-B, m-c, m-d, m-f, m-g) |
+
+**Vérifié :**
+- **Suite :** `44 passed`, dans deux ordres de fichiers.
+- **Pile réelle :** 200, puis 503 après `stop db`, sans aucune 500.
+- **Observations ponctuelles sur notre poste, pas des garanties :** `unhealthy` environ 52 s après l'arrêt ; `healthy` de nouveau environ 4 s après le retour de `db`, sans redémarrer le backend.
+- **Contre-épreuves :**
+  - **Reviewer :** trois mutations détectées (sans délai, sans `rollback()`, avec `except Exception`).
+  - **Agent :** deux mutations détectées (`db.py` sans délai ; `except SQLAlchemyError`). Le cas « sans `rollback()` » a été constaté par le rouge de l'implémentation.
+
+**Écarts réels avec ce plan :**
+
+1. **Commit 1.**
+   - **Prévu :** le test appelait `creer_engine(...)` directement, avec un rouge `ImportError` et une étape intermédiaire non commitée.
+   - **Fait :** le test passe par le chemin réel, `get_engine()` avec `DATABASE_URL`. Le rouge a été constaté sur le code existant : « connexion toujours en attente après 15 s », `1 failed in 15.27s`, sans étape jetable.
+   - **Pourquoi :** cela prouve que l'engine de l'application porte bien le délai.
+2. **Commit 2.**
+   - **Test ajouté hors plan :** `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`, à notre demande (S3b-D4). Il est passé dès la première version : c'est un garde-fou, prouvé par une contre-épreuve, pas un test d'abord en échec.
+   - **Vérification ajoutée :** le test du 503 contrôle aussi l'absence de détail interne (`127.0.0.1`, `sonde`).
+   - **Conforme au plan :** le rouge `PendingRollbackError` a été obtenu avec un repository d'abord sans `rollback()`.
+3. **Commit 2b :** CLAUDE.md reprend la formulation exacte de notre message (`/health` sans backticks), et non celle de la fiche.
+4. **Commit 3.**
+   - **Titre réel :** « runbook, architecture et ADR-004 ».
+   - **Report :** ce bloc « réalisée » n'y figurait pas, car notre consigne limitait le commit à trois documents. Il est ajouté ici (I3).
+5. **Après la revue PR :**
+   - `PR-SOCLE-S3b-review.md` a été créé (`007f42b`) ;
+   - le correctif I2 (`4a85eee`) a reproduit le faux vert de l'ancien test en remplaçant l'adresse muette par `127.0.0.1:1` (port fermé, connexion refusée) : `1 passed in 0.91s`. Le nouveau test échoue dans ce cas ;
+   - le reste est traité en documentation (ce commit).
+6. **`start_period` (10 s)** n'a pas été modifié : le backend était `healthy` en 6 s.
+
+**Suites pour F1** (décisions humaines du 2026-12-16 ; détail dans ADR-004, « Suites à réaliser en F1 ») :
+- **I1 :** un gestionnaire global `OperationalError` → **503** au corps fixe, avec un test dédié, sera implémenté avec la **première route métier de F1**. CLAUDE.md reste inchangé. Aujourd'hui, seule `/health` respecte la règle « jamais de 500 pour une dépendance indisponible », parce qu'elle est la seule route qui touche la base.
+  - **Ensemble exact des exceptions à définir dans le plan de F1** [seconde revue PR S3b, m-c] : un `OperationalError` générique est trop large. Dans psycopg, il couvre aussi un deadlock (`DeadlockDetected`), une annulation de requête (`QueryCanceled`), un échec de sérialisation ou un verrou indisponible, qui ne sont pas des indisponibilités. À l'inverse, l'épuisement du pool (`sqlalchemy.exc.TimeoutError`) n'est pas un `OperationalError` : son traitement reste à décider. Rien n'est implémenté maintenant.
+- **m5 (dette) :** journalisation côté serveur de la cause d'un 503, reportée à F1.
+- **S4 :** le frontend ne doit pas être bloqué au démarrage par `backend: service_healthy` (S3b-D6).
 
 ---
 
@@ -460,7 +602,7 @@ docker compose start db && sleep 5 && curl -s localhost:8000/health      # ok de
 - `frontend/pytest.ini`, `frontend/tests/conftest.py`, `frontend/tests/test_pages.py` ;
 - `docker-compose.yml` :
   - healthcheck du frontend ;
-  - `depends_on: backend: condition: service_healthy` ;
+  - `depends_on: backend: condition: service_healthy` ; **à revoir en S4** : notre décision S3b-D6 (2026-12-16) demande que le frontend ne soit pas bloqué au démarrage si le backend est temporairement indisponible ;
 - `doc/architecture/architecture.md` (diagramme Mermaid des trois services et des flux), `doc/runbook.md`.
 
 **Tests, écrits avant le code :** le backend est simulé par `httpx.MockTransport` injecté dans le client. Seule la dépendance externe est simulée ; le rendu de la page est vérifié pour de vrai.
@@ -552,9 +694,9 @@ S'y ajoute un test depuis un clone propre dans un dossier temporaire, avec exact
 | AC-3 Isolation réseau | S1 | `docker port $(docker compose ps -q db)` vide, résolution de `db` depuis `backend` (commandes) |
 | AC-4 Configuration explicite | S3a, S5 | `test_config_database_url_absente_est_signalee`, `test_config_database_url_invalide_est_signalee` (dont l'URL sans nom de base), `test_config_database_url_mauvais_pilote_est_signalee`, `test_check_config_affiche_la_variable_sans_trace_de_pile`, `test_check_config_n_affiche_pas_la_valeur_recue`, `test_check_config_accepte_une_configuration_valide`, `test_settings_jwt_secret_absent_ou_trop_court`, et la commande `run -e DATABASE_URL=pas-une-url` |
 | AC-5 Aucun secret | S1 | `git check-ignore .env`, relecture de `.env.example` |
-| AC-6 Santé nominale | S2, S3b | `test_health_retourne_200_et_statut_ok`, `test_health_base_disponible_retourne_ok` |
-| AC-7 Base indisponible | S3b | `test_health_base_injoignable_retourne_503` et la commande `stop db` |
-| AC-8 OpenAPI | S2 | `test_openapi_documente_la_route_health` |
+| AC-6 Santé nominale | S2, S3b | `test_health_retourne_200_et_statut_ok` (S2), remplacé en S3b par `test_health_base_disponible_retourne_ok` |
+| AC-7 Base indisponible | S3b | `test_health_base_injoignable_retourne_503` ; critère complémentaire « délai TCP » : `test_connexion_a_un_hote_muet_echoue_en_temps_borne` ; commande `stop db` |
+| AC-8 OpenAPI | S2, S3b | `test_openapi_documente_la_route_health` (complété en S3b : réponse 503) |
 | AC-9 Migrations | S3a | `test_migrations_aller_retour`, `test_une_seule_tete_de_migration` et `alembic current` |
 | AC-10 Base de test | S3a | `test_garde_fou_*` (4 tests), `test_la_suite_refuse_une_base_qui_n_est_pas_de_test`, `test_la_session_de_l_application_vise_la_base_de_test`, `test_alembic_config_pour_refuse_une_base_qui_n_est_pas_de_test` |
 | AC-11 Frontend vers API | S4 | `test_accueil_affiche_api_disponible` et `curl` |

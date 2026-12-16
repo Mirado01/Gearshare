@@ -36,8 +36,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Sain = GET /health répond 2xx. L'image slim n'a pas curl : urllib lève une erreur sur 4xx/5xx
-    # ou si le serveur ne répond pas, ce qui fait échouer le contrôle.
+    # Sain = GET /health répond 2xx. Depuis S3b, /health interroge la base : base indisponible -> 503
+    # -> backend unhealthy (voulu, décision S3b-D6). L'image slim n'a pas curl : urllib lève une erreur
+    # sur 4xx/5xx ou si le serveur ne répond pas dans son propre délai (2 s), ce qui fait échouer le contrôle.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 10s

@@ -144,14 +144,14 @@ def _sans_configuration() -> dict:
     return {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "TEST_DATABASE_URL")}
 
 
-def _python(code: str) -> subprocess.CompletedProcess:
+def _python(code: str, timeout: float = 60, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-W", "error", "-c", code],
         cwd=BACKEND,
-        env=_sans_configuration(),
+        env=_sans_configuration() if env is None else env,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=timeout,
     )
 
 
@@ -182,3 +182,65 @@ def test_creation_du_client_de_test_sans_configuration():
     assert resultat.returncode == 0, resultat.stderr
     assert resultat.stderr == ""
     assert resultat.stdout.strip() == "0 0"
+
+
+# Adresse réservée à la documentation (RFC 5737) : jamais attribuée sur un vrai réseau, elle ne répond pas.
+URL_BASE_MUETTE = "postgresql+psycopg://sonde:sonde@192.0.2.1:5432/sonde_test"
+
+
+def test_connexion_a_un_hote_muet_echoue_en_temps_borne():
+    """S3b-D3 : la tentative de connexion TCP de l'engine de l'application est bornée (2 s).
+
+    Ce test prouve cela, et seulement cela : ni une résolution DNS bloquée, ni une requête sur une
+    connexion déjà établie vers une base figée ne sont bornées (fiche SOCLE-S3b, § 7).
+    Sous-processus : sans délai (130 s par défaut dans psycopg), le test échoue proprement à 15 s
+    au lieu de bloquer la suite. La durée est mesurée DANS le sous-processus.
+
+    Revue PR S3b, I2 : le test exige que l'erreur d'origine soit psycopg.errors.ConnectionTimeout
+    (vérification par la classe, constatée sur psycopg 3.3.10), pas seulement un échec rapide. Sur un
+    réseau qui REFUSE l'adresse au lieu de l'ignorer, psycopg lève un simple OperationalError : le
+    test échoue alors explicitement au lieu de passer sans rien prouver (pas de faux vert).
+    """
+    # Given l'application configurée vers une base dont l'adresse ne répond pas, dans un environnement
+    # sans variable PG* héritée : psycopg lit par exemple PGCONNECT_TIMEOUT, qui pourrait faire passer le
+    # test même si l'application ne fixait aucun délai (seconde revue PR S3b, m-b)
+    env = {
+        **{k: v for k, v in _sans_configuration().items() if not k.startswith("PG")},
+        "DATABASE_URL": URL_BASE_MUETTE,
+    }
+    code = (
+        "import time\n"
+        "import psycopg.errors\n"
+        "from sqlalchemy.exc import OperationalError\n"
+        "from app.db import get_engine\n"
+        "moteur = get_engine()\n"
+        "debut = time.monotonic()\n"
+        "try:\n"
+        "    moteur.connect()\n"
+        "except OperationalError as erreur:\n"
+        "    origine = erreur.orig\n"
+        "    print(isinstance(origine, psycopg.errors.ConnectionTimeout))\n"
+        "    print(f'{type(origine).__module__}.{type(origine).__qualname__}')\n"
+        "    print(f'{time.monotonic() - debut:.2f}')\n"
+        "else:\n"
+        "    print('connecte')\n"
+    )
+
+    # When l'engine de l'application tente de se connecter
+    try:
+        resultat = _python(code, timeout=15, env=env)
+    except subprocess.TimeoutExpired:
+        pytest.fail("connexion toujours en attente après 15 s : le délai de connexion n'est pas borné")
+
+    # Then la tentative échoue PAR EXPIRATION DU DÉLAI (ConnectionTimeout), en moins de 5 s
+    assert resultat.returncode == 0, resultat.stderr
+    # Une connexion réussie ne prouve rien : l'adresse n'est pas muette (seconde revue PR S3b, m-a)
+    assert "connecte" not in resultat.stdout, (
+        "connexion établie : l'adresse de test n'est pas muette, le délai de connexion ne peut pas être vérifié"
+    )
+    est_un_timeout, classe, duree = resultat.stdout.split()
+    assert est_un_timeout == "True", (
+        f"erreur d'origine {classe} au lieu de psycopg.errors.ConnectionTimeout : "
+        "l'adresse a-t-elle été refusée par le réseau au lieu d'être ignorée ?"
+    )
+    assert float(duree) < 5

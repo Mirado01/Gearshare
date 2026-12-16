@@ -583,3 +583,356 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **Prompt :** nous validons S3a (test m2, critères AC-4 et AC-10). Nous confirmons que m5 reste non implémenté, que la cause du volume vide reste inconnue, que 38 tests passent et que la branche n'est pas fusionnée. Nous demandons de compléter la section « Relecture humaine » de la revue sans modifier les deux reviews précédentes.
 - **Fait :** l'agent a rédigé la section « Relecture humaine » de `doc/reviews/PR-SOCLE-S3a-review.md`, à partir de notre message. Il n'a lancé aucun nouveau test : les résultats cités sont ceux de l'entrée précédente.
 - **STOP :** fusion à faire par nous ; S3b n'est pas commencée.
+
+## 2026-12-16 — S3b : préparation (fiche, plan, critique du reviewer)
+
+- **Prompt :** recopié dans `doc/agent/prompts/2026-12-16-s3b-preparation.md`. Préparer S3b sans implémenter, sans modifier de code, sans passer à « S3c » ; STOP après la critique du plan.
+- **État initial :** `main` à `96823de` (fusion de S3a), propre. Branche `chore/socle-s3b-health-db` créée ; aucun commit.
+- **Constat :** PLAN-SOCLE-001 ne contient pas d'étape S3c (S1, S2, S3a, S3b, S4, S5). Signalé dans la fiche (§ 6).
+- **Sources relues :** CLAUDE.md, cahier des charges, SOCLE-001 (AC-6, AC-7, AC-8, AC-11, AC-12), section S3b validée du plan, revues PLAN-SOCLE-001 (points 7, 12, 14, 15), PLAN S2 (point 7), PR S2 (point 8), PR S3a (point 4), ADR-004. Pour le cours, texte extrait par `pdftotext -layout` (scratchpad) ; passages utilisés : p. 4 (tableau des statuts, sans 503), p. 5 (§2.6, §2.7), p. 6 (§3.6), p. 8 (§4.4), p. 9 (§5.3), p. 18.
+- **Sondes de l'agent** (scratchpad, `docker compose run --rm --no-deps ... backend`, dépôt et pile inchangés) :
+  - `sonde_connexion.py`, premier lancement : `hote inconnu (.invalid)` → `OperationalError en 0.04s` ; `port ferme sur db` → `0.00s` ; puis plus aucune sortie pour `10.255.255.1` **sans** `connect_timeout` : le script a été interrompu par `timeout 60`.
+  - Second lancement, sans ce cas : `.invalid` 0.03s ; port fermé 0.00s ; `IP non routee, connect_timeout=2` (adresse **10.255.255.1**) → `OperationalError en 2.00s (ConnectionTimeout)` ; session : `rollback=False -> commit OK, in_transaction=False` et `rollback=True -> commit OK, in_transaction=False`.
+  - `sonde_503.py` : `/health 200 {'status': 'ok', 'database': 'ok'}` ; `/health?ok=false 503 {'status': 'degraded', 'database': 'unavailable'}` ; `/mauvais 503` avec le champ en trop retiré ; OpenAPI : `200` et `503` → `HealthRead`.
+  - Adresse **192.0.2.1** (RFC 5737), commande en ligne (non conservée en fichier, d'où le point m3 du reviewer) :
+    ```
+    docker compose run --rm --no-deps backend sh -c 'for a in "" "?connect_timeout=2"; do timeout 15 python -W error -c "
+    import time,sys
+    from sqlalchemy import create_engine,text
+    from sqlalchemy.exc import OperationalError
+    u=\"postgresql+psycopg://u:p@192.0.2.1:5432/x_test$a\"
+    d=time.monotonic()
+    try:
+        create_engine(u).connect()
+    except OperationalError as e:
+        print(\"[$a]\", type(e.orig).__name__, round(time.monotonic()-d,2), \"s\")
+    "; echo "[$a] code sortie=$?"; done'
+    ```
+    Sortie : `[] code sortie=124` ; `[?connect_timeout=2] ConnectionTimeout 2.08 s` ; `[?connect_timeout=2] code sortie=0`.
+- **Documents produits (non commités) :**
+  - `doc/features/SOCLE-S3b-sante-base.md` ;
+  - section S3b de PLAN-SOCLE-001 réécrite, et lignes AC-6, AC-7 et AC-8 du tableau de traçabilité ;
+  - prompt ;
+  - `doc/reviews/PLAN-SOCLE-S3b-review.md`.
+- **Critique du reviewer :** 0 critique, 4 importants, 11 mineurs ; recopiée telle quelle, puis intégrée en totalité.
+- **Erreurs de l'agent relevées par le reviewer :**
+  - **I4 :** citation du cours élargie (« une erreur » au lieu d'« une absence de ressource ») : notre extension était présentée comme une règle du professeur.
+  - **I2 :** « `connect_timeout` borne le pire cas », alors que la résolution DNS n'est pas couverte.
+  - **I1 :** test du `rollback()` incapable d'échouer, alors que la propre sonde de l'agent le montrait.
+  - **I3 :** passage `unhealthy` présenté comme « voulu », alors que c'est une décision encore ouverte.
+  - **m3 :** sonde `192.0.2.1` non conservée, et les adresses mêlées dans le tableau.
+  - **m4 :** « plus de 60 s » au lieu des 130 s par défaut de psycopg.
+- **Vérification par l'agent des affirmations du reviewer sur psycopg :** `conninfo.py:23` `_DEFAULT_CONNECT_TIMEOUT = 130` ; `conninfo.py:147-149` (minimum 2 s) ; `_conninfo_attempts.py:45,102` (`getaddrinfo` avant les tentatives).
+- **Aucun code modifié, aucune implémentation.**
+- **STOP :** en attente de notre validation. Décisions à prendre : S3b-D1 (reconfirmer le 503 et le texte de CLAUDE.md), S3b-D3 (`connect_timeout=2`), S3b-D6 (`unhealthy`), les deux critères complémentaires d'AC-7, et l'acceptation de la limite R3 (base gelée).
+
+## 2026-12-16 — S3b : décisions humaines et commit de préparation
+
+- **Prompt :** recopié dans `doc/reviews/PLAN-SOCLE-S3b-review.md`, « Relecture humaine ».
+- **Décisions humaines :**
+  - D1 (503), D3 (`connect_timeout=2`, limites documentées) et D6 (`unhealthy`, avec la consigne pour S4) sont approuvées ;
+  - les deux critères complémentaires d'AC-7 sont approuvés, le délai seulement pour la tentative de connexion TCP testée ;
+  - R3 est hors périmètre ;
+  - la fiche et le plan sont validés.
+- **Intégration par l'agent :** fiche (statut, § 3, § 6, § 7 et nouveau § 8), plan (statut, décisions, commit 1 « ce que le test prouve », commit 2b, R3, section S4 marquée « à revoir »), ADR-004 (« Complément S3b » : D1, D3 avec ses limites, D6), revue du plan (relecture humaine et suites).
+- **Erreur de l'agent :** une première tentative de mise à jour du plan a échoué sur une assertion. Le texte cherché contenait un gras absent du fichier. Le script écrivant seulement à la fin, aucune modification partielle n'a été écrite. Corrigé en relisant la ligne exacte.
+- **CLAUDE.md non modifié** : sa mise à jour (503) est prévue au commit 2b, selon notre consigne.
+- **Aucun code modifié.** Commit de préparation documentaire sur `chore/socle-s3b-health-db`.
+- **STOP :** validation humaine attendue avant le commit 1 (délai de connexion, TDD).
+
+## 2026-12-16 — S3b, commit 1 : attente de connexion bornée à 2 s (TDD)
+
+- **Prompt :** autorisation du commit 1 seulement :
+  - TDD strict : test qui montre le problème, rouge conservé, implémentation, vert, suite pertinente ;
+  - vérifier que S3a n'est pas affectée ;
+  - ne pas prétendre à un délai maximal absolu ;
+  - aucune suppression de volume ; ne pas commencer le commit 2.
+- **Écart avec le plan, choisi par l'agent et signalé :**
+  - **Prévu :** le test appelait `creer_engine(...)` directement, et un rouge comportemental passait par une étape intermédiaire non commitée.
+  - **Fait :** le test passe par le **chemin réel de l'application**, `get_engine()` avec `DATABASE_URL` vers `192.0.2.1`.
+  - **Pourquoi :**
+    - il montre le problème **sur le code existant**, sans étape jetable ;
+    - il prouve que l'engine de l'application porte bien le délai : un test sur `creer_engine` seul passerait même si `get_engine` ne l'utilisait pas.
+  - `creer_engine` existe quand même, comme prévu, pour le commit 2.
+- **Test écrit d'abord :** `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (`backend/tests/test_db.py`).
+  - Il tourne dans un sous-processus, avec `timeout=15`.
+  - La durée est mesurée dans le sous-processus et doit être inférieure à 5 s.
+  - L'assistant `_python` reçoit les paramètres `timeout` et `env` [rS3b, m2].
+- **Rouge** (`docker compose run --build --rm backend pytest -v -p no:cacheprovider tests/test_db.py::test_connexion_a_un_hote_muet_echoue_en_temps_borne`) :
+  ```
+  tests/test_db.py::test_connexion_a_un_hote_muet_echoue_en_temps_borne FAILED [100%]
+  E           Failed: connexion toujours en attente après 15 s : le délai de connexion n'est pas borné
+  ============================== 1 failed in 15.27s ==============================
+  ```
+- **Code :** `backend/app/db.py`.
+  - `DELAI_CONNEXION_S = 2`, avec un commentaire sur les limites : ni la résolution DNS, ni une connexion déjà établie vers une base figée ; ce n'est pas une durée maximale absolue.
+  - `creer_engine(url)` = `create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})`.
+  - `get_engine()` l'appelle.
+- **Vert :** `1 passed in 3.07s`. Mesure directe par `run --no-deps -e DATABASE_URL=...192.0.2.1...` : `durée mesurée : 2.07 s ConnectionTimeout`.
+- **Non-régression S3a :**
+  - suite complète `39 passed in 8.33s` ; ordre inverse des fichiers `39 passed in 8.36s` ;
+  - `up --build -d` : backend `Up 7 seconds (healthy)` ;
+  - `alembic current` : `0001 (head)` ;
+  - `/health` : `{"status":"ok"} 200`, inchangé jusqu'au commit 2 ;
+  - l'URL de l'engine ne contient pas `connect_timeout` (le garde-fou, qui compare les URL, n'est pas affecté) ; `pool_pre_ping` vaut `True`.
+- **Aucun volume supprimé, aucune commande destructive.**
+- **STOP :** validation humaine attendue avant le commit 2.
+
+## 2026-12-16 — S3b, commit 2 : `/health` vérifie la base (TDD)
+
+- **Prompt :** commit 2 seulement : TDD, échecs réels conservés, vraie connexion PostgreSQL sans mock, rollback EA-3 après une coupure en cours de transaction, erreurs de programmation non masquées, suite complète et OpenAPI. Pas de suppression de volume, pas de commit 2b.
+- **Tests écrits d'abord :**
+  - `test_health.py` :
+    - `test_health_base_disponible_retourne_ok` remplace `test_health_retourne_200_et_statut_ok`, comme prévu ;
+    - `test_health_base_injoignable_retourne_503` utilise la fixture `base_injoignable` : une fonction génératrice `yield from session_scope(...)` sur `127.0.0.1:1`, posée par `dependency_overrides[get_db]` et retirée par `pop(get_db, None)` ;
+    - `test_openapi_documente_la_route_health` est complété : 200 et 503, champs obligatoires.
+  - `test_health_repository.py` : quatre tests.
+  - `conftest.py` : la fixture `client` dépend de `engine`, et une fixture `engine_injoignable` (`creer_engine`) est ajoutée.
+- **Rouge 1** (`pytest -v tests/test_health.py tests/test_health_repository.py`) : `ERROR collecting tests/test_health_repository.py`, `E   ModuleNotFoundError: No module named 'app.repositories'`. L'erreur de collecte interrompt la session.
+- **Rouge 2** (`tests/test_health.py` seul) : `3 failed, 2 passed in 0.29s`.
+  - AC-6 : `AssertionError: assert {'status': 'ok'} == {'status': 'o...tabase': 'ok'}`.
+  - AC-7 : `assert 200 == 503`.
+  - AC-8 : `KeyError: '503'`.
+- **Code, première version du repository volontairement sans `rollback()` :**
+  - `app/repositories/__init__.py` et `app/repositories/health.py` (`database_is_reachable`, seule `OperationalError` interceptée) ;
+  - `app/schemas/health.py` (deux `Literal`, avec un commentaire m10) ;
+  - `app/routers/health.py` (`SessionDep`, `response.status_code = 503`, `responses={503: ...}`, docstring de l'exception de couches S3b-D2).
+- **Rouge 3, EA-3 :** `1 failed, 8 passed in 0.32s`. `test_depot_annule_la_transaction_si_la_connexion_est_coupee` : `sqlalchemy.exc.PendingRollbackError: Can't reconnect until invalid transaction is rolled back.`
+- **Ajout de `session.rollback()`.** Vert : `9 passed in 0.20s`.
+- **Erreur qui n'est pas une indisponibilité :** une première requête invalide lève `ProgrammingError`, puis `database_is_reachable` laisse remonter `InternalError | (psycopg.errors.InFailedSqlTransaction) current transaction is aborted…`.
+  - Le test `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite` est **passé dès la première version**, puisque seule `OperationalError` était interceptée. Ce n'est donc pas un test d'abord en échec : c'est un garde-fou.
+  - **Contre-épreuve :** une copie du repository qui intercepte `SQLAlchemyError`, montée en lecture seule, donne `Failed: DID NOT RAISE DBAPIError` et `1 failed, 3 passed`. Dépôt inchangé.
+- **Suite complète :** `44 passed in 8.42s`. Autres ordres : `17 passed in 4.78s` (health, repository, db) et `44 passed in 8.56s` (ordre inverse complet).
+- **Pile réelle :**
+  - **Démarrage :** `up --build -d` à 10:04:57 UTC ; backend `healthy` après 6 s.
+  - **Base disponible :** `{"status":"ok","database":"ok"} 200 0.004599s`. OpenAPI réel : `{'200': 'Successful Response', '503': 'Base de données indisponible'}`.
+  - **Arrêt de la base :** `docker compose stop db` à 10:05:07, sans suppression. Trois appels : `{"status":"degraded","database":"unavailable"} 503` en 0.0126 s, 0.0096 s et 0.0103 s. Dans cet environnement, la résolution DNS de `db` arrêtée échoue tout de suite (risque S3b-R1 non constaté ici, sans garantie ailleurs). Aucune ligne 500 dans le journal du backend.
+  - **Passage à `unhealthy` :** à 10:05:59, soit environ 52 s après l'arrêt. Le journal du healthcheck montre `urllib.error.HTTPError: HTTP Error 503: Service Unavailable` ; Docker affiche ces heures en heure locale (11:05).
+  - **Redémarrage de la base :** `docker compose start db` ; `db` `healthy` en 5 s ; `/health` → `{"status":"ok","database":"ok"} 200` ; backend `healthy` environ 4 s plus tard, **sans redémarrage** (`StartedAt` 10:04:59 inchangé).
+- **Écarts au plan :**
+  - test supplémentaire `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`, ajouté pour répondre au point 6 du prompt (S3b-D4 vérifiée) ;
+  - un test de la fiche vérifie aussi l'absence de `127.0.0.1` et de `sonde` dans le corps du 503 (critère complémentaire validé) ;
+  - `start_period` (10 s) n'est pas modifié : backend `healthy` en 6 s.
+- **Aucune suppression de volume.** CLAUDE.md n'est pas modifié (commit 2b à venir).
+- **STOP :** validation humaine attendue avant le commit 2b.
+
+## 2026-12-16 — S3b, commit 2b : statut 503 dans CLAUDE.md
+
+- **Prompt :** nous validons le commit 2 (`bafc66d`) et autorisons le commit 2b : seulement `CLAUDE.md`, avec la formulation exacte que nous avons fournie, sans toucher aux autres règles. Pas de commit 3, pas de S4.
+- **Message précédent sans consigne :** un message de notre part ne contenait que le compte rendu de l'agent, recopié. L'agent ne l'a pas pris pour une autorisation et a redemandé une validation explicite avant le commit 2b.
+- **Modification réelle :** une seule ligne, `CLAUDE.md:37` (section « API REST »).
+  - **Avant :** « … 422 donnée invalide. Jamais de 500 pour une ressource absente. »
+  - **Après :** « … 422 donnée invalide, 503 dépendance indisponible (ex. base injoignable sur /health). Jamais de 500 pour une ressource absente ni pour une dépendance indisponible. »
+- **Formulation reprise exactement de notre message**, donc `/health` sans backticks, alors que le texte proposé dans la fiche (§ 7) en avait.
+- **Décision appliquée :** S3b-D1, reconfirmée par nous le 2026-12-16.
+- **STOP :** validation humaine attendue avant le commit 3 (runbook, architecture, ADR-004).
+
+## 2026-12-16 — S3b, commit 3 : documentation (runbook, architecture, ADR-004)
+
+- **Prompt :**
+  - mettre à jour seulement `doc/runbook.md`, le document d'architecture existant et ADR-004 (dont le chemin réel est `doc/adr/ADR-004-acces-aux-donnees-et-migrations.md` : il n'existe pas de dossier `doc/decisions/`) ;
+  - n'y mettre que des résultats réellement vérifiés, en distinguant exigences, critères complémentaires et limites ;
+  - aucune modification de code, de test, de configuration ou de CLAUDE.md ;
+  - ensuite, faire relire par le reviewer le diff S3b complet depuis `main`, sans corriger automatiquement ses remarques.
+- **`doc/runbook.md` :**
+  - état S3b ; corps de `/health` ; chargement de `.env` pour `BACKEND_PORT` ;
+  - nouvelle section « Santé de l'API et de la base (S3b) » :
+    - tableau des exigences (AC-6, AC-7, AC-8) ;
+    - critères complémentaires approuvés (corps fixe ; tentative TCP bornée, mesurée à 2,07 s) ;
+    - limites (DNS, base figée, engine d'Alembic) ;
+    - healthcheck et S3b-D6, avec les **observations ponctuelles** du 2026-12-16 présentées comme telles (503 en environ 10 ms, `unhealthy` environ 52 s après `stop db`, `healthy` environ 4 s après le retour de `db`, sans redémarrage) ;
+    - procédure non destructive et consigne pour S4 ;
+  - choix techniques de S3b ; deux lignes de dépannage. La commande `docker compose unpause db` y est marquée « non exécutée pendant S3b ».
+- **`doc/architecture/backend-donnees.md` :** état S3b, diagramme (router santé, repository, `creer_engine`), section « Santé de la base (S3b) », deux lignes au tableau des tests.
+- **ADR-004 :** note du complément S3b mise à jour, et tableau « Vérifications de S3b ». Pour chaque décision, il indique s'il s'agit d'un test automatique ou d'une observation ponctuelle.
+- **Erreur de rédaction de l'agent, corrigée avant le commit :** un intitulé « Fil d'Alembic » était impropre ; il est remplacé par « Engine d'Alembic ».
+- **Non fait :** le bloc « ✅ S3b réalisée » du plan (prévu au commit 3 dans le plan), parce que le prompt limitait le commit aux trois documents et au journal. À décider par nous.
+- **Vérifications :** `git diff --check` sans erreur ; aucun fichier hors `doc/` modifié.
+
+## 2026-12-16 — S3b : revue du diff complet et décisions humaines
+
+- **Revue du reviewer** (diff `main...HEAD`, 5 commits) : aucun point critique, 3 importants (I1 à I3), 7 mineurs (m1 à m7), aucune régression sur S1, S2 et S3a. Recopiée telle quelle dans `doc/reviews/PR-SOCLE-S3b-review.md`.
+- **Vérifié par le reviewer en exécutant :**
+  - `44 passed in 8.52s` ; un autre ordre : `23 passed in 4.85s` ;
+  - trois mutations détectées : sans `connect_timeout`, sans `rollback()`, avec `except Exception` ;
+  - une sonde : une route ordinaire avec base injoignable donne `500` (I1).
+- **Vérifié par l'agent :** la commande du healthcheck de `docker-compose.yml` contient bien `urlopen(..., timeout=2)` (m1).
+- **Nos décisions :**
+  - **I1, option A :** règle de CLAUDE.md conservée ; le gestionnaire global `OperationalError` → 503 sera tracé dans le plan et ADR-004, et implémenté avec la première route métier de F1 ;
+  - **I2 :** commit dédié, assertion `ConnectionTimeout` fondée sur la structure réelle de l'exception, rouge puis vert ;
+  - **I3 :** commit documentaire ultérieur ;
+  - **m1 à m6 :** à corriger (m5 noté comme dette pour F1) ; **m7 :** rien à changer.
+- **Fait à cette étape :** la revue et nos décisions sont enregistrées. Aucune correction, aucun code, test, CLAUDE.md ni configuration modifiés.
+- **STOP :** notre accord est attendu avant la correction I2.
+
+## 2026-12-16 — S3b, correction I2 : vérifier le type du timeout de connexion
+
+- **Prompt :** correction I2 seulement. Inspecter la structure réelle de l'exception psycopg 3.3.10 ; exiger un `ConnectionTimeout` ; rouge si possible, puis vert ; ni code de production, ni CLAUDE.md, ni documents d'architecture ou décisions ; I1, I3 et les mineurs ne sont pas traités.
+- **Inspection** (`run --no-deps -e DATABASE_URL=...@192.0.2.1:5432/...`, chemin `get_engine()` du test) :
+  - durée 2.03 s ;
+  - `sqlalchemy.exc.OperationalError`, dont `e.orig` est de type `psycopg.errors.ConnectionTimeout` ;
+  - MRO : `psycopg.errors.ConnectionTimeout`, `psycopg.OperationalError`, `psycopg.DatabaseError`, `psycopg.Error`, `builtins.Exception` ;
+  - `isinstance(e.orig, psycopg.errors.ConnectionTimeout)` vaut `True` ;
+  - `psycopg.ConnectionTimeout` n'existe pas au niveau du paquet : la classe est dans `psycopg.errors` ;
+  - `sqlstate` vaut `None` ; message « connection timeout expired ».
+  - **Comparaison avec une adresse refusée** (`127.0.0.1:1`) : 0.02 s, `psycopg.OperationalError`, `ConnectionTimeout ? False`.
+- **Assertion retenue :**
+  - le sous-processus affiche `isinstance(erreur.orig, psycopg.errors.ConnectionTimeout)`, le nom qualifié de la classe et la durée ;
+  - le test exige `True`, avec un message qui nomme la classe reçue, et garde `durée < 5`.
+
+  C'est une vérification par la classe, ni par le message ni par une seule mesure de durée.
+- **Rouges** (copies montées en lecture seule, dépôt inchangé) :
+  - **A, assertion volontairement fausse** (`== "False"`) : `AssertionError: erreur d'origine psycopg.errors.ConnectionTimeout au lieu de psycopg.errors.ConnectionTimeout …`, `assert 'True' == 'False'`, `1 failed in 3.08s`. Le message est trompeur dans ce cas artificiel, puisqu'il suppose qu'on attend `True`.
+  - **B, réseau qui refuse l'adresse** (URL remplacée par `127.0.0.1:1`) :
+    - **ancien test** : `PASSED`, `1 passed in 0.91s`. Le faux vert relevé par I2 est reproduit ;
+    - **nouveau test** : `AssertionError: erreur d'origine psycopg.OperationalError au lieu de psycopg.errors.ConnectionTimeout …`, `assert 'False' == 'True'`, `1 failed in 0.94s`.
+- **Vert :**
+  - test ciblé : `1 passed in 3.11s` ;
+  - suite complète : `44 passed in 8.65s` ; ordre inverse : `44 passed in 8.47s`.
+- **Contre-épreuve :** avec `db.py` sans `connect_args`, monté en lecture seule, le résultat est `Failed: connexion toujours en attente après 15 s …`, `1 failed in 15.20s`. Le test détecte toujours l'absence de délai.
+- **Limite restante :** sur un réseau qui refuse `192.0.2.1`, le test **échoue** de façon explicite, au lieu de passer à tort. Il faudrait alors une autre adresse muette ; aucune n'est garantie partout.
+- **Fichiers modifiés :** `backend/tests/test_db.py` (ce test seulement) et ce journal.
+
+## 2026-12-16 — S3b : lot documentaire I1, I3, m1 à m6 (non commité, en attente de validation)
+
+- **Prompt :** traiter I1, I3 et m1 à m6 en documentation, sans traiter m7. Pas de changement de comportement, ni de CLAUDE.md, ni des tests. Montrer le diff complet avant tout commit.
+- **I1 :**
+  - ADR-004 : nouvelle section « Suites à réaliser en F1 » (gestionnaire global `OperationalError` → 503, corps fixe, test dédié, avec la première route métier de F1) ;
+  - plan : « Suites pour F1 » dans le bloc « réalisée » ;
+  - CLAUDE.md inchangé ; rien d'implémenté.
+- **I3 :** bloc « ✅ S3b réalisée » dans PLAN-SOCLE-001 : commits et hashes, vérifications, six écarts réels avec le plan, renvoi au journal et à la revue.
+- **m1 :** fiche, § 7, « Pourquoi 2 s » : l'ancien raisonnement (« sous le `timeout: 3s` ») est corrigé et signalé comme tel. Le délai de `urllib` est de 2 s : avec une adresse muette, `unhealthy` vient de l'expiration de `urllib` et non du 503.
+- **m2 :** le délai s'applique à **chaque adresse résolue** (2 s × N). Ajouté dans `db.py` (commentaire), la fiche, le runbook et ADR-004.
+- **m3 :** docstring de `backend/app/db.py` : l'exception `rollback()` de `repositories/health.py`, et la consigne de ne pas appeler `database_is_reachable()` dans une route qui écrit.
+- **m4 :** ADR-004, nouvelle section « S3b-D2 — Exception aux couches pour `/health` ».
+- **m5 :** journalisation de la cause d'un 503 notée comme dette pour F1 (ADR-004, plan).
+- **m6 :** commentaire du healthcheck dans `docker-compose.yml` (la base est désormais consultée, `unhealthy` est voulu, délai `urllib` de 2 s). Aucun réglage changé.
+- **Vérification d'absence de changement de comportement :**
+  - `db.py` : l'arbre syntaxique (`ast.dump`, sans la docstring du module) est identique à celui de `HEAD` (`True`) ;
+  - `docker-compose.yml` : `docker compose config` est identique pour la version de `HEAD` et la nouvelle ;
+  - suite : `44 passed in 8.65s` ; `git diff --check` sans erreur.
+- **Correction de l'agent avant présentation :** le bloc « réalisée » attribuait d'abord à l'agent « trois mutations ». C'est inexact : le reviewer en a fait trois ; l'agent en a fait deux, et le troisième cas (sans `rollback()`) vient du rouge de l'implémentation. La phrase a été corrigée.
+- **STOP :** diff présenté pour validation avant le commit documentaire.
+- **Suite (ajoutée après coup, seconde revue I-B) :** nous avons autorisé le commit des 7 fichiers présentés, avec le message `docs: compléter le bilan et les suites de S3b`. Vérifications faites avant le commit :
+  - seuls les 7 fichiers annoncés étaient modifiés ;
+  - `git diff --check` sans erreur (101 lignes ajoutées, 5 retirées) ;
+  - `db.py` : arbre syntaxique identique hors docstring (`True`), et toutes les lignes modifiées sont de la docstring ou des commentaires ;
+  - `docker compose config` identique.
+
+  Commit **`a3c586b`**. Après le commit : `44 passed in 15.32s` ; working tree propre.
+- **Durée identique (question m-e de la seconde revue) :** `44 passed in 8.65s` figure dans l'entrée I2 et dans celle-ci. Ce sont deux sorties réelles de deux exécutions distinctes ; la durée identique est une coïncidence.
+
+## 2026-12-16 — S3b : commits et autorisations après la première revue (récapitulatif, seconde revue I-B)
+
+Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-dessous ne fait que les rattacher aux autorisations reçues :
+
+| Commit | Autorisation humaine | Contenu |
+|---|---|---|
+| `007f42b` | « J'autorise le commit documentaire des deux fichiers… », avec le message imposé `docs: consigner la revue complète et les décisions S3b` | Revue PR recopiée, nos décisions, ce journal |
+| `4a85eee` | « J'autorise la correction I2 uniquement… commit dédié `test: vérifier le type du timeout de connexion` » | Test du délai : exige `psycopg.errors.ConnectionTimeout` |
+| `a3c586b` | « J'autorise le commit documentaire des 7 fichiers présentés », avec le message `docs: compléter le bilan et les suites de S3b` | I1, I3, m1 à m6 |
+| `4eaf257` | « oui », en réponse à la présentation du diff de l'étape 1 | m-a et m-b de la seconde revue (entrée ci-dessous) |
+
+## 2026-12-16 — S3b : seconde revue indépendante du diff complet
+
+- **Prompt :** seconde revue indépendante de `git diff main...HEAD` (8 commits), dont le code, les tests, la configuration, la documentation, la revue initiale et nos décisions. Aucun fichier modifié, aucune correction automatique.
+- **Reviewer** (sous-agent, lecture seule ; texte complet recopié dans `doc/reviews/PR-SOCLE-S3b-review.md`) :
+  - aucun défaut critique, aucune régression ;
+  - 2 importants, tous deux de documentation :
+    - I-A : rouge d'environnement non documenté, plan l. 464 et S3b-R2 obsolètes ;
+    - I-B : revue PR et journal non à jour ;
+  - 7 mineurs : m-a à m-g.
+- **Ses sorties d'exécution :**
+  - `44 passed in 15.09s` ; autre ordre : `44 passed in 16.31s` ;
+  - six mutations du test du délai, toutes rouges ;
+  - deux sondes :
+    - `--network none` : `Network is unreachable`, donc le test échouerait ;
+    - `PGCONNECT_TIMEOUT=2` avec `db.py` sans délai : `1 passed`, un faux vert (m-b).
+- **Vérifié par l'agent avant de transmettre :** la ligne 464 du plan était bien obsolète. Les deux `8.65s` du journal sont deux sorties réelles distinctes (m-e).
+- **Nos décisions :** m-a et m-b en test (étape 1, un commit) ; I-A, I-B, m-c, m-d, m-f, m-g dans un seul commit documentaire (étape 2). Aucun changement fonctionnel, pas de S4, pas de fusion. Message recopié dans la revue PR.
+
+## 2026-12-16 — S3b, seconde revue, étape 1 : m-a et m-b (test seulement)
+
+- **Rouges sur l'ancien test** (copies montées en lecture seule) :
+  - m-b : `db.py` sans délai et `-e PGCONNECT_TIMEOUT=2` → `1 passed in 4.80s`. Le faux vert est reproduit ;
+  - m-a : test pointé vers la base de test, joignable → `ValueError: not enough values to unpack (expected 3, got 1)`, `1 failed in 2.16s`. Le test est rouge, mais le message n'aide pas.
+- **Modification** (`backend/tests/test_db.py`, ce test seulement) :
+  - les variables `PG*` sont retirées de l'`env` du sous-processus, sans toucher à l'assistant partagé `_sans_configuration()` ;
+  - une assertion `"connecte" not in resultat.stdout` est ajoutée avant le découpage de la sortie.
+- **Après la modification :**
+  - m-b : `Failed: connexion toujours en attente après 15 s : le délai de connexion n'est pas borné`, `1 failed in 15.81s` ;
+  - m-a : `AssertionError: connexion établie : l'adresse de test n'est pas muette, le délai de connexion ne peut pas être vérifié`, `1 failed in 2.88s` ;
+  - `PGCONNECT_TIMEOUT=2` avec le vrai `db.py` : `1 passed in 4.99s`, donc pas de faux rouge ;
+  - rouges de I2 toujours présents :
+    - adresse refusée : `… au lieu de psycopg.errors.ConnectionTimeout`, `1 failed in 2.46s` ;
+    - `db.py` sans délai : `1 failed in 15.40s` ;
+  - vert : `1 passed in 4.32s` ; suite : `44 passed in 15.09s` ; autre ordre : `44 passed in 15.77s`.
+- **Erreur de l'agent, corrigée avant présentation :** le premier message d'échec m-a affichait l'adresse tirée de `URL_BASE_MUETTE`. Il aurait été trompeur dans la mutation, qui pointe vers une autre adresse : il a été simplifié.
+- **Validation :** nous avons répondu « oui ». Commit **`4eaf257`** : `test: isoler le test du délai des variables PG* et clarifier le cas « connecté »`.
+
+## 2026-12-16 — S3b, seconde revue, étape 2 : documentation (validée et commitée sous `829550f`)
+
+- **I-A :**
+  - runbook : une ligne de dépannage pour `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (poste sans route, ou réseau qui refuse `192.0.2.1` ; ne pas désactiver le test) ;
+  - plan : la note d'origine de la l. 464 est conservée, avec un ajout « dépassé par `4a85eee` » ; S3b-R2 est complété.
+- **I-B :**
+  - revue PR :
+    - nombre de commits précisé ;
+    - « Suites données » mise à jour avec les hashes ;
+    - tableau des commits après la première revue ;
+    - tableau des suites de la seconde revue ;
+    - seconde revue recopiée telle quelle ;
+    - nos décisions recopiées ;
+    - « Relecture humaine » complétée par la liste des décisions réellement prises : fusion non validée, reste à décider par nous ;
+  - ce journal : l'entrée du lot I1/I3 est complétée, et un récapitulatif des commits et autorisations est ajouté.
+- **m-c :** ADR-004 et plan : l'ensemble exact des exceptions transformées en 503 est à définir dans le plan de F1 (deadlock, annulation, pool `TimeoutError`). Runbook : la phrase S3b-D4 est limitée au `SELECT 1` de `/health`. Rien d'implémenté.
+- **m-d :** plan, bloc « réalisée » : le faux vert a été reproduit avec `127.0.0.1:1` (port fermé), et non « sur un réseau qui refuse l'adresse ».
+- **m-f :** fiche : S3b-D2 « Validée par nous avec le plan le 2026-12-15 », au lieu de « Idem ».
+- **m-g :** fiche : renvoi vers la dette de journalisation pour F1.
+- **Bloc « réalisée » du plan :** `a3c586b`, `4eaf257` et le commit suivant y sont ajoutés.
+- **Inchangé :** les anciennes observations historiques ne sont pas réécrites ; seuls des ajouts marqués sont faits.
+- **STOP :** diff présenté pour validation avant le commit documentaire.
+
+## 2026-12-16 — S3b : report du hash `829550f` (validé et commité sous `5687647`)
+
+- **Plan et revue PR :** les deux références « *(commit suivant)* » au commit documentaire de la seconde revue sont remplacées par `829550f` (`PLAN-SOCLE-001.md`, bloc « réalisée » ; `PR-SOCLE-S3b-review.md`, tableau des commits).
+- **Journal :** le titre de l'entrée « seconde revue, étape 2 » est actualisé : « validée et commitée sous `829550f` ». Son corps est inchangé, y compris la phrase historique « et le commit suivant » : nous avons décidé de ne pas la modifier.
+- **Portée :** correction documentaire uniquement. Aucune modification du code, des tests ni de la configuration.
+- **Vérification :** `git diff --check` ne signale rien.
+- **Validation :** nous avons validé les trois corrections. STOP : diff final présenté, pas de commit.
+
+## 2026-12-16 — S3b : vérification finale de la branche et traçabilité (non commité, en attente de validation)
+
+- **Demande :** vérification complète de `chore/socle-s3b-health-db` par rapport à `main`, sans modifier de fichier.
+- **Vérifications réelles :**
+  - `git status --short --branch` : branche propre ; `git log --oneline main..HEAD` : 11 commits (`895602b` à `5687647`) ; `main` (`96823de`) est ancêtre de HEAD ;
+  - `git diff --check main...HEAD` et `git diff --check` : aucune erreur ;
+  - `docker compose run --build --rm backend pytest -v` : `44 passed in 14.06s` ; ordre inverse des fichiers : `44 passed in 13.78s` ;
+  - les points des deux revues sont traités ou explicitement reportés (I1, m-c et m5 vers F1 ; base figée et DNS hors périmètre, documentés).
+- **Non vérifié :** la pile complète n'a pas été relancée. Le backend et le frontend étaient arrêtés (`Exited (255)`) ; seul `db` tournait, démarré par les lancements de tests. `/health` et le healthcheck n'ont donc pas été revérifiés sur la pile réelle lors de cette vérification.
+- **Limites relevées par l'agent :** références génériques « commit documentaire final » dans la revue PR ; « Relecture humaine » incomplète ; titre de l'entrée précédente du journal dépassé. Hors S3b : l'en-tête de `PLAN-SOCLE-001.md` affiche « proposé » (déjà le cas sur `main`), non modifié.
+- **Corrections demandées par nous :** dans la revue PR, mentions génériques remplacées par `829550f` et `5687647` (y compris I1 et m5 de la première revue), `5687647` ajouté au tableau des commits, étapes 6 à 8 ajoutées à « Relecture humaine » : seule la fusion reste soumise à notre validation. Titre de l'entrée précédente du journal actualisé.
+- **Portée :** documentation uniquement ; aucun code, test, configuration, fiche ni plan modifié. Hashes vérifiés par `git rev-parse --verify` et `git merge-base --is-ancestor`.
+- **STOP :** diff présenté pour validation avant le commit ; pas de push, pas de fusion, S4 non commencée.
+
+## 2026-12-16 — S3b : vérification réelle de la pile Docker complète (non commité, en attente de validation)
+
+- **Contexte :** vérification demandée par nous pour la validation humaine finale de S3b. Branche `chore/socle-s3b-health-db` (HEAD `76a79ae`), sans aucune modification de code, de test ni de configuration. Aucun `docker compose down -v` : le volume de la base est conservé.
+- **Contrôles exécutés et résultats réels :**
+
+| # | Commande | Résultat | Temps observé |
+|---|---|---|---|
+| 1 | `docker compose up -d --build` | 3 services démarrés ; backend recréé (nouvelle image) ; `db` déjà en marche depuis les lancements de tests précédents | — |
+| 2 | `docker inspect -f '{{.State.Health.Status}}'` sur le backend, toutes les 2 s | backend `healthy` ; db `healthy` | environ 12 s après le démarrage du backend |
+| 3 | `curl -s -w '%{http_code}' http://127.0.0.1:8000/health` | HTTP 200, `{"status":"ok","database":"ok"}` | 9 ms |
+| 4 | `docker compose stop db` | `db` arrêtée (15:36:01), volume conservé | — |
+| 5 | `curl …/health` | HTTP 503, `{"status":"degraded","database":"unavailable"}` | 41 ms, puis 20 ms |
+| 6 | état du backend et `FailingStreak`, toutes les 3 s environ | `FailingStreak` de 1 à 5, puis `unhealthy` ; dernier contrôle : `urllib.error.HTTPError: HTTP Error 503: Service Unavailable` | environ 48 s après `stop db` |
+| 7 | `docker compose start db` | `db` redémarrée (15:36:54) | — |
+| 8 | `curl …/health` et état du backend, toutes les 2 s environ | `/health` 503 à t=2 s, puis HTTP 200 `{"status":"ok","database":"ok"}` à t=5 s ; backend `healthy` (et db `healthy`) à t=8 s | 200 dès 5 s ; `healthy` à 8 s |
+
+- **Sans redémarrage du backend :** `StartedAt` identique avant et après (`2026-12-16T14:35:40Z`), `RestartCount=0`.
+- **Écart observé :** passage à `unhealthy` en environ 48 s, au lieu d'environ 52 s lors de la vérification précédente consignée dans ce journal. C'est cohérent avec 5 échecs consécutifs à 10 s d'intervalle : l'écart dépend du moment du dernier contrôle réussi avant l'arrêt.
+- **Erreur de l'agent, corrigée sans conséquence :** la première boucle d'attente cherchait `(healthy)` dans la sortie de `docker compose ps` pour tous les services ; elle s'est arrêtée trop tôt sur le `(healthy)` de `db` alors que le backend était encore `starting`. Elle a été relancée en ne lisant que l'état du backend (`docker inspect`). Aucun contrôle n'a été validé à tort.
+- **État final :** les trois services tournent (backend et db `healthy`) ; branche propre à la fin de la vérification, avant l'ajout de cette entrée ; aucun commit, push ni fusion ; S4 non commencée.
+- **STOP :** entrée présentée pour validation humaine.

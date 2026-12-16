@@ -1,6 +1,6 @@
 # Runbook GearShare
 
-Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001). **État actuel : S3a**. Les trois conteneurs démarrent. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic ; il expose `GET /health`, surveillée par un healthcheck Docker. La suite pytest tourne sur une base PostgreSQL de test isolée. `/health` ne consulte pas encore la base (S3b), et il n'y a pas encore de page web (S4).
+Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001). **État actuel : S3b**. Les trois conteneurs démarrent. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic. Il expose `GET /health`, qui **interroge la base** (200 si elle répond, 503 sinon) et que surveille un healthcheck Docker. La suite pytest tourne sur une base PostgreSQL de test isolée. Il n'y a pas encore de page web (S4).
 
 ## Prérequis
 
@@ -19,7 +19,7 @@ docker compose up --build     # ajoutez -d pour rendre la main au terminal
 | Service | Rôle | Accès depuis le poste |
 |---|---|---|
 | `db` | PostgreSQL 17, données dans le volume nommé `pgdata` (nom Docker réel : `<projet>_pgdata`, par exemple `gearshare_pgdata`, où le projet est le nom du dossier cloné). Deux bases : celle de l'application (`POSTGRES_DB`, par exemple `gearshare`) et la base de test `<POSTGRES_DB>_test`, créée au premier démarrage d'un volume neuf. | **Aucun.** La base n'est pas publiée. |
-| `backend` | API FastAPI | http://127.0.0.1:8000/health (`{"status":"ok"}`), documentation interactive sur http://127.0.0.1:8000/docs |
+| `backend` | API FastAPI | http://127.0.0.1:8000/health (`{"status":"ok","database":"ok"}`, ou 503 si la base est indisponible : voir « Santé de l'API et de la base »), documentation interactive sur http://127.0.0.1:8000/docs |
 | `frontend` | Site web Python | http://127.0.0.1:8080. Il répond encore 404 : aucune page n'existe (prévu en S4). |
 
 Si les ports 8000 ou 8080 sont déjà occupés, changez `BACKEND_PORT` ou `FRONTEND_PORT` dans `.env`.
@@ -48,11 +48,11 @@ docker compose down -v     # supprime AUSSI le volume : la base repart vide
 
 ## Commandes de vérification
 
-Les variables `POSTGRES_*` existent **dans** le conteneur `db`, pas dans votre terminal. C'est pourquoi la commande `psql` est passée entre apostrophes à `sh -c`.
+Les variables `POSTGRES_*` existent **dans** le conteneur `db`, pas dans votre terminal. C'est pourquoi la commande `psql` est passée entre apostrophes à `sh -c`. De même, le terminal ne lit pas `.env` : pour que `${BACKEND_PORT:-8000}` suive le port de `.env`, chargez-le d'abord avec `set -a; . ./.env; set +a`.
 
 ```bash
 docker compose ps                                                     # état : db (healthy), backend (healthy), frontend (Up)
-curl -s 127.0.0.1:${BACKEND_PORT:-8000}/health                        # {"status":"ok"} (BACKEND_PORT : voir .env)
+curl -s -w ' %{http_code}\n' 127.0.0.1:${BACKEND_PORT:-8000}/health   # {"status":"ok","database":"ok"} 200
 docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backend)   # historique du healthcheck
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select version();"'
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
@@ -79,6 +79,56 @@ docker compose run --build --rm backend pytest -v
 - **Ce que fait la suite :** elle remplace `DATABASE_URL` par l'URL de test dans son propre processus, puis migre la base de test jusqu'à `head` avant le premier test. Elle ne touche jamais la base de l'application.
 - **Attendre que la pile soit `healthy`** avant un `run` lancé pendant un `up` : cela évite deux démarrages concurrents.
 - **Réglage de pytest :** `backend/pytest.ini` contient `filterwarnings = error`, donc **tout avertissement fait échouer la suite**. C'est volontaire, pour repérer tôt une dépréciation. En cas de blocage par une bibliothèque tierce, ajoutez une exception ciblée et commentée, jamais une désactivation globale.
+
+## Santé de l'API et de la base (S3b)
+
+`GET /health` exécute `SELECT 1` sur la base, par la session de la requête.
+
+| Situation | Réponse | Origine |
+|---|---|---|
+| Base joignable | **200** `{"status":"ok","database":"ok"}` | Exigence du projet : AC-6 (SOCLE-001) |
+| Base injoignable (connexion refusée, coupée ou impossible) | **503** `{"status":"degraded","database":"unavailable"}`, jamais 500 | Exigence du projet : AC-7 ; statut 503 = notre décision S3b-D1, inscrite dans CLAUDE.md |
+| Contrat | `/openapi.json` documente les réponses 200 et 503 (schéma `HealthRead`) | AC-8 |
+
+**Critères complémentaires, approuvés par nous le 2026-12-16 (distincts des exigences du professeur) :**
+
+- **Corps fixe :** le corps du 503 ne contient aucun détail interne de l'erreur (ni hôte, ni message du pilote). Vérifié par `test_health_base_injoignable_retourne_503`.
+- **Connexion TCP bornée à 2 s :** quand l'adresse de la base est connue mais ne répond pas du tout, la **tentative de connexion TCP** échoue en environ 2 s (`connect_timeout=2`), au lieu de 130 s par défaut dans psycopg. Vérifié par `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (adresse `192.0.2.1`) ; mesure directe le 2026-12-16 : 2,07 s.
+
+**Limites connues : ce délai n'est PAS une durée maximale absolue de `/health`.**
+
+- **Résolution DNS :** psycopg résout le nom `db` **avant** sa tentative de connexion. Ce délai n'est donc pas borné par `connect_timeout`. S'il est lent (résolveur lent, poste hors ligne), `/health` attend d'autant.
+- **Plusieurs adresses :** le délai s'applique à **chaque adresse résolue**. Si `db` résout vers N adresses (IPv4 et IPv6, par exemple), l'attente peut atteindre 2 s × N. Ce n'est pas le cas sur notre réseau Compose actuel (revue PR S3b, m2).
+- **Base figée :** si une connexion est **déjà établie** vers une base figée (par exemple `docker compose pause db`), la requête attend sans limite. Chaque `/health` occupe alors un fil d'exécution, toutes les 10 s, ce qui peut finir par figer toute l'API. **Hors périmètre de S3b, par notre décision** ; aucun mécanisme n'est ajouté. Analyse faite par lecture, non exécutée.
+- **Engine d'Alembic :** il n'a pas ce délai. C'est sans gêne : le backend attend `db: service_healthy` avant de migrer.
+
+### Healthcheck du backend quand la base tombe (décision S3b-D6)
+
+Le healthcheck Docker appelle `/health` toutes les 10 s : un 503 compte comme un échec. **Le backend devient donc `unhealthy` quand sa base est indisponible**. C'est voulu : il signale honnêtement une dépendance en panne. Docker **ne redémarre pas** le conteneur.
+
+**Ce que nous avons observé une fois, le 2026-12-16, sur notre poste** (sorties dans `doc/agent/journal.md`). Les durées dépendent de l'environnement : ce sont des observations, pas des garanties.
+
+1. **Après `docker compose stop db`** (arrêt sans suppression du volume) :
+   - `/health` a répondu `503` en environ 10 ms à trois reprises : la résolution du nom `db`, arrêté, a échoué tout de suite sur ce poste ;
+   - le journal du backend ne montrait aucune erreur 500.
+2. **Passage à `unhealthy` :** le backend est passé `unhealthy` environ 52 s après l'arrêt (5 échecs à 10 s d'intervalle). Le journal du healthcheck indiquait `HTTP Error 503: Service Unavailable`.
+3. **Après `docker compose start db` :**
+   - `db` est redevenu `healthy` en 5 s ;
+   - `/health` a de nouveau répondu 200 ;
+   - le backend est redevenu `healthy` environ 4 s plus tard, **sans redémarrage** (connexions mortes remplacées grâce à `pool_pre_ping`).
+
+Pour refaire la vérification (non destructif, le volume est conservé) :
+
+```bash
+set -a; . ./.env; set +a
+docker compose stop db
+curl -s -w ' %{http_code} %{time_total}s\n' 127.0.0.1:${BACKEND_PORT:-8000}/health   # 503 attendu
+docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backend)   # unhealthy après environ 1 min
+docker compose start db
+curl -s -w ' %{http_code}\n' 127.0.0.1:${BACKEND_PORT:-8000}/health                 # 200 de nouveau
+```
+
+**Pour S4 (consigne de notre décision S3b-D6) :** le frontend ne devra pas être bloqué au démarrage par `depends_on: backend: condition: service_healthy` si le backend est temporairement indisponible.
 
 ## Migrations (Alembic)
 
@@ -107,7 +157,7 @@ docker compose exec backend alembic current
 - **Volume nommé (`pgdata`).** C'est un stockage géré par Docker, qui survit à la suppression du conteneur. Sans lui, la base serait perdue à chaque `down`.
 - **Réseau et DNS Compose.** Compose crée un réseau `<projet>_default` (par exemple `gearshare_default`). Chaque service y est joignable par son nom (`db`, `backend`), jamais par une IP, car les IP changent à chaque démarrage.
 - **`ports` et `EXPOSE`.** `EXPOSE 8000` dans le Dockerfile documente seulement le port. C'est `ports:` dans Compose qui le publie sur le poste, ici limité à `127.0.0.1`. La base n'a pas de `ports:`, donc seul le réseau Docker l'atteint.
-- **Healthcheck et `depends_on`.** `pg_isready` dit si PostgreSQL accepte des connexions. `depends_on: condition: service_healthy` fait attendre le backend jusqu'à ce point. Depuis S2, le backend a son propre healthcheck : un petit script Python appelle `GET /health` toutes les 10 s, et le service passe `unhealthy` après 5 échecs. Celui du frontend arrivera en S4.
+- **Healthcheck et `depends_on`.** `pg_isready` dit si PostgreSQL accepte des connexions. `depends_on: condition: service_healthy` fait attendre le backend jusqu'à ce point. Depuis S2, le backend a son propre healthcheck : un petit script Python appelle `GET /health` toutes les 10 s, et le service passe `unhealthy` après 5 échecs. Depuis S3b, `/health` interroge la base : une base indisponible rend donc le backend `unhealthy` (décision S3b-D6). Celui du frontend arrivera en S4.
 
 ## Choix techniques de S1 (décisions de l'agent)
 
@@ -132,6 +182,15 @@ docker compose exec backend alembic current
 - **`TEST_DATABASE_URL` est présente dans le conteneur d'exécution** du backend. C'est le même compromis que pour `pytest` dans l'image (S2), acceptable en développement.
 - **Les tests se connectent avec `POSTGRES_USER`**, superutilisateur dans l'image `postgres` : c'est une limite assumée en développement.
 
+## Choix techniques de S3b (ADR-004, complément S3b)
+
+- **503 pour une dépendance indisponible** (S3b-D1, décision de l'équipe, inscrite dans CLAUDE.md).
+- **Router de santé → repository, sans service** (S3b-D2, validée avec le plan) : un contrôle de santé ne contient aucune règle métier. L'exception est limitée à `/health`.
+- **`connect_timeout=2`** (S3b-D3, proposée par l'agent, approuvée par l'équipe), avec les limites ci-dessus.
+- **Seule `OperationalError` signifie « base indisponible »** (S3b-D4) : une autre erreur, par exemple une requête invalide, remonte telle quelle et n'est pas masquée en 503. Cette règle vaut pour le `SELECT 1` de `/health` ; pour les routes de F1, l'ensemble exact des exceptions à traduire en 503 reste à définir (ADR-004, « Suites à réaliser en F1 »).
+- **Backend `unhealthy` si la base est indisponible** (S3b-D6, décision de l'équipe).
+- **`start_period` (10 s) inchangé :** le backend était `healthy` en 6 s au démarrage mesuré le 2026-12-16.
+
 ## Dépannage
 
 | Symptôme | Cause probable | Solution |
@@ -141,6 +200,9 @@ docker compose exec backend alembic current
 | `port is already allocated` | 8000 ou 8080 déjà pris | Changer `BACKEND_PORT` ou `FRONTEND_PORT` dans `.env`. |
 | Le backend reste en `Created` | La base n'est pas encore saine | Attendre, ou lire `docker compose logs db`. |
 | Le backend reste en `starting` ou passe `unhealthy` | `/health` ne répond pas | `docker compose logs backend`, puis `docker inspect ... .State.Health` (voir ci-dessus). |
+| `/health` répond 503 `{"status":"degraded","database":"unavailable"}` et le backend est `unhealthy` | La base est arrêtée ou injoignable (comportement voulu, S3b-D6) | `docker compose ps db`, `docker compose logs db`, puis `docker compose start db`. Le backend redevient sain sans redémarrage. |
+| `/health` met longtemps à répondre | Résolution DNS lente, ou base figée (`pause`) : non bornés par `connect_timeout` | `docker compose ps db` (état `paused` ?), puis `docker compose unpause db` le cas échéant (commande non exécutée pendant S3b : le cas « base figée » n'a pas été testé). |
+| `test_connexion_a_un_hote_muet_echoue_en_temps_borne` échoue avec « erreur d'origine … au lieu de psycopg.errors.ConnectionTimeout » | L'adresse de test `192.0.2.1` n'est pas ignorée mais **refusée** : poste sans route réseau (hors ligne), ou réseau qui répond « unreachable » pour cette adresse. Le délai de connexion ne peut alors pas être vérifié | Relancer la suite sur un poste avec une route réseau. **Ne pas désactiver le test** (CLAUDE.md) : il échoue volontairement au lieu de passer sans rien prouver (correction I2, seconde revue PR S3b, I-A). |
 | Un test échoue sur un « Warning » | `filterwarnings = error` | Lire l'avertissement ; corriger la cause, ou ajouter une exception ciblée et commentée dans `pytest.ini`. |
 | `Configuration invalide : DATABASE_URL — …` (backend arrêté, code 1) | URL mal formée, mauvais pilote, ou mot de passe avec un caractère spécial | Vérifier `POSTGRES_*` dans `.env`. Le pilote attendu est `postgresql+psycopg://`. |
 | Le backend s'arrête pendant `alembic upgrade head` avec une erreur de connexion | Mot de passe faux : `check_config` vérifie la forme de l'URL, pas la connexion | Vérifier `POSTGRES_PASSWORD`. Si le volume a été créé avec un autre mot de passe, `docker compose down -v` (efface les données). |

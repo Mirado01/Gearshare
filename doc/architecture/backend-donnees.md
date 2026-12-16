@@ -1,6 +1,6 @@
 # Backend : accès aux données, transactions et migrations
 
-État : fin de S3a (2026-12-16). Décisions : [ADR-001](../adr/ADR-001-architecture-trois-services.md) (couches), [ADR-004](../adr/ADR-004-acces-aux-donnees-et-migrations.md) (accès aux données). Notions du cours : séance 3, p. 8 (transactions ACID) ; séance 4, p. 9 (engine, session injectée, Alembic, configuration 12-factor, base de test isolée).
+État : fin de S3b (2026-12-16). Décisions : [ADR-001](../adr/ADR-001-architecture-trois-services.md) (couches), [ADR-004](../adr/ADR-004-acces-aux-donnees-et-migrations.md) (accès aux données). Notions du cours : séance 3, p. 8 (transactions ACID) ; séance 4, p. 9 (engine, session injectée, Alembic, configuration 12-factor, base de test isolée ; couches router / repository) ; p. 18 (healthchecks, « erreur de dépendance »).
 
 ## Vue d'ensemble
 
@@ -11,7 +11,9 @@ flowchart LR
         R["Router"] -->|"SessionDep"| S["Service<br/>(à venir, F1)"]
         S --> REP["Repository<br/>(à venir, F1)"]
         REP --> SES["Session SQLAlchemy<br/>(une par requête)"]
-        CFG["config.get_settings()<br/>(au premier besoin)"] --> ENG["db.get_engine()<br/>pool_pre_ping"]
+        RH["Router santé<br/>GET /health"] -->|"SessionDep<br/>(sans service, S3b-D2)"| REPH["repositories/health.py<br/>SELECT 1"]
+        REPH --> SES
+        CFG["config.get_settings()<br/>(au premier besoin)"] --> ENG["db.get_engine() → creer_engine()<br/>pool_pre_ping, connect_timeout=2"]
         SES --> ENG
     end
     ENG -->|"SQL (psycopg 3)"| DB[("db : PostgreSQL 17<br/>gearshare + gearshare_test")]
@@ -49,6 +51,19 @@ requête HTTP ──> get_db() ouvre une session
 - `pool_pre_ping=True` : une connexion devenue invalide, par exemple après un redémarrage de `db`, est remplacée de façon transparente.
 - `expire_on_commit=False` : les objets restent lisibles après le commit sans nouvelle requête. Avec `SessionDep`, la réponse est validée (`response_model`) **pendant** que la session est encore ouverte, donc avant le commit : une erreur de sérialisation provoque une 500 **et annule l'écriture**. Cela a été constaté par le reviewer lors de sa seconde revue, avec une sonde `/serialisation`.
 
+## Santé de la base (S3b)
+
+- **`app/repositories/health.py` est le premier repository :** `database_is_reachable(session)` exécute `SELECT 1`.
+  - **Base joignable :** renvoie `True`.
+  - **`OperationalError`** (connexion refusée, impossible ou coupée) : fait `session.rollback()` puis renvoie `False`.
+  - **Toute autre erreur** remonte telle quelle (S3b-D4). Par exemple, une transaction déjà en échec à cause d'une requête invalide donne `InternalError`. Elle n'est pas masquée en « base indisponible ».
+- **Pourquoi le `rollback()` (EA-3)** : si la connexion est coupée **après** le début de la transaction, le commit de `get_db` lèverait `PendingRollbackError` (500). Constaté : rouge sans `rollback()` dans `test_depot_annule_la_transaction_si_la_connexion_est_coupee` (`pg_terminate_backend`). Si la connexion est impossible dès le départ, aucune transaction n'a commencé et le commit réussit de toute façon.
+- **`app/routers/health.py`** reçoit la session par `SessionDep` et appelle **directement** le repository, sans service : exception limitée à `/health` (S3b-D2). Base indisponible → `response.status_code = 503`, avec un corps fixe toujours filtré par `response_model` ; OpenAPI déclare 200 et 503.
+- **`creer_engine(url)`** (`app/db.py`) : `create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 2})`, utilisé par `get_engine()` et par les tests.
+  - Le délai borne **uniquement la tentative de connexion TCP** vers une adresse connue.
+  - Il ne borne **ni la résolution DNS** du nom de la base, **ni une requête sur une connexion déjà établie** vers une base figée.
+  - L'URL de l'engine ne change pas : `connect_args` n'y figure pas, donc le garde-fou de la base de test, qui compare des URL, n'est pas affecté.
+
 ## Modèles et migrations
 
 - `app/models/__init__.py` : `Base`, avec une convention de nommage des contraintes (`uq_<table>_<colonne>`, `fk_…`, `ck_…`, `pk_<table>`). Les `downgrade()` peuvent ainsi supprimer une contrainte par son nom. Aucun modèle avant FEATURE-001.
@@ -64,4 +79,6 @@ requête HTTP ──> get_db() ouvre une session
 | Redirection | conftest | `DATABASE_URL` est remplacée par l'URL de test dans le processus pytest : l'application testée suit son chemin normal |
 | Double vérification | fixture `engine`, `alembic_config_pour` | Le garde-fou est repassé sur l'engine réel et avant toute opération Alembic |
 | Migration de la base de test | fixture de session autouse | `upgrade head` avant le premier test |
+| Garde-fou avant toute requête | fixture `client` | Dépend de `engine` : le garde-fou est repassé avant qu'une requête de test touche la base (S3b) |
+| Base injoignable réelle | fixtures `engine_injoignable` (conftest) et `base_injoignable` (`test_health.py`) | `creer_engine` vers `127.0.0.1:1` (port fermé : refus réel, immédiat, sans DNS) ; `dependency_overrides[get_db]` reçoit une **fonction génératrice** `yield from session_scope(...)`, retirée par `pop(get_db, None)` |
 | Remise à zéro entre tests | à venir (FEATURE-001) | `TRUNCATE` des tables métier après chaque test (SOCLE-001, §7) |

@@ -75,6 +75,75 @@ Soulevée par le reviewer [rS3a, I3]. L'entrypoint vérifie toujours la configur
 
 Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="function")`). Avec la portée par défaut de FastAPI 0.168.1, le commit s'exécutait après l'envoi de la réponse. Ce choix technique secondaire, pris par l'agent après la revue, est signalé ici ; détail dans `doc/architecture/backend-donnees.md`.
 
+## Complément S3b — santé de la base (décisions humaines du 2026-12-16)
+
+*Décisions prises lors de la validation du plan S3b ([fiche SOCLE-S3b](../features/SOCLE-S3b-sante-base.md), § 7 et § 8). Mis à jour après l'implémentation (commits `ea8f97a`, `bafc66d`, `f4fdfc9`) avec les vérifications réelles : voir « Vérifications de S3b » ci-dessous et `doc/agent/journal.md`.*
+
+### S3b-D1 — 503 pour une dépendance indisponible (décision humaine)
+
+- **Contexte :** une base injoignable sur `/health` doit donner une réponse claire, jamais une 500 (AC-7). Le 503 ne figurait ni dans CLAUDE.md ni dans le tableau des statuts du cours (p. 4).
+- **Options :**
+  - 503 Service Unavailable ;
+  - 500 : interdit par AC-7 ;
+  - 200 avec `database: "unavailable"` : le healthcheck Docker ne verrait pas la panne.
+- **Décision :** **503** pour une dépendance indisponible, notamment la base sur `/health`. CLAUDE.md est complété dans un commit `docs:` séparé.
+- **Conséquence :** nous étendons la règle du cours (« ne pas laisser une absence de ressource devenir une erreur 500 », p. 5) à une dépendance indisponible. C'est notre décision, pas une consigne du professeur.
+
+### S3b-D3 — Attente de connexion bornée à 2 s (proposée par l'agent, approuvée par nous)
+
+- **Contexte :** sans réglage, psycopg 3.3.10 attend **130 s** une adresse qui ne répond pas (code source lu ; sondes : blocage de plus de 60 s, puis échec en 2,0 à 2,1 s avec le réglage).
+- **Options :**
+  - `connect_timeout=2` ;
+  - rien ;
+  - une variable d'environnement : écartée, aucun besoin de régler cette valeur.
+- **Décision :** `connect_timeout=2` pour l'engine de l'application, par une fonction `creer_engine(url)`. 2 s est le minimum accepté par psycopg. L'engine d'Alembic n'est pas concerné, puisque le backend attend `db: service_healthy`.
+- **Limites, à ne pas perdre de vue :** ce délai borne **uniquement la tentative de connexion TCP** vers une adresse connue. Ce **n'est pas une durée maximale absolue** pour `/health`. Deux cas restent sans limite :
+  - une **résolution DNS** bloquée, que psycopg fait avant ses tentatives ;
+  - une connexion **déjà établie** vers une base **figée**. Ce cas est hors périmètre de S3b, sans mécanisme ajouté.
+
+  De plus, le délai s'applique à **chaque adresse résolue** : si le nom résout vers N adresses, l'attente peut atteindre 2 s × N (revue PR S3b, m2).
+
+### S3b-D2 — Exception aux couches pour `/health` (validée avec le plan le 2026-12-15) [revue PR S3b, m4]
+
+- **Contexte :** CLAUDE.md impose Router → Service → Repository → Model. Un contrôle de santé ne contient aucune règle métier.
+- **Options :**
+  - un service `health` qui ne ferait que relayer l'appel au repository ;
+  - un appel direct du router au repository.
+- **Décision :** le router de `/health` appelle **directement** `repositories/health.py`, sans service.
+- **Portée :** l'exception est **limitée à `/health`**. Toutes les routes des fonctionnalités passent par un service.
+- **Conséquence liée (EA-3) :** le `rollback()` de `database_is_reachable` annule toute l'unité de travail de la requête. Cette fonction ne doit pas être appelée depuis une route qui écrit (docstring de `app/db.py`, revue PR S3b, m3).
+
+### S3b-D6 — Backend `unhealthy` quand la base est indisponible (décision humaine)
+
+- **Contexte :** le healthcheck du backend appelle `/health`. Un 503 le fait échouer.
+- **Options :**
+  - accepter cet effet : `unhealthy` signale honnêtement la panne ;
+  - un healthcheck qui accepte aussi le 503 : l'état Docker serait moins honnête.
+- **Décision :** le backend devient `unhealthy` quand sa base est indisponible et que `/health` répond 503. Docker ne redémarre pas le conteneur ; il repasse `healthy` quand la base revient.
+- **Conséquence pour S4 :** le frontend ne devra pas être bloqué au démarrage par `depends_on: backend: service_healthy` si le backend est temporairement indisponible.
+
+### Vérifications de S3b (2026-12-16, sorties dans le journal)
+
+| Décision | Vérification réelle | Nature |
+|---|---|---|
+| S3b-D1 | `test_health_base_injoignable_retourne_503` (vraie connexion refusée) ; pile réelle après `stop db` : `503` trois fois, aucune ligne 500 dans le journal du backend. CLAUDE.md complété (`f4fdfc9`). | Test automatique + observation |
+| S3b-D3 | Rouge : « connexion toujours en attente après 15 s » ; vert : `test_connexion_a_un_hote_muet_echoue_en_temps_borne` ; mesure directe 2,07 s (`ConnectionTimeout`). | Test automatique. Ne prouve **que** la borne de la tentative TCP |
+| S3b-D4 | `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`. Passé dès la première version : c'est un garde-fou, pas un rouge d'abord. Contre-épreuve : une copie qui intercepte `SQLAlchemyError` le fait échouer (`DID NOT RAISE DBAPIError`). | Test automatique + contre-épreuve |
+| EA-3 (`rollback()`) | Rouge `PendingRollbackError` sans `rollback()`, puis vert (`pg_terminate_backend`). | Test automatique |
+| S3b-D6 | `unhealthy` environ 52 s après `stop db` (`HTTP Error 503`) ; `healthy` environ 4 s après le retour de `db`, sans redémarrage. | **Observation ponctuelle** sur notre poste, pas une garantie de durée |
+
+**Limites constatées ou connues :**
+- sur notre poste, la résolution DNS de `db` arrêtée a échoué en environ 10 ms. Ce n'est pas garanti ailleurs : le DNS n'est pas borné par `connect_timeout` ;
+- une base figée n'est pas traitée : c'est hors périmètre de S3b, par notre décision.
+
+### Suites à réaliser en F1 (revue PR S3b, décisions humaines du 2026-12-16)
+
+- **I1, gestionnaire global `OperationalError` → 503 :**
+  - **Constat :** CLAUDE.md interdit toute 500 pour une dépendance indisponible, et nous conservons cette règle inchangée. Aujourd'hui, seule `/health` traite `OperationalError`. Le reviewer l'a constaté avec une sonde : une route ordinaire qui utilise la base pendant que celle-ci est injoignable renvoie 500.
+  - **Décision :** un **gestionnaire global** d'exception `OperationalError` → **503** avec un **corps fixe**, sans détail interne, et couvert par un **test dédié**, sera implémenté **avec la première route métier de F1**. Il n'est pas implémenté en S3b.
+  - **Réserve, à trancher dans le plan de F1** [seconde revue PR S3b, m-c] : l'ensemble exact des exceptions transformées en 503 reste à définir. Un `OperationalError` générique est trop large : dans psycopg, `DeadlockDetected`, `QueryCanceled`, `SerializationFailure` et `LockNotAvailable` en sont des sous-classes (vérifié par le reviewer), alors qu'elles ne signalent pas une base indisponible. À l'inverse, l'épuisement du pool (`sqlalchemy.exc.TimeoutError`) n'en est pas un et donnerait aujourd'hui une 500 : la décision est à prendre en F1. Pistes à évaluer alors, sans engagement : connexion invalidée, SQLSTATE de classe 08.
+- **m5, journalisation détaillée (dette) :** la cause d'un 503 (base arrêtée, authentification, base absente) n'est pas journalisée côté serveur ; seul le journal d'accès d'uvicorn montre le code. Une journalisation (type de l'exception, jamais renvoyé au client) est reportée à F1.
+
 ## Conséquences générales
 
 - Quatre dépendances d'exécution nouvelles, épinglées après résolution réelle et justifiées dans le message de commit.

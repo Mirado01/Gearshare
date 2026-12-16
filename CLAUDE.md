@@ -34,7 +34,7 @@ Projet de groupe : plateforme de prêt de matériel entre étudiants. Nous somme
 ## API REST
 
 - URL orientées ressources au pluriel (`/items`, `/reservations`), la méthode exprime l'action. Routes littérales avant routes paramétrées. Routers par domaine.
-- Statuts : 200, 201 création, 204 suppression, 400, 401 non authentifié, 403 interdit, 404, 409 conflit métier (ex. créneau pris), 422 donnée invalide. Jamais de 500 pour une ressource absente.
+- Statuts : 200, 201 création, 204 suppression, 400, 401 non authentifié, 403 interdit, 404, 409 conflit métier (ex. créneau pris), 422 donnée invalide, 503 dépendance indisponible (ex. base injoignable sur /health). Jamais de 500 pour une ressource absente ni pour une dépendance indisponible.
 
 ## Sécurité
 
