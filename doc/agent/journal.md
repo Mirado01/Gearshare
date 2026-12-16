@@ -715,3 +715,14 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - `start_period` (10 s) n'est pas modifié : backend `healthy` en 6 s.
 - **Aucune suppression de volume.** CLAUDE.md n'est pas modifié (commit 2b à venir).
 - **STOP :** validation humaine attendue avant le commit 2b.
+
+## 2026-12-16 — S3b, commit 2b : statut 503 dans CLAUDE.md
+
+- **Prompt :** nous validons le commit 2 (`bafc66d`) et autorisons le commit 2b : seulement `CLAUDE.md`, avec la formulation exacte que nous avons fournie, sans toucher aux autres règles. Pas de commit 3, pas de S4.
+- **Message précédent sans consigne :** un message de notre part ne contenait que le compte rendu de l'agent, recopié. L'agent ne l'a pas pris pour une autorisation et a redemandé une validation explicite avant le commit 2b.
+- **Modification réelle :** une seule ligne, `CLAUDE.md:37` (section « API REST »).
+  - **Avant :** « … 422 donnée invalide. Jamais de 500 pour une ressource absente. »
+  - **Après :** « … 422 donnée invalide, 503 dépendance indisponible (ex. base injoignable sur /health). Jamais de 500 pour une ressource absente ni pour une dépendance indisponible. »
+- **Formulation reprise exactement de notre message**, donc `/health` sans backticks, alors que le texte proposé dans la fiche (§ 7) en avait.
+- **Décision appliquée :** S3b-D1, reconfirmée par nous le 2026-12-16.
+- **STOP :** validation humaine attendue avant le commit 3 (runbook, architecture, ADR-004).
