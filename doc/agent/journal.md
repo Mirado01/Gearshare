@@ -1026,3 +1026,19 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `docker compose up --build -d` puis `curl localhost:8080/health` → `{"status":"ok"} 200`.
   - La variable absente n'a été vérifiée que par pytest, pas sur le conteneur.
 - **Non fait :** aucun commit de l'étape 2 (autorisation attendue) ; étapes 3 à 7 non commencées.
+
+## 2026-12-16 — S4 : étapes 3 à 5 (commits autorisés par nous pour chaque étape après ses tests)
+
+- **Étape 2 commitée :** `286de71` (`feat(frontend): configuration BACKEND_URL`), avec notre autorisation. Nous avons aussi autorisé les commits des étapes 3 à 5 après leurs tests et vérifications ; aucun push ni merge.
+- **Étape 3 (TDD) :**
+  - Écrits d'abord : `tests/conftest.py` (seul le transport est simulé, `BACKEND_URL=http://backend-simule.test:8000`, garde *autouse* qui fait échouer tout appel non simulé) et `tests/test_accueil.py` (AC-11, délai, redirections, santé avec simulation hostile).
+  - **Rouge :** chargement de `conftest.py` impossible, `ModuleNotFoundError: No module named 'app.api_client'`. Comme à l'étape 2, le rouge est global.
+  - **Code :**
+    - `app/api_client.py` : `get_transport`, `construire_client` (délai 5, `follow_redirects=False`), dépendance `yield`, `verifier_api` ;
+    - templates `base.html` et `accueil.html` ;
+    - `GET /` en `def` avec `TemplateResponse(request, …)` ;
+    - `jinja2==3.1.6` ajouté ; `httpx2==2.18.1` déplacé de `requirements-dev.txt` vers `requirements.txt`.
+  - **Vert :** `16 passed in 0.20s`.
+  - `pip check` → `No broken requirements found.` ; Jinja2 3.1.6 et MarkupSafe 3.0.4 installés.
+  - **Pile réelle :** `curl localhost:8080/` → 200, avec la ligne `<p>État du service : API disponible.</p>`.
+  - **État intermédiaire connu (plan, m5) :** un backend arrêté donnerait une 500 jusqu'à l'étape 4.

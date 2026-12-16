@@ -1,13 +1,20 @@
 """Point d'entrée du frontend GearShare (application distincte du backend).
 
 Le frontend présente les pages et appelle l'API REST ; il ne lit jamais la base
-(cours, séance 4, §5.1, p. 8). Les pages et le client d'API arrivent aux étapes
-suivantes de PLAN-SOCLE-S4.
+(cours, séance 4, §5.1, p. 8). Rendu serveur avec Jinja2 (séance 4, §5.2, p. 8).
 """
 
-from fastapi import FastAPI
+from pathlib import Path
+
+import httpx2
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from app.api_client import get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
 @app.get("/health")
@@ -18,3 +25,13 @@ async def health() -> dict[str, str]:
     le pool de threads est occupé par des appels vers un backend figé (T9).
     """
     return {"status": "ok"}
+
+
+@app.get("/", response_class=HTMLResponse)
+def accueil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> HTMLResponse:
+    """Page d'accueil : l'état de l'API vient d'un appel HTTP au backend (AC-11).
+
+    `def` : le client synchrone s'exécute dans le pool de threads (T9).
+    """
+    verifier_api(api)
+    return templates.TemplateResponse(request, "accueil.html", {})
