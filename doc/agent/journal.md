@@ -764,3 +764,31 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - **m1 à m6 :** à corriger (m5 noté comme dette pour F1) ; **m7 :** rien à changer.
 - **Fait à cette étape :** la revue et nos décisions sont enregistrées. Aucune correction, aucun code, test, CLAUDE.md ni configuration modifiés.
 - **STOP :** notre accord est attendu avant la correction I2.
+
+## 2026-12-16 — S3b, correction I2 : vérifier le type du timeout de connexion
+
+- **Prompt :** correction I2 seulement. Inspecter la structure réelle de l'exception psycopg 3.3.10 ; exiger un `ConnectionTimeout` ; rouge si possible, puis vert ; ni code de production, ni CLAUDE.md, ni documents d'architecture ou décisions ; I1, I3 et les mineurs ne sont pas traités.
+- **Inspection** (`run --no-deps -e DATABASE_URL=...@192.0.2.1:5432/...`, chemin `get_engine()` du test) :
+  - durée 2.03 s ;
+  - `sqlalchemy.exc.OperationalError`, dont `e.orig` est de type `psycopg.errors.ConnectionTimeout` ;
+  - MRO : `psycopg.errors.ConnectionTimeout`, `psycopg.OperationalError`, `psycopg.DatabaseError`, `psycopg.Error`, `builtins.Exception` ;
+  - `isinstance(e.orig, psycopg.errors.ConnectionTimeout)` vaut `True` ;
+  - `psycopg.ConnectionTimeout` n'existe pas au niveau du paquet : la classe est dans `psycopg.errors` ;
+  - `sqlstate` vaut `None` ; message « connection timeout expired ».
+  - **Comparaison avec une adresse refusée** (`127.0.0.1:1`) : 0.02 s, `psycopg.OperationalError`, `ConnectionTimeout ? False`.
+- **Assertion retenue :**
+  - le sous-processus affiche `isinstance(erreur.orig, psycopg.errors.ConnectionTimeout)`, le nom qualifié de la classe et la durée ;
+  - le test exige `True`, avec un message qui nomme la classe reçue, et garde `durée < 5`.
+
+  C'est une vérification par la classe, ni par le message ni par une seule mesure de durée.
+- **Rouges** (copies montées en lecture seule, dépôt inchangé) :
+  - **A, assertion volontairement fausse** (`== "False"`) : `AssertionError: erreur d'origine psycopg.errors.ConnectionTimeout au lieu de psycopg.errors.ConnectionTimeout …`, `assert 'True' == 'False'`, `1 failed in 3.08s`. Le message est trompeur dans ce cas artificiel, puisqu'il suppose qu'on attend `True`.
+  - **B, réseau qui refuse l'adresse** (URL remplacée par `127.0.0.1:1`) :
+    - **ancien test** : `PASSED`, `1 passed in 0.91s`. Le faux vert relevé par I2 est reproduit ;
+    - **nouveau test** : `AssertionError: erreur d'origine psycopg.OperationalError au lieu de psycopg.errors.ConnectionTimeout …`, `assert 'False' == 'True'`, `1 failed in 0.94s`.
+- **Vert :**
+  - test ciblé : `1 passed in 3.11s` ;
+  - suite complète : `44 passed in 8.65s` ; ordre inverse : `44 passed in 8.47s`.
+- **Contre-épreuve :** avec `db.py` sans `connect_args`, monté en lecture seule, le résultat est `Failed: connexion toujours en attente après 15 s …`, `1 failed in 15.20s`. Le test détecte toujours l'absence de délai.
+- **Limite restante :** sur un réseau qui refuse `192.0.2.1`, le test **échoue** de façon explicite, au lieu de passer à tort. Il faudrait alors une autre adresse muette ; aucune n'est garantie partout.
+- **Fichiers modifiés :** `backend/tests/test_db.py` (ce test seulement) et ce journal.
