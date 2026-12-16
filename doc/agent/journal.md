@@ -545,3 +545,35 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
   - `docker compose config -q` OK ; pile saine ;
   - `git diff --check main...HEAD` : aucune erreur.
 - **STOP :** en attente de notre relecture humaine. La décision I4 (deux critères complémentaires) reste ouverte, ainsi que la question I2 (cause du volume vide).
+
+## 2026-12-16 — S3a : décisions humaines après la seconde revue, test m2
+
+- **Prompt (décisions de l'équipe) :**
+  1. Nous approuvons AC-4 et AC-10 comme critères complémentaires, distincts des exigences du professeur.
+  2. Nous demandons le test m2 s'il est robuste et simple ; sinon, expliquer avant de l'ajouter.
+  3. m5 n'est pas implémenté.
+  4. La cause du volume vide est conservée explicitement comme inconnue.
+  5. Suite, diff, Git, review et journal à vérifier et mettre à jour.
+
+  Ne pas fusionner, ne pas commencer S3b.
+- **Première approche m2, écartée par l'agent (non commitée) :** parcourir `app.routes` et l'arbre `dependant.dependencies` de FastAPI.
+  - Une sonde a d'abord échoué par erreur de l'agent : `ModuleNotFoundError: No module named 'app'`, script lancé sans `PYTHONPATH=/app`. Corrigé en relançant avec `PYTHONPATH`.
+  - La sonde corrigée montrait `scope=None` pour un `Depends(get_db)` direct ou indirect, et `scope=function` pour `SessionDep`.
+  - Rouge, puis vert (`2 passed`).
+  - **Mais la contre-épreuve a échoué :** une copie de `routers/health.py` avec `Depends(get_db)`, montée dans un conteneur, donnait `2 passed`. Cause constatée : dans FastAPI 0.168.1, les routes de `include_router` apparaissent dans `app.routes` comme `fastapi.routing._IncludedRouter` (classe privée), et non comme `APIRoute`. Le test serait toujours passé sur la vraie application.
+  - Approche jugée fragile, abandonnée avant tout commit.
+- **Approche retenue :** analyse syntaxique avec `ast`. Dans `backend/app`, `get_db` ne doit être référencé que dans `app/db.py`.
+  - Rouge : 2 `NotImplementedError`. Vert : `2 passed`.
+  - Contre-épreuve : la copie fautive fait échouer le test (`routers/health.py:4` et `:15`).
+  - Commit `ba75c9b`.
+- **Documentation :**
+  - fiche : AC-4 et AC-10 marqués validés par nous, avec la décision en § 9 ;
+  - architecture : la règle `SessionDep` est vérifiée par un test ;
+  - revue : section « Décisions humaines après la seconde revue », avec m5 non implémenté et la cause du volume vide **inconnue**.
+- **Vérification :**
+  - `38 passed in 5.00s` ; `38 passed in 5.17s` en ordre inverse ; `38 passed in 5.48s` après les modifications de documentation ;
+  - `docker compose config -q` OK ;
+  - `git diff --check` sans erreur ;
+  - `33 files changed, 2873 insertions(+), 80 deletions(-)` par rapport à `main`, avant ce commit de documentation.
+- **Cause du volume trouvé vide à 08:39 UTC : toujours inconnue.**
+- **STOP :** en attente de notre validation humaine finale et de la décision de fusion.

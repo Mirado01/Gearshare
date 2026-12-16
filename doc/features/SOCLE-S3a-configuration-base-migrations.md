@@ -41,7 +41,7 @@ Les AC ci-dessous sont ceux de SOCLE-001 qui relèvent de S3a. Les ajouts sont d
 - **Then :** le processus s'arrête avec le code 1 et affiche un message d'une ligne qui nomme la variable, sans trace de pile.
 - **[critère complémentaire, proposé par l'agent, accepté par nous le 2026-12-16] Et :** s'il y a plusieurs variables en défaut, une ligne par variable (reformulation de « un message d'une ligne » de SOCLE-001).
 - **[critère complémentaire, proposé par l'agent, accepté par nous le 2026-12-16] Et :** une URL au mauvais pilote (`postgresql://`, `postgresql+psycopg2://`) est traitée comme mal formée, puisque l'application ne pourrait pas l'utiliser.
-- **[critère complémentaire, proposé par l'agent, **pas encore validé explicitement**] Et :** le message n'affiche jamais la valeur reçue (une URL de base contient un mot de passe).
+- **[critère complémentaire, proposé par l'agent, **validé par nous le 2026-12-16** après la seconde revue ; distinct des exigences du professeur] Et :** le message n'affiche jamais la valeur reçue (une URL de base contient un mot de passe).
 
 La partie `JWT_SECRET` de l'AC-4 reste en S5.
 
@@ -60,7 +60,7 @@ La partie `JWT_SECRET` de l'AC-4 reste en S5.
 - **When :** elle s'exécute.
 - **Then :** elle n'utilise que la base de test (`gearshare_test`), migrée jusqu'à `head` au début de la session, et jamais la base de l'application.
 - **Remarque :** cet AC porte sur la suite pytest. Avec notre décision D7 (option b, ADR-004), la commande `docker compose run backend pytest` ne migre pas non plus la base de l'application : l'entrypoint ne migre que pour `uvicorn`.
-- **[critère complémentaire, proposé par l'agent, **pas encore validé explicitement**] Et :** si l'URL de test ne désigne pas une base dont le nom finit par `_test`, ou si elle est identique à `DATABASE_URL`, la suite s'arrête avant le premier test avec un message explicite.
+- **[critère complémentaire, proposé par l'agent, **validé par nous le 2026-12-16** après la seconde revue ; distinct des exigences du professeur] Et :** si l'URL de test ne désigne pas une base dont le nom finit par `_test`, ou si elle est identique à `DATABASE_URL`, la suite s'arrête avant le premier test avec un message explicite.
 
 ### AC-2b — Recréation
 
@@ -124,7 +124,12 @@ Cas à couvrir (CLAUDE.md, rubrique Tests), adaptés à une étape sans route ni
 - **D7 :** option **b**, migrations uniquement lorsque l'entrypoint lance `uvicorn`.
 - **D2 à D6 :** choix proposés acceptés, sous réserve des vérifications prévues.
 
-## 9. Point resté ouvert
+## 9. Point resté ouvert, puis tranché
 
 - Le 2026-12-16 (second prompt), nous avons accepté « les quatre critères complémentaires » que l'agent avait cités dans son résumé : une ligne par variable, mauvais pilote refusé, une seule tête de migration, base de test existante après `down -v`.
 - **L'agent avait mal compté :** la fiche en contient six. Deux ne sont donc pas couverts par cette décision et restent à valider : « le message n'affiche jamais la valeur reçue » (AC-4) et « la suite s'arrête si l'URL de test ne finit pas par `_test` ou est identique à `DATABASE_URL` » (AC-10). Ils restent dans le plan, parce qu'ils découlent de la règle de CLAUDE.md « aucun secret » et du garde-fou de D6 (accepté), mais leur statut de critère attend notre décision.
+- **Décision (2026-12-16, après la seconde revue) :** nous approuvons ces deux critères, conservés comme **critères complémentaires**, distincts des exigences initiales du professeur :
+  - AC-4 : les messages d'erreur n'exposent jamais les valeurs reçues ;
+  - AC-10 : la suite de tests refuse toute base qui n'est pas une base de test distincte de la base applicative.
+
+  Ils sont prouvés par des tests automatiques (`test_check_config_n_affiche_pas_la_valeur_recue[3 cas]`, `test_la_suite_refuse_une_base_qui_n_est_pas_de_test[3 cas]`).

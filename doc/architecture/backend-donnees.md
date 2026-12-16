@@ -44,6 +44,7 @@ requête HTTP ──> get_db() ouvre une session
   - une `HTTPException` levée par la route atteint la dépendance, qui annule la transaction (`test_route_fastapi_valide_ou_annule_selon_la_reponse`) ;
   - avec `SessionDep`, un commit qui échoue (contrainte `UNIQUE` différée) donne une 500 et aucune ligne enregistrée (`test_echec_du_commit_ne_renvoie_pas_de_succes`).
 
+  Cette règle est **vérifiée automatiquement** par `tests/test_architecture.py` (revue PR S3a, m2). Dans `backend/app`, aucun module autre que `app/db.py` ne doit faire référence à `get_db` (import, alias, attribut ou `Depends`). L'analyse est syntaxique, avec le module `ast`. Les tests, eux, peuvent remplacer `get_db`.
   *Une première version de ce document affirmait que le commit précédait la réponse avec `Depends(get_db)` : c'était faux. `TestClient` attend la fin de tout l'appel et ne pouvait pas le montrer.*
 - `pool_pre_ping=True` : une connexion devenue invalide, par exemple après un redémarrage de `db`, est remplacée de façon transparente.
 - `expire_on_commit=False` : les objets restent lisibles après le commit sans nouvelle requête. Avec `SessionDep`, la réponse est validée (`response_model`) **pendant** que la session est encore ouverte, donc avant le commit : une erreur de sérialisation provoque une 500 **et annule l'écriture**. Cela a été constaté par le reviewer lors de sa seconde revue, avec une sonde `/serialisation`.

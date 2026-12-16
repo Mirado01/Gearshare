@@ -226,10 +226,10 @@ Chaque commit contient à la fois les tests et le code : le rouge n'est attesté
 
 ## Points restant à surveiller
 
-1. **Deux critères complémentaires non validés explicitement** (I4) : « la valeur reçue n'est jamais affichée » (AC-4) et « arrêt si l'URL de test n'est pas une base `_test` ou est celle de l'application » (AC-10). Ils sont implémentés et testés.
+1. ~~Deux critères complémentaires non validés explicitement~~ (I4) — *tranché le 2026-12-16 : approuvés, voir « Décisions humaines après la seconde revue »*. : « la valeur reçue n'est jamais affichée » (AC-4) et « arrêt si l'URL de test n'est pas une base `_test` ou est celle de l'application » (AC-10). Ils sont implémentés et testés.
 2. **Cause du volume trouvé vide** le 2026-12-16 à 08:39 UTC : non établie. Les journaux de `db` concernés ont disparu avec les `down -v` autorisés.
 3. **Règle à appliquer dès FEATURE-001 :**
-   - les routes utilisent `SessionDep`, jamais `Depends(get_db)` directement ;
+   - les routes utilisent `SessionDep`, jamais `Depends(get_db)` directement *(vérifié automatiquement depuis `ba75c9b`, `tests/test_architecture.py`)* ;
    - les repositories font `flush()` après une écriture.
 
    Rien ne l'impose encore automatiquement : la relecture devra le vérifier.
@@ -479,6 +479,40 @@ m1 et m8 sont des corrections de documentation à faire dans le même lot. La d�
 - `git diff --stat main...HEAD` : `32 files changed, 2540 insertions(+), 80 deletions(-)` (avant le commit de documentation de cette seconde revue). `git diff --check main...HEAD` : aucune erreur.
 - `grep` dans `backend/app` : la seule occurrence de `Depends(get_db` est la définition de `SessionDep` (avec `scope="function"`) et son commentaire. Un seul `.commit()`, dans `session_scope`.
 - Aucun point critique ouvert. Aucun point important ouvert côté code ; I4 et I2 (cause du volume vide) restent ouverts comme **questions**, pas comme défauts.
+
+---
+
+## Décisions humaines après la seconde revue (2026-12-16) et suites
+
+Ces décisions sont les nôtres. L'agent les a seulement appliquées.
+
+1. **I4 tranché.** Nous approuvons les deux critères complémentaires, conservés comme tels et distincts des exigences initiales du professeur :
+   - AC-4 : les messages d'erreur n'exposent jamais les valeurs reçues ;
+   - AC-10 : la suite refuse toute base qui n'est pas une base de test distincte de la base applicative.
+
+   La fiche (§§ 5 et 9) est mise à jour.
+2. **m2 accepté, à condition d'un test robuste et simple.** Commit `ba75c9b`, `tests/test_architecture.py`, avec deux tests :
+   - un test du détecteur sur un faux paquet : usage direct, alias, attribut, `Depends` ; il ignore `db.py` et les commentaires ;
+   - un test sur le vrai code : `get_db` n'apparaît dans `backend/app` que dans `app/db.py`.
+   - **Première approche écartée par l'agent, non commitée :** parcourir `app.routes` et l'arbre de dépendances de FastAPI. La contre-épreuve l'a fait échouer : une copie de `routers/health.py` avec `Depends(get_db)` donnait `2 passed`. Les routes ajoutées par `include_router` apparaissent dans FastAPI 0.168.1 sous une classe privée `_IncludedRouter`, et non comme `APIRoute`. La vérification dépendait donc d'un détail interne de FastAPI : elle était fragile.
+   - **Approche retenue :** analyse syntaxique (module `ast` de la bibliothèque standard). Elle est indépendante de la mise en forme et de FastAPI.
+   - **Rouge :** 2 `NotImplementedError`.
+   - **Contre-épreuve :** la même copie fautive, montée dans un conteneur sans toucher au dépôt, fait échouer le test sur `routers/health.py:4` (import) et `:15` (`Depends`).
+   - **Limite assumée :** la règle est plus stricte que « les routes ». Aucun code applicatif autre que `db.py` ne peut référencer `get_db`. Un usage légitime futur, s'il en existe un, devra modifier ce test explicitement.
+3. **m5 non implémenté**, sur notre décision : le gain ne justifie pas la complexité. `/%20` et `/a/b` restent acceptés par la configuration.
+4. **Cause du volume trouvé vide** (2026-12-16, 08:39 UTC) : **elle reste inconnue.** Nous la conservons explicitement comme question ouverte. Les journaux de `db` qui auraient pu l'expliquer ont disparu avec les deux `down -v` autorisés, et aucune hypothèse n'a été vérifiée.
+
+### Vérification finale après ces suites (agent, sorties réelles)
+
+- `docker compose run --build --rm backend pytest -q -p no:cacheprovider` : **`38 passed in 5.00s`**.
+- Ordre inverse des fichiers (`test_migrations`, `test_health`, `test_db_guard`, `test_db`, `test_config`, `test_architecture`) : `38 passed in 5.17s`.
+- Diff et état Git : voir le journal (entrée « décisions humaines après la seconde revue »).
+
+### Points encore ouverts
+
+- Cause du volume vide : **inconnue**, voir ci-dessus.
+- Fusion : décision humaine.
+- Aucun point critique ni important ouvert côté code.
 
 ---
 
