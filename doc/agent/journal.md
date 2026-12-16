@@ -748,3 +748,19 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **Erreur de rédaction de l'agent, corrigée avant le commit :** un intitulé « Fil d'Alembic » était impropre ; il est remplacé par « Engine d'Alembic ».
 - **Non fait :** le bloc « ✅ S3b réalisée » du plan (prévu au commit 3 dans le plan), parce que le prompt limitait le commit aux trois documents et au journal. À décider par nous.
 - **Vérifications :** `git diff --check` sans erreur ; aucun fichier hors `doc/` modifié.
+
+## 2026-12-16 — S3b : revue du diff complet et décisions humaines
+
+- **Revue du reviewer** (diff `main...HEAD`, 5 commits) : aucun point critique, 3 importants (I1 à I3), 7 mineurs (m1 à m7), aucune régression sur S1, S2 et S3a. Recopiée telle quelle dans `doc/reviews/PR-SOCLE-S3b-review.md`.
+- **Vérifié par le reviewer en exécutant :**
+  - `44 passed in 8.52s` ; un autre ordre : `23 passed in 4.85s` ;
+  - trois mutations détectées : sans `connect_timeout`, sans `rollback()`, avec `except Exception` ;
+  - une sonde : une route ordinaire avec base injoignable donne `500` (I1).
+- **Vérifié par l'agent :** la commande du healthcheck de `docker-compose.yml` contient bien `urlopen(..., timeout=2)` (m1).
+- **Nos décisions :**
+  - **I1, option A :** règle de CLAUDE.md conservée ; le gestionnaire global `OperationalError` → 503 sera tracé dans le plan et ADR-004, et implémenté avec la première route métier de F1 ;
+  - **I2 :** commit dédié, assertion `ConnectionTimeout` fondée sur la structure réelle de l'exception, rouge puis vert ;
+  - **I3 :** commit documentaire ultérieur ;
+  - **m1 à m6 :** à corriger (m5 noté comme dette pour F1) ; **m7 :** rien à changer.
+- **Fait à cette étape :** la revue et nos décisions sont enregistrées. Aucune correction, aucun code, test, CLAUDE.md ni configuration modifiés.
+- **STOP :** notre accord est attendu avant la correction I2.
