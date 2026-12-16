@@ -6,15 +6,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Annotated
-
 import pytest
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
-from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import SessionDep, get_db, get_engine
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -30,7 +27,8 @@ def _valeurs(engine, table):
 
 
 def test_session_valide_la_transaction_en_cas_de_succes(engine, table_temoin):
-    # Given une table témoin vide et une session obtenue par la dépendance
+    # Given une table témoin vide et une session obtenue par la dépendance (même engine que la fixture)
+    assert get_engine() is engine
     generateur = get_db()
     session = next(generateur)
 
@@ -45,7 +43,8 @@ def test_session_valide_la_transaction_en_cas_de_succes(engine, table_temoin):
 
 
 def test_session_annule_la_transaction_en_cas_d_exception(engine, table_temoin):
-    # Given une session dans laquelle une ligne a été insérée
+    # Given une session dans laquelle une ligne a été insérée (même engine que la fixture)
+    assert get_engine() is engine
     generateur = get_db()
     session = next(generateur)
     session.execute(text(f"INSERT INTO {table_temoin} VALUES ('annulee')"))
@@ -60,23 +59,25 @@ def test_session_annule_la_transaction_en_cas_d_exception(engine, table_temoin):
 
 
 def test_route_fastapi_valide_ou_annule_selon_la_reponse(engine, table_temoin):
-    # Given une petite application dont les routes dépendent de get_db
+    # Given une petite application dont les routes reçoivent la session par SessionDep
     application = FastAPI()
 
     @application.post("/valide", status_code=201)
-    def valide(session: Annotated[Session, Depends(get_db)]):
+    def valide(session: SessionDep):
         session.execute(text(f"INSERT INTO {table_temoin} VALUES ('valide')"))
         return {}
 
     @application.post("/conflit")
-    def conflit(session: Annotated[Session, Depends(get_db)]):
+    def conflit(session: SessionDep):
         session.execute(text(f"INSERT INTO {table_temoin} VALUES ('conflit')"))
         raise HTTPException(status_code=409, detail="conflit")
 
     with TestClient(application) as client:
         # When la route réussit
         reponse = client.post("/valide")
-        # Then la ligne est déjà validée quand la réponse arrive
+        # Then la ligne est validée
+        # (TestClient attend la fin de tout l'appel : ce test ne dit PAS si le commit précède
+        #  la réponse ; c'est test_echec_du_commit_ne_renvoie_pas_de_succes qui le montre)
         assert reponse.status_code == 201
         assert _valeurs(engine, table_temoin) == ["valide"]
 
@@ -85,6 +86,42 @@ def test_route_fastapi_valide_ou_annule_selon_la_reponse(engine, table_temoin):
         # Then l'exception atteint la dépendance : l'insertion est annulée
         assert reponse.status_code == 409
         assert _valeurs(engine, table_temoin) == ["valide"]
+
+
+@pytest.fixture
+def table_unicite_differee(engine):
+    """Table réelle dont la contrainte UNIQUE n'est vérifiée qu'au COMMIT (DEFERRABLE INITIALLY DEFERRED)."""
+    nom = "temoin_unicite_differee"  # constante du test, jamais une entrée utilisateur
+    with engine.begin() as connexion:
+        connexion.execute(text(f"DROP TABLE IF EXISTS {nom}"))
+        connexion.execute(
+            text(
+                f"CREATE TABLE {nom} (valeur text NOT NULL, "
+                f"CONSTRAINT uq_{nom}_valeur UNIQUE (valeur) DEFERRABLE INITIALLY DEFERRED)"
+            )
+        )
+    yield nom
+    with engine.begin() as connexion:
+        connexion.execute(text(f"DROP TABLE IF EXISTS {nom}"))
+
+
+def test_echec_du_commit_ne_renvoie_pas_de_succes(engine, table_unicite_differee):
+    # Given une route qui écrit un doublon : rien n'échoue avant le commit (contrainte différée)
+    application = FastAPI()
+
+    @application.post("/doublon", status_code=201)
+    def doublon(session: SessionDep):
+        session.execute(text(f"INSERT INTO {table_unicite_differee} VALUES ('a'), ('a')"))
+        return {}
+
+    # When la requête est traitée et que le commit échoue
+    with TestClient(application, raise_server_exceptions=False) as client:
+        reponse = client.post("/doublon")
+
+    # Then le client ne reçoit pas un succès pour une écriture non validée, et rien n'est enregistré
+    # (revue PR S3a, C1 : avec la portée par défaut, la réponse 201 partait avant le commit)
+    assert reponse.status_code == 500
+    assert _valeurs(engine, table_unicite_differee) == []
 
 
 def test_la_session_de_l_application_vise_la_base_de_test():
