@@ -1056,3 +1056,27 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **Vert :** `30 passed in 0.52s`.
   - Le premier texte de la page 503 était maladroit. Reformulé : « GearShare : service momentanément indisponible ». Suite relancée : `30 passed in 0.50s`.
   - Vérifications réelles reportées à l'étape 5, comme le prévoit le plan.
+- **Étape 4 commitée :** `1b646e3` (`feat(frontend): page d'erreur si backend indisponible`).
+- **Étape 5 :**
+  - `docker-compose.yml` : healthcheck du frontend (T6, qui n'appelle jamais le backend) et `depends_on: backend: condition: service_started` (S4-D1) ; `docker compose config --quiet` → OK.
+  - Pas de test pytest (infrastructure). Vérification réelle, sans aucune commande destructive (sorties réelles) :
+    1. **AC-1, vérification partielle** (dépôt de travail et volumes existants, pas un clone propre ; complétée en S5) : `docker compose up --build -d --wait` → db, backend, frontend `Healthy`. `docker inspect` par service : `healthy` ×3. Le « code 0 » affiché par la commande était celui de `tail` ; il n'a pas servi de preuve.
+    2. **AC-11 :**
+       - `curl localhost:8080/` → 200, `<p>État du service : API disponible.</p>` ;
+       - le journal du backend montre `172.24.0.3:48828 - "GET /health HTTP/1.1" 200 OK`, et 172.24.0.3 est l'adresse du conteneur frontend ;
+       - `pip list` du frontend : ni psycopg ni sqlalchemy.
+       - **Erreur de méthode de l'agent, détectée et corrigée :** `docker compose config frontend` affiche aussi les services dont le frontend dépend (depuis `depends_on`). Les `DATABASE_URL` et `POSTGRES_*` listés étaient ceux de `backend` et `db` (valeurs de démonstration de `.env.example`). Contrôle refait par `docker compose exec frontend env` : seule `BACKEND_URL=http://backend:8000` est présente.
+    3. **AC-12 et indépendance :**
+       - `docker compose stop backend` → `curl /` 503, page « GearShare : service momentanément indisponible », sans trace de pile ;
+       - frontend relevé toutes les 10 s de t+0 à t+70 s : `healthy FailingStreak=0`, `/health` → 200 ;
+       - `docker compose ps -a` : backend `Exited (0)`, frontend `Up (healthy)` ;
+       - journal du frontend : `backend indisponible : ConnectError` ;
+       - `docker compose start backend`.
+    4. **D3 a :** `docker compose stop db` → `curl /` 503 (page 503), journal `backend indisponible : statut 503` ; `docker compose start db` → retour à 200.
+    5. **Délai et backend figé :**
+       - `docker compose pause backend` → `GET /` 503 en 5,28 s ; cinq `GET /` concurrents → 503 en 5,12 à 5,15 s ;
+       - pendant la pause, `/health` du frontend → 200 en 0,0037 s, frontend `healthy FailingStreak=0` ;
+       - journal : 6 × `ReadTimeout` (et la ligne `statut 503` du point 4) ;
+       - `unpause` → 200.
+    6. **D1 a :** après `docker compose stop`, `docker compose up -d frontend` a démarré aussi le backend (`backend running`), puis `up -d --wait` → trois `healthy`.
+  - Aucun comportement contraire à la fiche : le point d'arrêt n° 4 du plan n'a pas été déclenché.
