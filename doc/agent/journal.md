@@ -1214,3 +1214,33 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **Code :** `app/security/__init__.py` ; `app/security/passwords.py` avec `hash_password`, `verify_password` et l'exception `HacheIllisible`. Seule `VerifyMismatchError` donne `False`, interceptée avant `VerificationError`, dont elle hérite. Le message de `HacheIllisible` est fixe.
   - **Vert :** `63 passed in 16.27s`.
   - **Vérification réelle :** pour les deux hachés illisibles, la trace complète, cause d'argon2 comprise, ne contient pas le haché (`False`, `False`).
+- **Étape 2 commitée :** `2fb1f38`.
+
+## 2026-12-16 — S5 : étape 3 (jetons JWT)
+
+- **Tests d'abord :** `backend/tests/test_tokens.py`, 14 cas.
+  - AC-14 : le sujet est retrouvé ; `exp - iat` égale la durée configurée, lue dans la charge utile par `jwt.decode` avec la même clé.
+  - AC-15 : 7 valeurs, chacune avec sa cause vérifiée par `__cause__` :
+    - expiré, fabriqué dans le test (T4) ;
+    - signature altérée au milieu ;
+    - charge utile modifiée avec la signature d'origine ;
+    - autre clé ;
+    - deux jetons malformés ;
+    - `alg: none`.
+
+    Les cas altérés partent d'un jeton témoin, d'abord accepté.
+  - Autres cas : claims manquants (`sub`, `exp`, `iat`) ; charge utile limitée à `sub`, `exp` et `iat` ; sujet entier (`TypeError`) ou vide (`ValueError`).
+- **Rouge 1, global :** `ModuleNotFoundError: No module named 'jwt'`. Dépendance `PyJWT==2.15.1` ajoutée seule ; `pip check` → `No broken requirements found.`
+- **Rouge 2, global :** `ModuleNotFoundError: No module named 'app.security.tokens'`.
+- **Code :** `app/security/tokens.py`.
+  - `create_access_token` exige un sujet en chaîne non vide.
+  - `decode_access_token` accepte le seul algorithme `HS256`, avec `require` sur `exp`, `iat` et `sub`. Aucune tolérance d'horloge.
+  - Toute `PyJWTError` devient `InvalidAccessToken`, par `raise … from`.
+  - La clé et la durée viennent de `get_settings()`.
+- **Vert :** `77 passed in 16.30s`.
+- **Vérification complémentaire, par mutation** (initiative de l'agent, non prévue au plan). Trois protections ont été retirées, une à la fois, par `sed` dans des conteneurs jetables ; le dépôt n'a pas été modifié (`git status` vérifié).
+  - Sans `require` → `3 failed, 11 passed`.
+  - Avec `none` ajouté aux algorithmes → `1 failed, 13 passed`.
+  - Sans `from erreur` → `10 failed, 4 passed`.
+
+  Les tests échouent donc bien quand la règle est cassée (cours p. 6).
