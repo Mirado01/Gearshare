@@ -726,3 +726,25 @@ scope='function' + HTTPException: 409 ['rollback:HTTPException']
 - **Formulation reprise exactement de notre message**, donc `/health` sans backticks, alors que le texte proposé dans la fiche (§ 7) en avait.
 - **Décision appliquée :** S3b-D1, reconfirmée par nous le 2026-12-16.
 - **STOP :** validation humaine attendue avant le commit 3 (runbook, architecture, ADR-004).
+
+## 2026-12-16 — S3b, commit 3 : documentation (runbook, architecture, ADR-004)
+
+- **Prompt :**
+  - mettre à jour seulement `doc/runbook.md`, le document d'architecture existant et ADR-004 (dont le chemin réel est `doc/adr/ADR-004-acces-aux-donnees-et-migrations.md` : il n'existe pas de dossier `doc/decisions/`) ;
+  - n'y mettre que des résultats réellement vérifiés, en distinguant exigences, critères complémentaires et limites ;
+  - aucune modification de code, de test, de configuration ou de CLAUDE.md ;
+  - ensuite, faire relire par le reviewer le diff S3b complet depuis `main`, sans corriger automatiquement ses remarques.
+- **`doc/runbook.md` :**
+  - état S3b ; corps de `/health` ; chargement de `.env` pour `BACKEND_PORT` ;
+  - nouvelle section « Santé de l'API et de la base (S3b) » :
+    - tableau des exigences (AC-6, AC-7, AC-8) ;
+    - critères complémentaires approuvés (corps fixe ; tentative TCP bornée, mesurée à 2,07 s) ;
+    - limites (DNS, base figée, engine d'Alembic) ;
+    - healthcheck et S3b-D6, avec les **observations ponctuelles** du 2026-12-16 présentées comme telles (503 en environ 10 ms, `unhealthy` environ 52 s après `stop db`, `healthy` environ 4 s après le retour de `db`, sans redémarrage) ;
+    - procédure non destructive et consigne pour S4 ;
+  - choix techniques de S3b ; deux lignes de dépannage. La commande `docker compose unpause db` y est marquée « non exécutée pendant S3b ».
+- **`doc/architecture/backend-donnees.md` :** état S3b, diagramme (router santé, repository, `creer_engine`), section « Santé de la base (S3b) », deux lignes au tableau des tests.
+- **ADR-004 :** note du complément S3b mise à jour, et tableau « Vérifications de S3b ». Pour chaque décision, il indique s'il s'agit d'un test automatique ou d'une observation ponctuelle.
+- **Erreur de rédaction de l'agent, corrigée avant le commit :** un intitulé « Fil d'Alembic » était impropre ; il est remplacé par « Engine d'Alembic ».
+- **Non fait :** le bloc « ✅ S3b réalisée » du plan (prévu au commit 3 dans le plan), parce que le prompt limitait le commit aux trois documents et au journal. À décider par nous.
+- **Vérifications :** `git diff --check` sans erreur ; aucun fichier hors `doc/` modifié.

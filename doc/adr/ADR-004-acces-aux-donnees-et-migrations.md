@@ -77,7 +77,7 @@ Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="funct
 
 ## Complément S3b — santé de la base (décisions humaines du 2026-12-16)
 
-*Décisions prises lors de la validation du plan S3b ([fiche SOCLE-S3b](../features/SOCLE-S3b-sante-base.md), § 7 et § 8). L'implémentation n'est pas encore faite : ce complément sera mis à jour avec les vérifications réelles au commit de documentation de S3b.*
+*Décisions prises lors de la validation du plan S3b ([fiche SOCLE-S3b](../features/SOCLE-S3b-sante-base.md), § 7 et § 8). Mis à jour après l'implémentation (commits `ea8f97a`, `bafc66d`, `f4fdfc9`) avec les vérifications réelles : voir « Vérifications de S3b » ci-dessous et `doc/agent/journal.md`.*
 
 ### S3b-D1 — 503 pour une dépendance indisponible (décision humaine)
 
@@ -109,6 +109,20 @@ Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="funct
   - un healthcheck qui accepte aussi le 503 : l'état Docker serait moins honnête.
 - **Décision :** le backend devient `unhealthy` quand sa base est indisponible et que `/health` répond 503. Docker ne redémarre pas le conteneur ; il repasse `healthy` quand la base revient.
 - **Conséquence pour S4 :** le frontend ne devra pas être bloqué au démarrage par `depends_on: backend: service_healthy` si le backend est temporairement indisponible.
+
+### Vérifications de S3b (2026-12-16, sorties dans le journal)
+
+| Décision | Vérification réelle | Nature |
+|---|---|---|
+| S3b-D1 | `test_health_base_injoignable_retourne_503` (vraie connexion refusée) ; pile réelle après `stop db` : `503` trois fois, aucune ligne 500 dans le journal du backend. CLAUDE.md complété (`f4fdfc9`). | Test automatique + observation |
+| S3b-D3 | Rouge : « connexion toujours en attente après 15 s » ; vert : `test_connexion_a_un_hote_muet_echoue_en_temps_borne` ; mesure directe 2,07 s (`ConnectionTimeout`). | Test automatique. Ne prouve **que** la borne de la tentative TCP |
+| S3b-D4 | `test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite`. Passé dès la première version : c'est un garde-fou, pas un rouge d'abord. Contre-épreuve : une copie qui intercepte `SQLAlchemyError` le fait échouer (`DID NOT RAISE DBAPIError`). | Test automatique + contre-épreuve |
+| EA-3 (`rollback()`) | Rouge `PendingRollbackError` sans `rollback()`, puis vert (`pg_terminate_backend`). | Test automatique |
+| S3b-D6 | `unhealthy` environ 52 s après `stop db` (`HTTP Error 503`) ; `healthy` environ 4 s après le retour de `db`, sans redémarrage. | **Observation ponctuelle** sur notre poste, pas une garantie de durée |
+
+**Limites constatées ou connues :**
+- sur notre poste, la résolution DNS de `db` arrêtée a échoué en environ 10 ms. Ce n'est pas garanti ailleurs : le DNS n'est pas borné par `connect_timeout` ;
+- une base figée n'est pas traitée : c'est hors périmètre de S3b, par notre décision.
 
 ## Conséquences générales
 
