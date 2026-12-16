@@ -539,7 +539,7 @@ docker inspect --format '{{.State.Health.Status}}' $(docker compose ps -q backen
 | `4a85eee` | Correction I2 : le test exige `psycopg.errors.ConnectionTimeout` |
 | `a3c586b` | Documentation : I1, I3, m1 à m6 |
 | `4eaf257` | Seconde revue, m-a et m-b : test du délai sans variable `PG*` héritée, message clair si la connexion réussit |
-| *(commit suivant)* | Seconde revue : documentation (I-A, I-B, m-c, m-d, m-f, m-g) |
+| `829550f` | Seconde revue : documentation (I-A, I-B, m-c, m-d, m-f, m-g) |
 
 **Vérifié :**
 - **Suite :** `44 passed`, dans deux ordres de fichiers.

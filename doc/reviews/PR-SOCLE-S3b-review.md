@@ -271,7 +271,7 @@ Les mineurs peuvent suivre ou être notés comme dette documentée.
 | `4a85eee` | test : vérifier le type du timeout de connexion (I2) |
 | `a3c586b` | docs : compléter le bilan et les suites de S3b (I1, I3, m1 à m6) |
 | `4eaf257` | test : isoler le test du délai des variables PG* et clarifier le cas « connecté » (seconde revue, m-a et m-b) |
-| *(commit suivant)* | docs : seconde revue et suites (I-A, I-B, m-c, m-d, m-f, m-g) |
+| `829550f` | docs : seconde revue et suites (I-A, I-B, m-c, m-d, m-f, m-g) |
 
 ### Suites de la seconde revue
 

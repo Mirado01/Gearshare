@@ -870,7 +870,7 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Erreur de l'agent, corrigée avant présentation :** le premier message d'échec m-a affichait l'adresse tirée de `URL_BASE_MUETTE`. Il aurait été trompeur dans la mutation, qui pointe vers une autre adresse : il a été simplifié.
 - **Validation :** nous avons répondu « oui ». Commit **`4eaf257`** : `test: isoler le test du délai des variables PG* et clarifier le cas « connecté »`.
 
-## 2026-12-16 — S3b, seconde revue, étape 2 : documentation (non commitée, en attente de validation)
+## 2026-12-16 — S3b, seconde revue, étape 2 : documentation (validée et commitée sous `829550f`)
 
 - **I-A :**
   - runbook : une ligne de dépannage pour `test_connexion_a_un_hote_muet_echoue_en_temps_borne` (poste sans route, ou réseau qui refuse `192.0.2.1` ; ne pas désactiver le test) ;
@@ -892,3 +892,11 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Bloc « réalisée » du plan :** `a3c586b`, `4eaf257` et le commit suivant y sont ajoutés.
 - **Inchangé :** les anciennes observations historiques ne sont pas réécrites ; seuls des ajouts marqués sont faits.
 - **STOP :** diff présenté pour validation avant le commit documentaire.
+
+## 2026-12-16 — S3b : report du hash `829550f` (non commité, en attente de validation)
+
+- **Plan et revue PR :** les deux références « *(commit suivant)* » au commit documentaire de la seconde revue sont remplacées par `829550f` (`PLAN-SOCLE-001.md`, bloc « réalisée » ; `PR-SOCLE-S3b-review.md`, tableau des commits).
+- **Journal :** le titre de l'entrée « seconde revue, étape 2 » est actualisé : « validée et commitée sous `829550f` ». Son corps est inchangé, y compris la phrase historique « et le commit suivant » : nous avons décidé de ne pas la modifier.
+- **Portée :** correction documentaire uniquement. Aucune modification du code, des tests ni de la configuration.
+- **Vérification :** `git diff --check` ne signale rien.
+- **Validation :** nous avons validé les trois corrections. STOP : diff final présenté, pas de commit.
