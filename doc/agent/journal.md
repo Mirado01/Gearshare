@@ -1080,3 +1080,10 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
        - `unpause` → 200.
     6. **D1 a :** après `docker compose stop`, `docker compose up -d frontend` a démarré aussi le backend (`backend running`), puis `up -d --wait` → trois `healthy`.
   - Aucun comportement contraire à la fiche : le point d'arrêt n° 4 du plan n'a pas été déclenché.
+- **Étape 5 commitée :** `9ef3eb1`.
+- **Étape 6 (autorisée par nous avec l'étape 7) :**
+  - `doc/architecture/architecture.md` créé : diagrammes des trois services et de la page 503, lien vers `backend-donnees.md` ;
+  - `doc/runbook.md` : état S4, ligne du frontend, tests du frontend, section « Frontend », choix techniques de S4, dépannage ;
+  - `doc/README.md` : lien vers l'architecture ;
+  - plan : § 11 « S4 réalisée » (commits, écarts, constats).
+  - Aucune nouvelle vérification exécutée : la documentation reprend les sorties déjà consignées ci-dessus.

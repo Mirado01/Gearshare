@@ -17,12 +17,12 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
-8. [`architecture/`](architecture/) : [backend, accès aux données et migrations](architecture/backend-donnees.md).
+8. [`architecture/`](architecture/) : [les trois services, page d'accueil et page 503](architecture/architecture.md) (S4) ; [backend, accès aux données et migrations](architecture/backend-donnees.md).
 9. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
 
 ## À venir
 
-- `architecture/` : diagramme des trois services (S4), modèle de données, matrice d'autorisation.
+- `architecture/` : modèle de données, matrice d'autorisation.
 - `user-flows/` : parcours utilisateurs.
 - `retour-experience.md` : bilan honnête de l'usage de l'agent.
 

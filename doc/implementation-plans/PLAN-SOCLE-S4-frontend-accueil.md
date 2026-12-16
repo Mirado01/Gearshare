@@ -232,3 +232,32 @@ Aucune migration : S4 ne touche ni la base ni le backend. Retour arrière : chaq
 ## 10. Hors périmètre
 
 Pages métier, formulaires, authentification (S5, puis F1) ; toute modification du backend ; les commandes du dépôt dans CLAUDE.md (S5).
+
+## 11. S4 réalisée (2026-12-16)
+
+**Commits** sur `chore/socle-s4-frontend` :
+
+| Étape | Commit | Message |
+|---|---|---|
+| Plan | `ced8703` | `docs(s4): plan validé, revue du reviewer et décisions D1 à D5` |
+| 1 | `e282ca9` | `chore(frontend): outillage de test et santé du frontend` |
+| 2 | `286de71` | `feat(frontend): configuration BACKEND_URL` |
+| 3 | `4e1e3e1` | `feat(frontend): client d'API et page d'accueil` |
+| 4 | `1b646e3` | `feat(frontend): page d'erreur si backend indisponible` |
+| 5 | `9ef3eb1` | `chore(compose): healthcheck du frontend et relation avec le backend` |
+| 6 | commit documentaire `docs: architecture des trois services et bilan de S4` (son hash est donné dans la revue de PR et le journal) | |
+
+**Résultat :**
+- suite du frontend : `30 passed` ;
+- AC-11 et AC-12 vérifiés par les tests et sur la pile réelle ;
+- AC-1 **partiellement vérifié** : trois services `healthy` sur le dépôt de travail ; le test depuis un clone propre est prévu en S5.
+
+Sorties réelles dans `doc/agent/journal.md`.
+
+**Écarts et constats par rapport au plan :**
+- **Rouges des étapes 2 et 3 :** le rouge est réel mais global. La collecte échouait (`ImportError`, puis `ModuleNotFoundError` au chargement de `conftest.py`), parce que les modules n'existaient pas encore. Le rouge de l'étape 4 est test par test (`14 failed, 16 passed`).
+- **Cas paramétrés en plus :** `test_page_503_ne_montre_aucun_detail_interne` et `test_indisponibilite_journalisee_sans_corps` couvrent deux causes chacun (exception réseau, corps d'erreur), et `test_check_config_affiche_la_variable_sans_trace_de_pile` couvre la variable absente et la valeur vide. `test_check_config_n_affiche_pas_la_valeur_recue` a été ajouté à l'étape 2, comme pour le backend.
+- **Texte de la page 503 :** reformulé après une première version maladroite. La phrase exigée par AC-12 est inchangée.
+- **Journalisation :** les lignes apparaissent dans `docker compose logs frontend` sans préfixe de niveau. Aucune configuration de `logging` n'est faite : Python utilise son gestionnaire par défaut. Le niveau WARNING est vérifié par le test `caplog`.
+- **Étape 5, point 2 :** `docker compose config frontend` affiche aussi les services dont le frontend dépend. Le contrôle « pas de variable de base » a été refait par `docker compose exec frontend env`. C'est une erreur de méthode de l'agent, corrigée et consignée.
+- **Point d'arrêt n° 4 :** non déclenché, aucun comportement contraire à la fiche.
