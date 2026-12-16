@@ -375,7 +375,7 @@ Branche `chore/socle-s3a-config-db` ; sorties réelles dans `doc/agent/journal.m
 - **AC-4 :** `run -e DATABASE_URL=pas-une-url backend true` produit une ligne et le code 1.
 - **D7 :** `run backend true` ne migre pas.
 - **AC-9 :** `alembic current` donne `0001 (head)` ; l'aller-retour est testé.
-- **AC-10 :** les tests du garde-fou passent, et la base de l'application est restée sans table pendant toute la suite.
+- **AC-10 :** les tests du garde-fou passent, et la base de l'application était encore sans table **après** la suite (vérifié par `\dt`) [revue PR S3a, M3].
 - **AC-2b, deux cycles `down -v` / `up --build -d`** autorisés par nous :
   - la table marqueur a disparu, et seule `alembic_version` reste ;
   - `gearshare_test` existe ;
@@ -384,9 +384,15 @@ Branche `chore/socle-s3a-config-db` ; sorties réelles dans `doc/agent/journal.m
 - **Procédure « créer une migration »** vérifiée réellement : le fichier est généré sur le poste avec l'UID 1000. Le fichier d'essai a été supprimé.
 - **Écarts avec cette section :**
   - `start_period` conservé à 10 s, puisque le backend est sain en 15 à 16 s, construction comprise ;
-  - le `down -v` des prérequis n'a pas été nécessaire avant le commit 3 : la base de test existait déjà, et la cause en est notée dans le journal ;
+  - le `down -v` des prérequis n'a pas été nécessaire avant le commit 3 : la base de test existait déjà. Le volume a été trouvé vide, pour une **cause non établie** (voir le journal) [revue PR S3a, I2] ;
   - `Base` est bien au commit 4a ;
   - aucun autre écart.
+- **Après la review du diff** (`doc/reviews/PR-SOCLE-S3a-review.md`) :
+  - **C1, erreur de l'agent :** la session est désormais injectée par `SessionDep` (`scope="function"`), pour que le commit précède la réponse. Nouveau test : rouge `assert 201 == 500`, puis vert ;
+  - **I1 :** isolation des caches ;
+  - **M5 :** URL sans nom de base refusée ;
+  - corrections de documentation ;
+  - suite finale : **32 passed**.
 
 ---
 
@@ -544,13 +550,13 @@ S'y ajoute un test depuis un clone propre dans un dossier temporaire, avec exact
 | AC-2a Persistance | S1 | Commandes `down`/`up` |
 | AC-2b Recréation et migration | S3a | table témoin, `down -v`, `up`, `alembic current`, `\dt` (seule `alembic_version`) |
 | AC-3 Isolation réseau | S1 | `docker port $(docker compose ps -q db)` vide, résolution de `db` depuis `backend` (commandes) |
-| AC-4 Configuration explicite | S3a, S5 | `test_config_database_url_absente_est_signalee`, `test_config_database_url_invalide_est_signalee`, `test_config_database_url_mauvais_pilote_est_signalee`, `test_check_config_affiche_la_variable_sans_trace_de_pile`, `test_check_config_n_affiche_pas_la_valeur_recue`, `test_settings_jwt_secret_absent_ou_trop_court`, et la commande `run -e DATABASE_URL=pas-une-url` |
+| AC-4 Configuration explicite | S3a, S5 | `test_config_database_url_absente_est_signalee`, `test_config_database_url_invalide_est_signalee` (dont l'URL sans nom de base), `test_config_database_url_mauvais_pilote_est_signalee`, `test_check_config_affiche_la_variable_sans_trace_de_pile`, `test_check_config_n_affiche_pas_la_valeur_recue`, `test_check_config_accepte_une_configuration_valide`, `test_settings_jwt_secret_absent_ou_trop_court`, et la commande `run -e DATABASE_URL=pas-une-url` |
 | AC-5 Aucun secret | S1 | `git check-ignore .env`, relecture de `.env.example` |
 | AC-6 Santé nominale | S2, S3b | `test_health_retourne_200_et_statut_ok`, `test_health_base_disponible_retourne_ok` |
 | AC-7 Base indisponible | S3b | `test_health_base_injoignable_retourne_503` et la commande `stop db` |
 | AC-8 OpenAPI | S2 | `test_openapi_documente_la_route_health` |
 | AC-9 Migrations | S3a | `test_migrations_aller_retour`, `test_une_seule_tete_de_migration` et `alembic current` |
-| AC-10 Base de test | S3a | `test_garde_fou_*` (4 tests), `test_la_suite_refuse_une_base_qui_n_est_pas_de_test`, `test_la_session_de_l_application_vise_la_base_de_test` |
+| AC-10 Base de test | S3a | `test_garde_fou_*` (4 tests), `test_la_suite_refuse_une_base_qui_n_est_pas_de_test`, `test_la_session_de_l_application_vise_la_base_de_test`, `test_alembic_config_pour_refuse_une_base_qui_n_est_pas_de_test` |
 | AC-11 Frontend vers API | S4 | `test_accueil_affiche_api_disponible` et `curl` |
 | AC-12 Backend indisponible | S4 | `test_accueil_backend_injoignable_affiche_page_503`, `test_accueil_backend_en_erreur_500_affiche_page_503` |
 | AC-13 Hachage | S5 | Les 4 tests `test_hash_*` et `test_verify_*` |

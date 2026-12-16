@@ -8,7 +8,7 @@
 flowchart LR
     subgraph backend["conteneur backend"]
         EP["entrypoint.sh<br/>1. check_config<br/>2. alembic upgrade head (si uvicorn)<br/>3. exec uvicorn"]
-        R["Router"] -->|"Depends(get_db)"| S["Service<br/>(à venir, F1)"]
+        R["Router"] -->|"SessionDep"| S["Service<br/>(à venir, F1)"]
         S --> REP["Repository<br/>(à venir, F1)"]
         REP --> SES["Session SQLAlchemy<br/>(une par requête)"]
         CFG["config.get_settings()<br/>(au premier besoin)"] --> ENG["db.get_engine()<br/>pool_pre_ping"]
@@ -38,8 +38,13 @@ requête HTTP ──> get_db() ouvre une session
 ```
 
 - **`get_db` (dans `app/db.py`) est le seul endroit du backend qui appelle `commit()`.** Ni les services ni les repositories ne valident eux-mêmes.
+- **Les routes reçoivent la session par `SessionDep`** (`Annotated[Session, Depends(get_db, scope="function")]`), jamais par `Depends(get_db)` directement. Avec la portée par défaut de FastAPI 0.168.1 (`"request"`), le code qui suit le `yield`, donc le `commit()`, s'exécute **après** l'envoi de la réponse : un commit qui échoue laisserait partir un 201 pour une écriture annulée. Ce défaut a été relevé par le reviewer (revue PR S3a, C1), reproduit, puis corrigé : rouge `assert 201 == 500`, puis vert.
 - **Règle pour les repositories (à appliquer dès FEATURE-001) :** appeler `session.flush()` après une écriture. Une violation de contrainte (`UNIQUE`, `CHECK`, exclusion) lève alors `IntegrityError` **dans le service**, qui peut la traduire en exception métier, puis le router en 409. Sans `flush()`, l'erreur n'apparaîtrait qu'au `commit()` de `get_db`, hors du service.
-- **Constaté avec FastAPI 0.168.1** (`test_route_fastapi_valide_ou_annule_selon_la_reponse`) : le `commit()` a lieu **avant** l'envoi de la réponse, et une `HTTPException` levée par la route atteint bien la dépendance, qui annule la transaction.
+- **Constaté avec FastAPI 0.168.1 :**
+  - une `HTTPException` levée par la route atteint la dépendance, qui annule la transaction (`test_route_fastapi_valide_ou_annule_selon_la_reponse`) ;
+  - avec `SessionDep`, un commit qui échoue (contrainte `UNIQUE` différée) donne une 500 et aucune ligne enregistrée (`test_echec_du_commit_ne_renvoie_pas_de_succes`).
+
+  *Une première version de ce document affirmait que le commit précédait la réponse avec `Depends(get_db)` : c'était faux. `TestClient` attend la fin de tout l'appel et ne pouvait pas le montrer.*
 - `pool_pre_ping=True` : une connexion devenue invalide, par exemple après un redémarrage de `db`, est remplacée de façon transparente.
 - `expire_on_commit=False` : les objets restent lisibles après le commit, ce qui permet de construire la réponse à partir d'eux.
 

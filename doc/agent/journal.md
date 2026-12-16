@@ -408,6 +408,7 @@ alembic==1.20.1 annotated-doc==0.0.7 annotated-types==0.8.0 anyio==4.16.0 click=
 - **Rouge :** `1 failed, 22 passed, 3 errors`. Causes : 4 `NotImplementedError` (3 à la mise en place de la fixture `engine`, 1 dans `get_db`). Les 2 tests EA-2 passaient **déjà** sur le squelette, qui ne lit rien à l'import : ce sont des garde-fous de non-régression, signalés comme tels dans le message de commit.
 - **Vert :** `26 passed in 6.49s`, aucun avertissement.
 - **Constat sur FastAPI 0.168.1** (`test_route_fastapi_valide_ou_annule_selon_la_reponse`, question laissée ouverte par le reviewer au point I4) : la ligne est déjà validée quand la réponse 201 arrive, et une `HTTPException(409)` atteint la dépendance, qui annule l'insertion.
+  > **Annotation ajoutée après la revue PR S3a (point C1) :** la première moitié de ce constat est **fausse**. `TestClient` attend la fin de tout l'appel ASGI, et ce test ne pouvait pas montrer l'ordre entre le commit et l'envoi de la réponse. Avec la portée par défaut, le commit a lieu après l'envoi. Voir l'entrée « revue du diff S3a et corrections ». La seconde moitié (`HTTPException` annulée) est juste.
 
 ### Commit 4a `45d790a` — Alembic
 
@@ -494,3 +495,31 @@ alembic==1.20.1 annotated-doc==0.0.7 annotated-types==0.8.0 anyio==4.16.0 click=
 ### Documentation (commit 5)
 
 Runbook (état S3a, démarrage, migrations, dépannage), `doc/architecture/backend-donnees.md`, section « Commandes du dépôt » de CLAUDE.md, `doc/README.md`, plan (S3a cochée), statut de l'ADR-004.
+
+## 2026-12-16 — S3a : revue du diff et corrections
+
+- **Critique du reviewer** sur `main...chore/socle-s3a-config-db` (2184c8d à 8b5d174) : 1 critique, 4 importants, 9 mineurs. Elle est recopiée dans `doc/reviews/PR-SOCLE-S3a-review.md`. Le reviewer a relancé la suite (`30 passed`) et `docker compose config -q`.
+- **Erreur de l'agent (C1), la plus importante de l'étape :**
+  - le journal (commit 3) et `backend-donnees.md` affirmaient, comme « constaté », que le commit précédait l'envoi de la réponse ;
+  - c'était faux : `TestClient` ne pouvait pas le montrer, et avec la portée par défaut de FastAPI 0.168.1, la sortie de `get_db` s'exécute après l'envoi ;
+  - **reproduction par l'agent avant toute correction** (script jetable dans le scratchpad, monté dans `run --no-deps`) :
+
+```
+FastAPI 0.168.1 | scope par défaut: statut=201 trace=['sortie de la dépendance : échec simulé du commit']
+FastAPI 0.168.1 | scope='function': statut=500 trace=['sortie de la dépendance : échec simulé du commit']
+scope='function' + HTTPException: 409 ['rollback:HTTPException']
+```
+
+  - **correctif `0139797` :**
+    - `SessionDep` (`scope="function"`) ;
+    - test `test_echec_du_commit_ne_renvoie_pas_de_succes`, avec une contrainte `UNIQUE ... DEFERRABLE INITIALLY DEFERRED` : rouge `assert 201 == 500` (`1 failed, 6 passed`), puis vert `31 passed` ;
+    - l'entrée fausse du commit 3 est **annotée**, pas réécrite.
+- **Correctif `6a1152c` (I1, M6) :** `31 passed` dans l'ordre alphabétique, et `18 passed` dans l'ordre `test_migrations`, `test_config`, `test_db`.
+- **Correctif `1b1a164` (M5) :** rouge `Failed: DID NOT RAISE ValidationError` (`1 failed, 7 passed`), puis vert `32 passed in 5.52s`. Commande réelle avec une URL sans nom de base : `Configuration invalide : DATABASE_URL — le nom de la base est absent`, code 1.
+- **Documentation corrigée :** I2, I3, M1 à M4 ; complément C1 dans l'ADR-004 et l'architecture.
+- **État final :**
+  - `up --build -d` (non destructif) : backend `healthy`, `0001 (head)`, `/health` 200 ;
+  - `config -q` : OK ;
+  - `run --rm backend pytest -q` : `32 passed in 5.56s`.
+- **Non fait :** le reviewer n'a pas relu les trois correctifs (signalé dans la revue). S3b n'est pas commencée.
+- **STOP :** en attente de notre relecture humaine. Questions ouvertes : les deux critères complémentaires non validés, et la cause non établie du volume vide.

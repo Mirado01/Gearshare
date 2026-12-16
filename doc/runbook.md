@@ -32,7 +32,7 @@ Si `.env` est absent, Compose s'arrête avec un message explicite :
 Le conteneur lance `backend/entrypoint.sh` :
 
 1. `python -m app.check_config` vérifie la configuration. En cas d'erreur, il affiche une ligne par variable, par exemple `Configuration invalide : DATABASE_URL — valeur mal formée (URL PostgreSQL attendue)`, et s'arrête avec le code 1. La valeur reçue n'est jamais affichée.
-2. `alembic upgrade head` applique les migrations, **seulement si la commande est le serveur** (`uvicorn`) : décision D7 de l'ADR-004. Un `docker compose run backend pytest` ou `... alembic ...` ne migre donc pas la base de l'application.
+2. `alembic upgrade head` applique les migrations, **seulement si la commande est le serveur** (`uvicorn`) : décision D7 de l'ADR-004. L'entrypoint ne migre donc pas automatiquement lors d'un `docker compose run backend pytest`. En revanche, une commande `alembic` lancée à la main (`run backend alembic upgrade head`) agit, elle, sur la base de l'application.
 3. La commande demandée démarre (`uvicorn` par défaut).
 
 `DATABASE_URL` et `TEST_DATABASE_URL` ne figurent pas dans `.env` : Compose les construit à partir de `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_DB`. Le mot de passe ne doit donc contenir ni caractère spécial d'URL (`@ : / % ?`) ni `$`.
@@ -89,11 +89,12 @@ Le schéma de la base n'évolue **que** par des migrations Alembic, relues avant
 docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend \
   alembic revision --rev-id 0002 -m "titre court"
 
-# Appliquer ou défaire à la main, sur la base de l'application
+# Appliquer à la main, sur la base de l'application
 docker compose run --rm backend alembic upgrade head
-docker compose run --rm backend alembic downgrade -1
 docker compose exec backend alembic current
 ```
+
+> **`alembic downgrade` sur la base de l'application est DESTRUCTIF** : il supprime des tables et leurs données. Il demande un accord humain explicite (CLAUDE.md, point d'arrêt 4). Pour vérifier qu'une migration est réversible, on ne l'exécute pas sur la base de l'application : c'est `test_migrations_aller_retour` qui le fait, sur la base de test [revue PR S3a, I3].
 
 - **Numérotation :** `--rev-id` donne un identifiant lisible (`0002`, `0003`…), et le fichier s'appelle `<rev>_<titre>.py`. Il ne doit exister qu'**une seule tête** (`test_une_seule_tete_de_migration`).
 - **Retour arrière :** chaque migration a un `downgrade()` réel. `test_migrations_aller_retour` défait toutes les migrations sur la base de test, vérifie qu'il ne reste aucune table, puis les réapplique.

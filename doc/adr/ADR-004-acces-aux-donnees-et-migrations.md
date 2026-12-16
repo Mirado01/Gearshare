@@ -10,7 +10,7 @@
 
 S3a introduit la base de données dans le backend : configuration, pilote, ORM, migrations et base de test (cours, séance 4, p. 9). Plusieurs choix conditionnent toutes les fonctionnalités suivantes.
 
-Versions relevées le 2026-12-16 avec `pip index versions` dans un conteneur `python:3.12.14-slim` (sortie dans le journal) : `sqlalchemy` 2.1.10 (dernière 2.0.x : 2.0.59), `alembic` 1.20.1, `psycopg` 3.3.10, `psycopg2-binary` 2.9.13, `pydantic-settings` 2.16.4. La compatibilité entre elles n'est **pas encore vérifiée** : elle le sera par une installation réelle au début de l'implémentation.
+Versions relevées le 2026-12-16 avec `pip index versions` dans un conteneur `python:3.12.14-slim` (sortie dans le journal) : `sqlalchemy` 2.1.10 (dernière 2.0.x : 2.0.59), `alembic` 1.20.1, `psycopg` 3.3.10, `psycopg2-binary` 2.9.13, `pydantic-settings` 2.16.4. La compatibilité entre elles n'était **pas encore vérifiée** à la rédaction de cet ADR ; elle l'a été depuis, par une installation réelle (`pip check`, journal du 2026-12-16).
 
 ## D1 — Version de SQLAlchemy (décision humaine)
 
@@ -70,6 +70,10 @@ Soulevée par le reviewer [rS3a, I3]. L'entrypoint vérifie toujours la configur
 **Recommandation de l'agent :** b.
 
 **Décision (humaine, 2026-12-16) : b, migrations uniquement lorsque l'entrypoint lance `uvicorn`.**
+
+## Complément après la revue PR S3a (C1)
+
+Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="function")`). Avec la portée par défaut de FastAPI 0.168.1, le commit s'exécutait après l'envoi de la réponse. Ce choix technique secondaire, pris par l'agent après la revue, est signalé ici ; détail dans `doc/architecture/backend-donnees.md`.
 
 ## Conséquences générales
 
