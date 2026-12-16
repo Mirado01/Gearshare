@@ -1,0 +1,21 @@
+"""Modèles SQLAlchemy (cours, séance 4, p. 9). Aucun modèle avant FEATURE-001 (ADR-002).
+
+Base porte la MetaData lue par Alembic (target_metadata). Sa convention de nommage donne
+à chaque contrainte un nom déterministe : une migration peut alors la supprimer par son nom
+dans downgrade().
+"""
+
+from sqlalchemy import MetaData
+from sqlalchemy.orm import DeclarativeBase
+
+CONVENTION_DE_NOMMAGE = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=CONVENTION_DE_NOMMAGE)

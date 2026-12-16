@@ -3,8 +3,10 @@
 import os
 
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import make_url, text
+from sqlalchemy.exc import OperationalError
 
 from app.main import app
 from tests.db_guard import (
@@ -39,6 +41,22 @@ def pytest_configure(config):
         pytest.exit(f"Base de test refusée : {erreur}", returncode=pytest.ExitCode.USAGE_ERROR)
     memoriser_url_application(url_application)
     os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def base_de_test_migree():
+    """Migre la base de test jusqu'à la tête avant le premier test (AC-10)."""
+    from tests.alembic_helpers import alembic_config_pour
+
+    url_test = os.environ["TEST_DATABASE_URL"]
+    try:
+        command.upgrade(alembic_config_pour(url_test), "head")
+    except OperationalError:
+        pytest.exit(
+            f"Base de test « {make_url(url_test).database} » injoignable ou absente. "
+            "Elle est créée au premier démarrage d'un volume neuf : voir doc/runbook.md.",
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
 
 
 @pytest.fixture(scope="session")
