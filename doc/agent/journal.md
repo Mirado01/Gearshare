@@ -2247,3 +2247,11 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - le clone a été démonté seul, après le garde-fou ; `gearshare running(3)` et `gearshare_pgdata` sont intacts.
 - **Revue de la PR par le `reviewer`** (une passe, `doc/reviews/PR-FEATURE-005-review.md`) : 0 C, 0 I, 3 m, tous sur la documentation, traités. Aucune modification de code.
 - **À valider par l'équipe :** Q1 (D4 à D8). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-005 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - D4 à D8 validées sans réserve ;
+  - limites acceptées pour cette version : pas de pagination, de filtre, de tri personnalisé ni de clôture explicite ;
+  - pas de nouvelle revue complète, pas de modification fonctionnelle.
+- **Fait par l'agent :** § 10 et statut de la fiche, cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
