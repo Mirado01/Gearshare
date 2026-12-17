@@ -145,7 +145,17 @@ Les routes reçoivent la session par `SessionDep` (`Depends(get_db, scope="funct
   - **Suite (2026-12-17, revue de la PR FEATURE-001) :**
     - Cette réserve n'avait pas été reprise dans le plan de F1, ce qui est un oubli de l'agent. La revue de la PR l'a retrouvée par d'autres chemins (m5, puis le diagnostic du pool).
     - **Pool épuisé : tranché par l'équipe, corrigé.** Il donne maintenant 503, avec un gestionnaire dédié et la ligne de journal `pool_epuise`, et `/health` répond `degraded` (commit `8d20b14`).
-    - **Étendue d'`OperationalError` :** non restreinte. Le comportement réel (toute `OperationalError` → 503) est documenté dans `errors.py` et `backend-donnees.md` (m5). Le restreindre, par exemple aux SQLSTATE de classe 08, reste une décision ouverte, à prendre par l'équipe.
+    - **Étendue d'`OperationalError` : tranchée par l'équipe le 2026-12-17, réserve levée.**
+      - **Diagnostic réel** sur un PostgreSQL 17.12 jetable, avec notre pilote (psycopg 3.3.10, libpq 18, SQLAlchemy 2.0.59) :
+        - toutes les connexions impossibles (refus, nom inconnu, délai, démarrage, arrêt, trop de connexions, authentification) arrivent **sans SQLSTATE**, même quand le serveur en envoie un. La piste « classe 08 » n'en reconnaîtrait aucune ;
+        - les coupures en cours de session (arrêt du serveur 57P01, plantage) sont marquées `connection_invalidated` par SQLAlchemy ;
+        - les erreurs d'une base disponible (40P01, 57014, 40001, 55P03) portent un SQLSTATE et ne perdent pas la connexion. La classe 57 mêle 57P01 (arrêt) et 57014 (annulation), d'où l'impossibilité de filtrer par classe.
+      - **Décision :** 503 si `connection_invalidated` **ou** `orig.sqlstate is None` (`db.est_indisponibilite`) ; toute autre `OperationalError` est relancée et reste une 500 ordinaire ; le pool épuisé garde son gestionnaire ; aucun texte de message n'est analysé. Même règle dans `database_is_reachable`. Commit `3794954`.
+      - **Limites acceptées :**
+        - une erreur de configuration à la connexion (mot de passe, base absente) donne aussi 503, faute de SQLSTATE ;
+        - si une future version de psycopg exposait le SQLSTATE du serveur à la connexion, ces cas passeraient en 500 ; les tests de base injoignable le signaleraient à la mise à jour ;
+        - une coupure par `idle_in_transaction_session_timeout` (réglage non utilisé) lève une `InternalError` et donnerait 500 ;
+        - les verrous mortels et échecs de sérialisation donnent 500 : un éventuel 409 ou une nouvelle tentative seront à décider avec les réservations.
 - **m5, journalisation détaillée (dette) :** la cause d'un 503 (base arrêtée, authentification, base absente) n'est pas journalisée côté serveur ; seul le journal d'accès d'uvicorn montre le code. Une journalisation (type de l'exception, jamais renvoyé au client) est reportée à F1.
 
 ## Conséquences générales
