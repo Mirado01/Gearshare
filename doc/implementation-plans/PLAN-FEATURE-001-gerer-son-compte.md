@@ -4,7 +4,7 @@
 - **Fiche :** [FEATURE-001](../features/FEATURE-001-gerer-son-compte.md), validée par nous le 2026-12-17. **Le plan ne porte que sur le MVP : AC-1 à AC-16.**
 - **Critique du reviewer :** [PLAN-FEATURE-001-review.md](../reviews/PLAN-FEATURE-001-review.md), recopiée telle quelle, avec les suites données.
 - **Branche :** `feature/comptes` (depuis `main` `be6270b`).
-- **Décisions liées :** ADR-001 (couches, pas de rôle), ADR-002 (frontière socle / FEATURE-001), ADR-004 (session, `flush()`, migrations), ADR-005 (primitives S5, réutilisées sans modification). ADR-007 (cookie de session et CSRF, décision O2) à rédiger à l'étape 7.
+- **Décisions liées :** ADR-001 (couches, pas de rôle), ADR-002 (frontière socle / FEATURE-001), ADR-004 (session, `flush()`, migrations), ADR-005 (primitives S5, réutilisées sans modification). ADR-007 (cookie de session et CSRF, décision O2) à rédiger à l'étape 7. ADR-008 (isolation réseau de la base, décision de l'équipe du 2026-12-17, après l'étape 4).
 
 ## 1. Notions du cours appliquées
 
@@ -315,4 +315,16 @@ Aucune ligne sans test.
 - **`frontend/tests/test_architecture.py`**, non prévu : il répond à la consigne de l'étape « vérifier que le frontend ne peut pas accéder directement à la base ». Il couvre les imports du code, les dépendances et les variables de configuration. Ces trois tests passaient avant le code : ce sont des garde-fous sur un état déjà conforme, et deux mutations prouvent qu'ils détectent une violation ;
 - `check_config` donne un motif propre à `COOKIE_SECURE` (« booléen attendu »), et non le motif des URL ;
 - le renouvellement du jeton anti-CSRF est vérifié au niveau du module (`renouveler_csrf`). Son appel effectif à la connexion et à la déconnexion sera vérifié par les tests des pages (étapes 5 et 6) ;
-- **constat réseau, non corrigé à cette étape** : sur le clone, le conteneur frontend peut ouvrir une connexion TCP vers `db:5432`, car les trois services partagent le réseau Compose par défaut. Il n'a cependant ni pilote, ni identifiants, ni variable de base. Isoler le réseau changerait `docker-compose.yml` hors du plan : la question est soumise à l'équipe.
+- **constat réseau, non corrigé à cette étape** : sur le clone, le conteneur frontend peut ouvrir une connexion TCP vers `db:5432`, car les trois services partagent le réseau Compose par défaut. Il n'a cependant ni pilote, ni identifiants, ni variable de base. Isoler le réseau changerait `docker-compose.yml` hors du plan : la question est soumise à l'équipe. **Suite :** option (b) retenue par l'équipe (voir ci-dessous).
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| Hors plan — isolation réseau de la base (ADR-008) | `7680533` (Compose), puis commit de documentation | `docker compose config -q` valide ; **clone `gearshare-verif` de `7680533`** : réseau `donnees` interne (db, backend), réseau `application` (backend, frontend) ; frontend → `db` : nom non résolu, adresse IP injoignable ; backend → base : joignable, `/health` 200 ; frontend → backend : client réel OK ; suites 153 et 94 ; trois `healthy` sans redémarrage ; base arrêtée → page 503 |
+
+**Décision de l'équipe du 2026-12-17 (après l'étape 4) :** option (b), deux réseaux. Le frontend ne doit plus pouvoir joindre PostgreSQL ; le backend garde l'accès aux deux réseaux.
+
+**Écarts et suites :**
+- modification **hors du plan initial**, autorisée explicitement par l'équipe ; un commit séparé des étapes de la feature ;
+- **pas de test pytest** : c'est de l'infrastructure pure, prouvée par commande réelle (CLAUDE.md). L'agent propose de rejouer le contrôle « frontend → db injoignable » à l'étape 9 ;
+- à l'étape 7, `doc/architecture/` et `doc/runbook.md` devront décrire les deux réseaux, ainsi que le réseau `gearshare_default` resté inutilisé sur le poste de travail ;
+- la **pile de travail** n'a pas été recréée : ses conteneurs tournent encore sur l'ancien réseau, en attendant l'accord de l'équipe.

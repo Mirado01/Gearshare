@@ -1548,3 +1548,29 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Pile de travail :** conteneurs reconstruits (`up --build -d --wait`), sans opération sur les données : trois `healthy`, `/health` du backend et du frontend 200, `/` 200.
 - **Écarts au plan :** notés au § 9 (dont `python-multipart` reportée à l'étape 5).
 - **Non fait :** étapes 5 et 6 non commencées ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Isolation réseau de la base (ADR-008), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 4 validée ; **option (b) retenue** parmi les trois proposées par l'agent.
+  - Deux réseaux dans `docker-compose.yml` : un réseau interne entre PostgreSQL et le backend, un réseau entre le backend et le frontend.
+  - Écrire un ADR ; mettre à jour le plan et le journal ; vérifier avec `docker compose config`, puis sur un clone `gearshare-verif`, jamais sur la base de travail. Contrôles : backend → base, frontend → backend, frontend ↛ base, trois `healthy`, suites de tests.
+  - STOP ; ne pas commencer l'étape 5 ; aucun push ni merge.
+- **Choix secondaires de l'agent**, signalés dans l'ADR :
+  - noms des réseaux `donnees` et `application` ;
+  - `internal: true` sur `donnees` seulement, car un réseau interne ne publie pas de port et le backend doit rester publié sur l'hôte ;
+  - numéro ADR-008, ADR-007 restant réservé à la session et au CSRF (étape 7).
+- **Configuration :** `docker compose config -q` valide. Répartition : `backend → application, donnees`, `db → donnees`, `frontend → application` ; `donnees` interne, `application` non interne ; ports publiés inchangés (8000, 8080).
+- **Commit :** `7680533` (Compose seul).
+- **Vérification sur le clone `gearshare-verif`** (`7680533` ; `.env` copié de `.env.example` ; ports 18000/18080 ; `-p gearshare-verif`) :
+  - `up --build -d --wait` : trois `healthy` ;
+  - réseaux : `gearshare-verif_donnees` (`internal=true`, db et backend) et `gearshare-verif_application` (`internal=false`, frontend et backend) ;
+  - frontend → base : `db` non résolu (`gaierror`) ; adresse IP de `db` injoignable (`TimeoutError`, délai de 3 s) ;
+  - backend → base : `db:5432` joignable ; `GET /health` → 200 `{"status":"ok","database":"ok"}` ;
+  - frontend → backend : `verifier_api` réussit ; inscription → `None` (créé) ; profil → `Profil(id=1, email='verif-reseau@exemple.org')` ; `/` et `/health` du frontend → 200 ;
+  - tests : backend `153 passed in 27.82s`, frontend `94 passed in 0.83s` ;
+  - 40 s plus tard : trois `healthy`, 0 redémarrage ;
+  - base arrêtée : `/` du frontend → 503 (page de S4), comportement inchangé ;
+  - `down -v --rmi local` : volume et deux réseaux du clone supprimés ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** non recréée. Ses conteneurs tournent encore sur `gearshare_default` ; la recréer sur les nouveaux réseaux (volume conservé) attend l'accord de l'équipe.
+- **Documentation :** `doc/adr/ADR-008-isolation-reseau-de-la-base.md` (contexte, options, décision, vérification, conséquences, limites) ; plan § 9.
+- **Non fait :** étape 5 non commencée ; aucun push ni merge. STOP.
