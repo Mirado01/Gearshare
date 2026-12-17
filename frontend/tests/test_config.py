@@ -118,3 +118,38 @@ def test_check_config_accepte_une_configuration_valide(monkeypatch, capsys):
     # Then code 0 et rien sur la sortie d'erreur
     assert code == 0
     assert capsys.readouterr().err == ""
+
+
+# --- FEATURE-001, étape 4 : COOKIE_SECURE (plan T8) ---
+
+
+def test_cookie_secure_vrai_par_defaut(monkeypatch):
+    # Given BACKEND_URL valide et aucune variable COOKIE_SECURE (oubli en production)
+    monkeypatch.setenv("BACKEND_URL", "http://backend:8000")
+    monkeypatch.delenv("COOKIE_SECURE", raising=False)
+    # When / Then les cookies sont marqués Secure par défaut
+    assert Settings().cookie_secure is True
+
+
+@pytest.mark.parametrize(("valeur", "attendu"), [("false", False), ("true", True)])
+def test_cookie_secure_est_lue(monkeypatch, valeur, attendu):
+    # Given COOKIE_SECURE renseignée (false : poste de développement en HTTP)
+    monkeypatch.setenv("BACKEND_URL", "http://backend:8000")
+    monkeypatch.setenv("COOKIE_SECURE", valeur)
+    # When / Then la valeur est retenue
+    assert Settings().cookie_secure is attendu
+
+
+def test_check_config_signale_cookie_secure_invalide(monkeypatch, capsys):
+    # Given une valeur qui n'est pas un booléen
+    monkeypatch.setenv("BACKEND_URL", "http://backend:8000")
+    monkeypatch.setenv("COOKIE_SECURE", "peut-etre")
+    # When la vérification de démarrage s'exécute
+    code = check_config.main()
+    # Then code 1, un motif propre à la variable (pas celui des URL), sans la valeur reçue
+    sortie = capsys.readouterr()
+    assert code == 1
+    assert sortie.err.strip().splitlines() == [
+        "Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)"
+    ]
+    assert "peut-etre" not in sortie.err

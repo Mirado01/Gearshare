@@ -16,6 +16,8 @@ def _ligne(erreur: dict) -> str:
     variable = erreur["loc"][0] if erreur["loc"] else "configuration"
     if erreur["type"] == "missing":
         motif = "champ obligatoire"
+    elif variable == "COOKIE_SECURE":
+        motif = "booléen attendu (true ou false)"
     elif erreur["type"] == "value_error":
         # Message de notre propre validateur, qui ne reprend pas la valeur.
         motif = str(erreur["ctx"]["error"])

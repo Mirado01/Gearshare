@@ -5,7 +5,7 @@ import os
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import make_url, text
+from sqlalchemy import inspect, make_url, text
 from sqlalchemy.exc import OperationalError
 
 from app.main import app
@@ -93,12 +93,93 @@ def table_temoin(engine):
         connexion.execute(text(f"DROP TABLE IF EXISTS {TABLE_TEMOIN}"))
 
 
+def _vider_les_tables(engine) -> None:
+    """TRUNCATE des tables de Base.metadata PRÉSENTES en base.
+
+    Si un test de migration a échoué sans revenir à la tête, l'erreur d'origine n'est pas masquée
+    par un TRUNCATE sur une table absente. Les noms viennent du modèle (jamais d'une entrée
+    utilisateur) et sont quotés par le dialecte.
+    """
+    from app.models import Base
+
+    presentes = set(inspect(engine).get_table_names())
+    tables = [table.name for table in Base.metadata.sorted_tables if table.name in presentes]
+    if tables:
+        quoter = engine.dialect.identifier_preparer.quote
+        noms = ", ".join(quoter(nom) for nom in tables)
+        with engine.begin() as connexion:
+            connexion.execute(text(f"TRUNCATE {noms} RESTART IDENTITY CASCADE"))
+
+
 @pytest.fixture
-def client(engine):
+def base_vide(engine):
+    """Vide les tables de l'application au début ET à la fin du test (FEATURE-001, T7 ; revue du
+    plan, m6 ; revue de la PR, m2).
+
+    - Au début : une exécution interrompue (Ctrl-C, conteneur tué) peut avoir laissé des lignes,
+      que le démontage n'a jamais vidées ; sans ce nettoyage, le premier test qui compte les lignes
+      échouait à tort.
+    - À la fin : le test suivant, et toute fixture qui en dépend, trouvent une base vide.
+
+    Pas « autouse » : seuls les tests qui touchent la base en dépendent (directement, ou par
+    ``client``, ``session`` et ``compte``, qui s'installent donc APRÈS elle et sont démontées AVANT).
+    """
+    _vider_les_tables(engine)
+    yield
+    _vider_les_tables(engine)
+
+
+@pytest.fixture
+def session(engine, base_vide):
+    """Session de la fabrique de l'application, pour tester repositories et services sans HTTP.
+
+    Rien n'est validé automatiquement : un test qui veut prouver que la transaction reste valide
+    appelle lui-même session.commit(). Au démontage : close() SEUL, qui annule la transaction en
+    cours et rend toujours la connexion au pool ; base_vide, démontée après, vide les tables.
+
+    Pas de rollback() explicite avant close() : après un test DÉJÀ en échec qui a continué d'écrire
+    dans une transaction annulée, rollback() émet un SAWarning, érigé en erreur par
+    filterwarnings = error ; close() n'était alors pas atteint, la connexion restait prise et
+    d'autres tests échouaient (test_db.py, checkedout() != 0). close() seul n'émet pas cet
+    avertissement. Constaté par mutation à l'étape 2 de FEATURE-001.
+    """
+    from app.db import get_session_factory
+
+    ouverte = get_session_factory()()
+    try:
+        yield ouverte
+    finally:
+        ouverte.close()
+
+
+# Compte de test créé par le service, puis VALIDÉ : les requêtes du client HTTP ouvrent leurs propres
+# sessions et doivent le voir (FEATURE-001, étape 3a).
+EMAIL_COMPTE = "etudiant@exemple.org"
+MOT_DE_PASSE_COMPTE = "Mot-de-passe-du-compte-42"
+
+
+@pytest.fixture
+def compte(engine, base_vide):
+    """Un compte existant ; renvoie (identifiant, e-mail, mot de passe en clair)."""
+    from app.db import get_session_factory
+    from app.services import accounts
+
+    ouverte = get_session_factory()()
+    try:
+        cree = accounts.inscrire(ouverte, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE)
+        ouverte.commit()
+        return cree.id, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE
+    finally:
+        ouverte.close()
+
+
+@pytest.fixture
+def client(engine, base_vide):
     """Client HTTP de test : appelle l'application sans serveur réel.
 
     Dépend de ``engine`` : l'engine de l'application est repassé au garde-fou avant toute requête
-    qui touche la base (S3b ; principe de la revue S3a, C2).
+    qui touche la base (S3b ; principe de la revue S3a, C2). Dépend de ``base_vide`` : les tables
+    sont vidées après le test (FEATURE-001, T7).
     Le bloc ``with`` déclenche les événements de démarrage et d'arrêt de l'application.
     """
     with TestClient(app) as test_client:
@@ -117,3 +198,65 @@ def engine_injoignable():
     moteur = creer_engine(URL_BASE_INJOIGNABLE)
     yield moteur
     moteur.dispose()
+
+
+@pytest.fixture
+def base_injoignable(engine_injoignable):
+    """Remplace get_db par une session sur une base qui refuse la connexion (FEATURE-001, AC-16).
+
+    Les tests de l'API qui l'utilisent ouvrent leur propre TestClient (sans la fixture client).
+    """
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import get_db, session_scope
+
+    def get_db_injoignable():
+        yield from session_scope(sessionmaker(bind=engine_injoignable))
+
+    app.dependency_overrides[get_db] = get_db_injoignable
+    yield
+    app.dependency_overrides.pop(get_db, None)
+
+
+# Attente maximale d'une connexion du pool réduit de pool_epuise, en secondes : courte pour la suite.
+DELAI_POOL_S = 0.2
+
+
+@pytest.fixture
+def pool_epuise(engine):
+    """Remplace get_db par des sessions sur un pool RÉELLEMENT épuisé de la base de test (revue de la PR).
+
+    Le moteur vise la même base que ``engine`` (déjà passé au garde-fou : base ``*_test``), avec un pool
+    d'UNE connexion, sans dépassement, et une attente de DELAI_POOL_S. Cette unique connexion est
+    occupée pendant le test : toute requête qui a besoin de la base attend, puis SQLAlchemy lève
+    sqlalchemy.exc.TimeoutError, exactement comme quand les 5 + 10 connexions par défaut sont prises.
+    La frontière transactionnelle reste la vraie (session_scope). Renvoie le moteur réduit.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import get_db, session_scope
+
+    moteur = create_engine(
+        engine.url, pool_size=1, max_overflow=0, pool_timeout=DELAI_POOL_S, pool_pre_ping=True
+    )
+    occupee = moteur.connect()
+
+    def get_db_pool_epuise():
+        yield from session_scope(sessionmaker(bind=moteur))
+
+    app.dependency_overrides[get_db] = get_db_pool_epuise
+    try:
+        yield moteur
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        occupee.close()
+        moteur.dispose()
+
+
+@pytest.fixture
+def jeton(compte):
+    """Jeton d'accès valide du compte de test (S5 : create_access_token(str(id)), ADR-005)."""
+    from app.security.tokens import create_access_token
+
+    return create_access_token(str(compte[0]))

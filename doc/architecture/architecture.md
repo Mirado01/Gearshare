@@ -1,6 +1,15 @@
 # Architecture : les trois services
 
-État : fin de S4 (2026-12-16). Décisions : [ADR-001](../adr/ADR-001-architecture-trois-services.md) (trois services, backend en couches), [ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md) (client HTTP du frontend) ; décisions S4-D1 à S4-D5 dans le [plan S4](../implementation-plans/PLAN-SOCLE-S4-frontend-accueil.md), § 3. Le détail du backend est dans [backend-donnees.md](backend-donnees.md).
+État : FEATURE-001, étape 7 (2026-12-17) ; socle S4 pour l'accueil et la page 503.
+
+Décisions :
+- [ADR-001](../adr/ADR-001-architecture-trois-services.md) : trois services, backend en couches ;
+- [ADR-006](../adr/ADR-006-client-http-frontend-httpx2.md) : client HTTP du frontend ;
+- [ADR-007](../adr/ADR-007-session-frontend-et-csrf.md) : session par cookie et CSRF ;
+- [ADR-008](../adr/ADR-008-isolation-reseau-de-la-base.md) : isolation réseau de la base ;
+- S4-D1 à S4-D5 dans le [plan S4](../implementation-plans/PLAN-SOCLE-S4-frontend-accueil.md), § 3.
+
+Le détail du backend est dans [backend-donnees.md](backend-donnees.md). Le parcours du compte est dans [user-flows/gerer-son-compte.md](../user-flows/gerer-son-compte.md).
 
 Notions du cours :
 - séance 4, §5.1, p. 8 : trois services ; le frontend présente, appelle l'API et ne lit jamais la base ;
@@ -11,28 +20,49 @@ Notions du cours :
 
 ```mermaid
 flowchart LR
-    N["Navigateur"] -->|"HTTP, 127.0.0.1:8080"| F
-    subgraph compose["réseau Compose (gearshare_default)"]
-        F["frontend<br/>FastAPI + Jinja2<br/>pages HTML"] -->|"HTTP/JSON<br/>http://backend:8000"| B["backend<br/>FastAPI, API REST<br/>Router → Service → Repository"]
-        B -->|"SQL (psycopg 3)<br/>db:5432"| D[("db<br/>PostgreSQL 17<br/>volume pgdata")]
+    N["Navigateur<br/>cookies gearshare_session, gearshare_csrf"] -->|"HTTP, 127.0.0.1:8080"| F
+    subgraph app["réseau « application »"]
+        F["frontend<br/>FastAPI + Jinja2<br/>pages HTML, sans état"]
     end
+    subgraph donnees["réseau « donnees » (internal)"]
+        D[("db<br/>PostgreSQL 17<br/>volume pgdata")]
+    end
+    F -->|"HTTP/JSON, Authorization: Bearer<br/>http://backend:8000"| B["backend<br/>FastAPI, API REST<br/>Router → Service → Repository → Model<br/>(sur les deux réseaux)"]
+    B -->|"SQL (psycopg 3)<br/>db:5432"| D
     O["Poste (outils, curl)"] -.->|"127.0.0.1:8000"| B
 ```
 
-- **Le frontend ne connaît que l'URL du backend** (`BACKEND_URL`, fournie par Compose). Il n'a ni variable de base, ni pilote PostgreSQL, ni SQLAlchemy (vérifié le 2026-12-16, journal).
-- **Le backend est le seul à joindre la base.** La base n'est pas publiée sur le poste.
+- **Le frontend ne connaît que l'URL du backend** (`BACKEND_URL`, fournie par Compose). Il n'a ni variable de base, ni pilote PostgreSQL, ni SQLAlchemy. C'est vérifié par `frontend/tests/test_architecture.py` (imports, dépendances, configuration) et dans l'image réelle (journal, étape 4).
+- **Le backend est le seul à joindre la base** (ADR-008, 2026-12-17). Deux réseaux Compose :
+  - `donnees`, interne : `db` et `backend` ;
+  - `application` : `backend` et `frontend`.
+
+  Depuis le frontend, le nom `db` ne se résout pas et l'adresse IP de la base est injoignable (vérifié sur un clone, puis sur la pile de travail). La base n'est pas publiée sur le poste.
 - **Démarrage :**
   - `db` sain → `backend` (`depends_on: service_healthy`) ;
   - `backend` démarré → `frontend` (`depends_on: service_started`, S4-D1). Le frontend n'attend pas que le backend soit sain : sinon, une base en panne empêcherait le frontend de démarrer et d'afficher la page 503 (S3b-D6).
 
-## Frontend (S4)
+## Responsabilités (CLAUDE.md, ADR-001)
+
+| Composant | Fait | Ne fait jamais |
+|---|---|---|
+| **Frontend** | affiche les pages (Jinja2) ; appelle l'API en HTTP/JSON ; garde le jeton dans un cookie et le renvoie en `Bearer` ; protège ses formulaires contre le CSRF ; traduit les réponses de l'API en pages et en statuts (ADR-007, T12) ; applique Post/Redirect/Get | lire la base ; vérifier une règle métier (taille du mot de passe, format ou doublon d'e-mail) ; décoder le jeton ou juger de sa validité ; recopier un message de l'API |
+| **Backend : router** (`app/routers/`) | traduit HTTP ↔ métier : URL, schémas Pydantic (`XxxCreate`, `XxxRead`), `response_model`, statuts ; transforme une exception métier en `HTTPException` (409, 401) ; obtient le compte courant par `get_current_user` | contenir une règle métier ou du SQL |
+| **Backend : service** (`app/services/`) | porte les règles métier : hachage à l'inscription, même refus pour une adresse inconnue ou un mot de passe faux, lecture du compte ; lève des exceptions métier (`EmailDejaUtilise`, `IdentifiantsInvalides`) | connaître HTTP ou SQL : aucun import de `fastapi`, `starlette`, `sqlalchemy` ou `psycopg`, vérifié par `backend/tests/test_architecture.py` |
+| **Backend : repository** (`app/repositories/`) | accès aux données seulement : requêtes, `flush()`, point de sauvegarde ; traduit la violation de l'index d'unicité en une exception neutre (`EmailDejaPris`) | décider d'une règle métier ; valider la transaction (`commit()` est réservé à `get_db`) |
+| **Backend : model** (`app/models/`) | tables, colonnes et contraintes SQLAlchemy (`users`, index unique `uq_users_email_lower`) | — |
+| **Base** | garantit les invariants : `NOT NULL`, clé primaire, unicité de l'e-mail sans casse | — |
+
+## Frontend
 
 | Élément | Rôle |
 |---|---|
-| `app/config.py`, `app/check_config.py`, `entrypoint.sh` | `BACKEND_URL` obligatoire, vérifiée au démarrage : `http` ou `https`, hôte, sans identifiants, requête, fragment ni chemin (S4-D5) |
-| `app/api_client.py` | Client `httpx2` synchrone, créé et fermé à chaque requête ; délai 5 s ; redirections non suivies ; conversion des indisponibilités en `BackendIndisponible` |
-| `app/main.py` | `GET /` (accueil, `def`), `GET /health` (santé du frontend seul, `async def`), gestionnaire de `BackendIndisponible` → page 503 |
-| `app/templates/` | `base.html`, `accueil.html`, `erreur.html` (contenu fixe) |
+| `app/config.py`, `app/check_config.py`, `entrypoint.sh` | `BACKEND_URL` obligatoire, vérifiée au démarrage : `http` ou `https`, hôte, sans identifiants, requête, fragment ni chemin (S4-D5). `COOKIE_SECURE`, booléen, vrai par défaut (ADR-007) |
+| `app/api_client.py` | Client `httpx2` synchrone, créé et fermé à chaque requête ; délai 5 s ; redirections non suivies. `verifier_api` (S4) ; `inscrire`, `se_connecter`, `lire_profil` (FEATURE-001) : résultats typés selon le statut (`Refus`, `Profil`) ; 503 ou erreur réseau → `BackendIndisponible` ; réponse hors contrat → `ReponseInattendue`. Journaux d'une ligne fixe, sans corps, mot de passe ni jeton |
+| `app/session.py` | Cookie de session (pose, effacement, lecture) et jeton anti-CSRF par double soumission (création, réutilisation, renouvellement, vérification en temps constant) : ADR-007 |
+| `app/pages_comptes.py` | `GET`/`POST /inscription`, `GET`/`POST /connexion`, `GET /profil`, `POST /deconnexion` : CSRF vérifié en premier, champs `Form("")`, messages fixes par statut, 303 après succès |
+| `app/main.py` | `GET /` (accueil, `def`), `GET /health` (santé du frontend seul, `async def`) ; gestionnaires `BackendIndisponible` → page 503 et `ReponseInattendue` → page 502 ; inclusion de `pages_comptes` |
+| `app/templates/` | `base.html` (navigation), `accueil.html`, `erreur.html` (503), `erreur_interne.html` (502), `interdit.html` (403), `inscription.html`, `connexion.html`, `_champs_compte.html`, `profil.html` |
 
 ### Page d'accueil et page 503
 
@@ -67,6 +97,5 @@ Ce sont des observations du 2026-12-16 (journal), pas des garanties.
 
 ## Ce qui reste à faire
 
-- Authentification (S5), puis les pages des fonctionnalités (F1 et suivantes), qui réutiliseront le client d'API et la page d'erreur.
-- Une page HTML pour les routes inconnues du frontend (T5 : 404 JSON par défaut conservée en S4).
-- Modèle de données et matrice d'autorisation.
+- **Pages HTML pour les erreurs du framework**, qui restent en JSON par défaut : routes inconnues du frontend (404, T5 de S4) et `GET /deconnexion` (405 `{"detail":"Method Not Allowed"}`).
+- **Modèle de données** des fonctionnalités suivantes (matériel, réservations, avis). La matrice d'autorisation du compte est dans [user-flows/gerer-son-compte.md](../user-flows/gerer-son-compte.md).

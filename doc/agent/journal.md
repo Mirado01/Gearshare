@@ -1314,3 +1314,716 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Clone propre (a1), hash `82f8c5b` :** `.env` identique à `.env.example` ; trois `healthy` ; `0001 (head)` ; backend `85 passed` ; frontend `35 passed` ; `/health` 200 ; `/` 200 « API disponible ». Seul `gearshare-verif` a été supprimé (`down -v --rmi local`) ; `gearshare_pgdata` est intact.
 - **Constat :** dans le projet de travail `gearshare`, `backend` et `frontend` sont arrêtés (code 255 à 09:50:58Z), ainsi que `db` à la même seconde. C'est 15 s avant le démarrage de la machine WSL (09:51:13Z), donc avant cette session. `db` a été relancé à 09:54 par le premier `docker compose run` de l'agent. L'agent n'a relancé ni `backend` ni `frontend`.
 - **Non fait :** aucun push, aucun merge, FEATURE-001 non commencée. m7 reste à traiter dans FEATURE-001 (`password_hash NOT NULL`).
+
+## 2026-12-17 — S5 : validation finale et vérifications après fusion
+
+- **Avant fusion (demande de l'équipe) :**
+  - branche `chore/socle-s5` à `3830e14`, avec les cinq commits de correction ; dépôt propre ;
+  - projet de travail redémarré par `docker compose up -d --wait` : trois `healthy` ;
+  - `/health` du backend : 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend : 200 `{"status":"ok"}` ; `/` : 200 « API disponible » ;
+  - `gearshare_pgdata` intact (créé le 2026-12-16, monté par `gearshare-db-1`), `0001 (head)`.
+- **Fusion :** faite **manuellement par nous** (pas par l'agent). Commit de fusion `be6270b` (« Merge branch 'chore/socle-s5' »), parents `76fdda6` (main) et `3830e14` (branche), le 2026-12-17 à 11:06:43 +0100.
+- **Vérifications de l'agent après fusion :**
+  - `git merge-base --is-ancestor 3830e14 main` : vrai ; 13 commits entre `76fdda6` et `main` ;
+  - `git diff 3830e14 main` : vide. L'arbre fusionné est identique à celui vérifié depuis le clone propre ;
+  - backend : `docker compose run --build --rm backend pytest -q` → `85 passed in 16.43s` ;
+  - frontend : `docker compose run --build --rm --no-deps frontend pytest -q` → `35 passed in 0.41s` ;
+  - `docker compose up -d --wait` : trois `healthy` ;
+  - `/health` du backend : 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend : 200 `{"status":"ok"}` ; `/` : 200 « API disponible » ;
+  - `alembic current` : `0001 (head)` ; `gearshare_pgdata` intact ;
+  - branche courante `main`, dépôt propre avant cette entrée.
+- **Cette entrée n'est pas commitée :** CLAUDE.md interdit tout commit direct sur `main`. Elle sera commitée sur la prochaine branche.
+- **Non fait :** aucun push, aucun merge par l'agent ; FEATURE-001 non commencée.
+
+## 2026-12-17 — FEATURE-001 : fiche (commande `/fiche`), STOP
+
+- **Demande de l'équipe (résumé fidèle) :** créer une branche depuis `main`, garder la modification non commitée du journal, analyser les critères officiels et ADR-002, préparer **la fiche, le plan et la critique du reviewer**, en tenant compte du socle S5 sans réimplémenter les primitives. Aucune implémentation, aucun push ni merge.
+- **Fait :**
+  - branche `feature/comptes` créée depuis `main` `be6270b` ; l'entrée post-fusion du journal suit, non commitée ;
+  - lectures : cahier des charges § 2, 6 et 8 ; PDF p. 10-18 (séance 5, modèle de fiche p. 12, cahier de cadrage p. 16-18) ; ADR-002 ; ADR-005 ; `app/db.py`, `app/models`, `app/main.py` ; frontend `main.py` ; `doc/architecture/backend-donnees.md` ;
+  - fiche `doc/features/FEATURE-001-gerer-son-compte.md` rédigée : 13 AC, 3 options structurantes (O1 contenu du MVP, O2 conservation du jeton, O3 forme de la route de connexion), 5 questions (Q1 à Q5), taille L.
+- **Écart à la demande, assumé et signalé :** le plan et sa critique **ne sont pas rédigés**. CLAUDE.md (point d'arrêt n° 1) et le cours (p. 13 : « La fiche validée précède le plan ») imposent de valider la fiche d'abord. Les options O1 à O3 et les questions Q2 à Q4 changent le contenu du plan.
+- **Signal :** exigence officielle (cahier des charges § 2, n° 1 ; cahier de cadrage § 4, p. 17). **Hypothèse et métrique non renseignées** : question Q1 posée, rien d'inventé.
+- **Propositions de l'agent (non décidées) :** MVP O1 a ; routes `POST /users`, `GET /users/me` ; message unique pour e-mail inconnu et mot de passe faux ; aucun cas 403 dans ce MVP (justifié dans la fiche) ; dépendance `python-multipart` probable côté frontend.
+- **Non fait :** aucun code, aucun commit, aucun push ni merge. STOP : en attente de notre validation de la fiche et de nos réponses.
+
+## 2026-12-17 — FEATURE-001 : décisions sur la fiche, plan (commande `/plan`) et critique du reviewer, STOP
+
+- **Décisions de l'équipe sur la fiche (prompt du 2026-12-17, résumé fidèle) :**
+  - O1 a, O2 b (cookie `HttpOnly`, `SameSite=Lax`, `Secure` en production, CSRF sur les formulaires qui modifient l'état), O3 b (`POST /auth/login` en JSON) ;
+  - Q1 : hypothèse fournie, métrique technique (100 % des scénarios d'acceptation), à ne pas présenter comme une mesure d'adoption ;
+  - Q2 : profil limité à l'e-mail ; Q3 : comparaison sans casse, aucun domaine imposé ; Q4 : de 8 à 128 caractères ; Q5 : haché illisible → 500, sans haché ni détail dans la réponse ou les journaux ;
+  - l'équipe demande de vérifier la cohérence des AC, puis autorise le plan et sa critique ; pas d'implémentation, de commit, de push ni de merge.
+- **Fiche mise à jour :** AC-1 à AC-15, avec les statuts HTTP, les cookies, le CSRF et la déconnexion.
+- **Plan rédigé :** `doc/implementation-plans/PLAN-FEATURE-001-gerer-son-compte.md`.
+- **Critique du `reviewer`** (lecture seule ; conteneurs et base PostgreSQL jetables) : recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-001-review.md`. Bilan : 0 critique, 7 importants, 14 mineurs ; verdict « non prêt à valider en l'état, à corriger sans refonte ».
+- **Erreurs de l'agent relevées par le reviewer :**
+  - **I1** : `hide_input_in_errors` ne retire pas le mot de passe d'un 422 FastAPI (constaté par exécution) ;
+  - **I2** : le plan faisait lire `IntegrityError` par le service, contrairement à sa propre règle des couches ;
+  - **I3** : la fixture `session` prévue aurait échoué au démontage après un doublon (`PendingRollbackError`, constaté) ;
+  - **I4** : des champs `Form(...)` obligatoires auraient donné 422 avant le contrôle CSRF ;
+  - **I5** : base injoignable → 500 sur les nouvelles routes, contraire à CLAUDE.md ;
+  - **I6** : contradiction entre AC-2 (le 409 révèle l'adresse) et AC-5 ;
+  - **I7** : des règles ajoutées par l'agent pouvaient passer pour des décisions validées.
+- **Suites :** toutes les remarques sont retenues et intégrées (fiche et plan ; tableau à la fin de la revue). Changements principaux : étape 3 découpée en 3a et 3b ; gestionnaires 422, 500 et 503 ; point de sauvegarde dans le repository ; matrice d'autorisation ; AC-16 proposé.
+- **Décisions demandées à l'équipe :**
+  - **I6** : accepter que l'inscription révèle les adresses, et retirer ou garder T3 ;
+  - **I5** : ajouter AC-16 (base injoignable → 503) ;
+  - **I7** : valider les règles marquées *(proposition de l'agent)* ;
+  - **action humaine** : ajouter `COOKIE_SECURE=false` au `.env` de travail avant les vérifications manuelles.
+- **Non fait :** aucun code, aucun commit, aucun push ni merge. Le plan n'est pas validé. STOP.
+
+## 2026-12-17 — FEATURE-001 : validation du plan et étape 0
+
+- **Décisions de l'équipe (prompt du 2026-12-17, résumé fidèle) :**
+  - plan validé ;
+  - I5 : AC-16 ajouté (base indisponible → 503 sur `/users`, `/auth/login`, `/users/me`) ;
+  - I6 : limite du 409 acceptée et documentée ; protection du temps de réponse (T3) retirée ; pas de vérification par e-mail ;
+  - I7 : les cinq propositions de l'agent sont validées ;
+  - `COOKIE_SECURE=false` autorisé dans le `.env` local, jamais commité ; le défaut reste `true` en production ;
+  - commit de l'étape 0 autorisé ; STOP avant l'étape 1 ; aucun push ni merge.
+- **Fait :**
+  - fiche, plan et revue mis à jour avec ces décisions : statuts ; AC-16 validé ; T3 retiré ; mentions *(proposition de l'agent, validée)* ; décisions ajoutées à la fin de la revue ;
+  - `COOKIE_SECURE=false` ajouté au `.env` local, sans afficher le fichier ; `git check-ignore .env` confirme que `.env` est ignoré ;
+  - commit de l'étape 0 sur `feature/comptes` : fiche, plan, revue du plan et journal. Celui-ci contient aussi l'entrée post-fusion de S5, restée non commitée sur `main`.
+- **Non fait :** étape 1 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 1 (table `users`, migration `0002`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** démarrer l'étape 1, avec les tests avant le code. Ne remettre à zéro que la base de test, ne tester le `downgrade` que sur elle, relire la migration avant de l'appliquer à la base de travail, ne jamais supprimer le volume ni les données de travail. STOP après l'étape ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_users_table.py` : colonnes non nulles, unicité sans casse en base, haché obligatoire, `created_at` par défaut, remise à zéro entre tests ;
+  - `test_migrations.py` : `test_migration_0002_aller_retour` (retour à `0001`) et `test_modele_et_migration_concordent` ;
+  - `conftest.py` : fixture `base_vide`, dont `client` dépend désormais.
+- **Rouge :** `7 failed, 86 passed` (`relation "users" does not exist`). Le test de concordance passait déjà, ce qui est trivial avec un modèle vide ; il est noté comme tel.
+- **Code :**
+  - modèle `app/models/user.py` (et son import dans `app/models/__init__.py`) ;
+  - migration générée par la commande du runbook (`alembic revision --rev-id 0002 -m "users"`), qui a produit un squelette vide, puis **écrite à la main**.
+- **Vert :** `93 passed in 18.30s`. Aucun avertissement sous `filterwarnings = error`, y compris pour `compare_metadata` sur l'index d'expression.
+- **Mutations** (copies jetables montées dans `docker compose run --rm`) : six sur six détectées.
+  - Modèle `String(255)` : 1 failed. Modèle sans index : 1 failed. Index non unique dans la migration : 2. `created_at` nullable dans la migration : 2. Index sur `email` brut au lieu de `lower(email)` : 2. `TRUNCATE` neutralisé : 3.
+  - **Constat :** une migration mutée laisse son schéma dans la base de test, puisque le test d'aller-retour la réapplique. Une suite réelle relancée ensuite la remet d'aplomb, car l'aller-retour réel passe avant les autres tests. Vérifié par `psql` sur la base `_test` : index `uq_users_email_lower` sur `lower((email)::text)`, table vide.
+- **Relecture de la migration avant application (agent) :**
+  - `upgrade` ne fait que des créations (table, clé primaire `pk_users`, index unique) ;
+  - `downgrade` supprime l'index puis la table : destructif, testé sur la base de test seulement ;
+  - noms conformes à la convention ; concordance avec le modèle vérifiée par test.
+- **Application à la base de travail :** avant, `alembic current` → `0001 (head)`, une seule table (`alembic_version`). Commande : `docker compose up --build -d --wait`, dont l'entrypoint migre au démarrage. Après :
+  - `0002 (head)`, index `pk_users` et `uq_users_email_lower`, `users` vide ;
+  - trois `healthy` ; `/health` 200 ; `/` 200 ;
+  - volume `gearshare_pgdata` intact (créé le 2026-12-16). Le `downgrade` n'a jamais visé la base de travail.
+- **Écarts au plan :** notés au § 9 du plan (un test ajouté ; test de concordance gardé ; paramétrage de la remise à zéro ; `client` dépend de `base_vide`).
+- **Non fait :** étape 2 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 2 (repository et service des comptes), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 1 validée ; démarrer l'étape 2 en respectant le plan, avec les tests avant le code. Le repository traduit les erreurs de base ; le service porte la logique métier sans SQL. Vérifier les e-mails déjà utilisés et les erreurs de persistance. STOP après l'étape ; ne pas commencer l'étape 3 ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `tests/test_accounts_service.py` : 12 cas *(corrigé le 2026-12-17 après la revue de la PR, m6 : « 13 » à l'origine ; `--collect-only` en donne 12)*, dont inscription, doublon sans casse avec session encore utilisable et `commit()`, autres erreurs de persistance (NOT NULL, e-mail trop long), recherche sans casse, authentification refusée ou haché illisible, compte absent ;
+  - `tests/test_architecture.py` : détecteur d'imports interdits, plus la règle « aucun `sqlalchemy`, `fastapi`, `starlette` ni `psycopg` dans `app/services/` » ;
+  - `conftest.py` : fixture `session`.
+- **Rouge global :** `ERROR tests/test_accounts_service.py`, collecte interrompue (modules `app.services` et `app.repositories.users` absents). Le test d'architecture sur `app/services` passait trivialement, puisque le dossier était absent.
+- **Code :**
+  - `app/repositories/exceptions.py` (`EmailDejaPris`) ;
+  - `app/repositories/users.py` (`creer` dans `begin_nested()` + `flush()`, seule la violation de `uq_users_email_lower` est traduite ; `par_email` en `lower = lower` ; `par_id`) ;
+  - `app/repositories/__init__.py` (alias `SessionBD`) ;
+  - `app/services/__init__.py`, `exceptions.py` (`EmailDejaUtilise`, `IdentifiantsInvalides`), `accounts.py` (`inscrire`, `authentifier`, `obtenir_compte`), avec les primitives de S5 sans modification et sans haché factice (T3 retiré, I6).
+- **Vert :** `107 passed`, couverture 99 % ; `repositories/users.py` et `services/accounts.py` à 100 %. Frontend `35 passed`.
+- **Mutations** (copies jetables de `app/`) : six sur six détectées.
+  - Sans point de sauvegarde : 4 failed. Toute `IntegrityError` traitée comme un doublon : 1. Recherche sensible à la casse : 2. Mot de passe non vérifié : 2. Mot de passe stocké en clair : 3. Service qui importe `sqlalchemy` : 1.
+- **Erreurs de l'agent, détectées et corrigées :**
+  1. **Fixture `session` défectueuse**, révélée par la mutation « sans point de sauvegarde » : des tests sans rapport de `test_db.py` échouaient aussi (`checkedout() == 1`), et il y avait 2 erreurs au démontage. Cause : après un test déjà en échec, le `rollback()` du démontage émettait un `SAWarning`, érigé en erreur par `filterwarnings = error`. Le `close()` qui suivait n'était pas atteint et la connexion restait prise. Un vrai test en échec aurait déclenché la même cascade.
+  2. **Diagnostic faussé par un oubli de `--build`** : deux corrections successives (« `close()` seul », puis « exception ciblée à l'avertissement autour de `close()` ») ont semblé sans effet. Les exécutions de mutation montaient seulement `app/` et utilisaient une image dont les tests dataient d'**avant** ces corrections. Le traceback (encore `ouverte.rollback()`) l'a montré. Après reconstruction, la cascade a disparu.
+  3. **Exception aux avertissements retirée :** une exécution dédiée (mutation + `close()` seul, sans exception) donne seulement les 4 échecs attendus. `close()` seul suffit, et la règle `filterwarnings = error` reste sans exception.
+  4. Mineur : une commande de création de fichier mal écrite (`cat > services/__init__.py || mkdir`) a affiché une erreur `bash`, sans conséquence ; le fichier a été créé par la commande suivante.
+- **Écarts au plan :** notés au § 9 du plan (fixture `session` sans commit automatique, alias `SessionBD`, tests renommés ou ajoutés, règle d'architecture élargie).
+- **Non fait :** étape 3 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 3a (inscription et connexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 2 validée ; démarrer l'étape 3a (`POST /users`, `POST /auth/login`) avec les tests avant le code. Respecter les statuts de la fiche ; aucun 422 ne doit exposer la saisie ; AC-16 (503 sans détail) ; ne pas transformer une erreur de programmation en erreur métier. STOP après l'étape ; ne pas commencer l'étape 3b ni le frontend ; aucun push ni merge.
+- **Sonde préalable** (conteneur jetable, image backend, `pip install email-validator`) : version 2.4.0, avec `dnspython` 2.9.2 et `idna` 3.22 ; `pip check` sans erreur.
+  - `.test` et `localhost` refusés ; plus de 254 caractères refusés ; domaine mis en minuscules ;
+  - **« Nom <a@exemple.org> » accepté** par `EmailStr`, qui n'en garde que l'adresse : un validateur est donc nécessaire (m14 de la revue du plan, « lu, non exécuté » par le reviewer, maintenant constaté).
+- **Tests écrits d'abord :**
+  - `test_api_inscription.py` (AC-1 à AC-3, avec comptage en base) ;
+  - `test_api_connexion.py` (AC-4 à AC-6 ; jeton limité à `sub`, `iat`, `exp` ; `caplog` sans haché ni e-mail) ;
+  - `test_api_erreurs.py` (422 sans la saisie sur les deux routes ; 503 avec `get_db` remplacé par une session sur `engine_injoignable` ; erreurs de programmation → 500) ;
+  - fixture `compte` dans `conftest.py`.
+- **Erreur de l'agent corrigée avant la première exécution :** le premier jet de `test_422_ne_renvoie_jamais_la_saisie` contenait un `pytest.skip` pour un cas qui n'était pas une erreur à la connexion. C'était désactiver un cas, ce que CLAUDE.md interdit. Remplacé par un mot de passe de 129 caractères, refusé par les deux routes.
+- **Rouge :** `29 failed, 107 passed` (routes absentes, 404).
+- **Code :**
+  - `requirements.txt` : `email-validator==2.4.0` ;
+  - `app/schemas/users.py` (`UserCreate`, `UserRead`, `AdresseEmail`) et `app/schemas/auth.py` (`LoginRequest`, `TokenRead`) ;
+  - `app/routers/users.py` et `app/routers/auth.py`, qui lèvent des `HTTPException` (409 ; 401 + `WWW-Authenticate`) ;
+  - `app/errors.py` : `HacheIllisible` → 500, `OperationalError` → 503, `RequestValidationError` → 422 limité à `loc`, `type` et `msg`, avec des journaux d'une ligne fixe sans `exc_info` ;
+  - `app/main.py`.
+- **Vert :** `136 passed in 24.64s`, sans avertissement.
+- **Mutations** (copies jetables de `app/`) : dix sur dix détectées.
+  - Sans gestionnaire 422 : 6 failed. 422 avec `input` : 6. Sans gestionnaire 503 : 2. 503 pour toute `SQLAlchemyError` : 1. Sans gestionnaire du haché illisible : 1. Sans `WWW-Authenticate` : 1. Doublon non traduit : 2. « Nom <…> » accepté : 1. Haché exposé dans `UserRead` : 1. Minimum de 8 retiré : 1.
+- **Vérification sur la pile de travail** (`docker compose up --build -d --wait` : trois `healthy`, `0002 (head)`) :
+  - `POST /users` → 201 `{"id":1,"email":"verif-3a@exemple.org"}` ; même adresse en majuscules → 409 ;
+  - mot de passe de 7 caractères → 422 `{"detail":[{"loc":["body","password"],"type":"string_too_short","msg":"String should have at least 8 characters"}]}`, sans la saisie ;
+  - connexion → 200 (`access_token`, `token_type: bearer`) ; mauvais mot de passe → 401, `www-authenticate: Bearer`, `{"detail":"Adresse e-mail ou mot de passe incorrect"}` ;
+  - **compte de vérification supprimé de la base de travail** (`DELETE 1`, cette seule ligne, créée par l'agent pour la vérification) ; `users` vide ensuite. Signalé à l'équipe, puisque la consigne de l'étape 1 était de ne jamais supprimer de données de travail ; proposition : utiliser le clone `gearshare-verif` pour les prochaines vérifications.
+  - Le 503 n'a pas été provoqué sur la pile (il faudrait arrêter la base de travail) : il est couvert par les tests.
+- **Écarts au plan :** notés au § 9 du plan.
+- **Non fait :** étape 3b non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 3b (`get_current_user` et `GET /users/me`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 3a validée ; démarrer l'étape 3b avec les tests avant le code. Couvrir l'absence de jeton, le jeton invalide ou expiré, l'utilisateur inexistant et AC-16 ; ne jamais révéler le haché. STOP après l'étape ; pas de frontend ; aucun push ni merge.
+- **Décision de l'équipe :** la proposition de l'agent est validée. Toute vérification réelle qui crée, modifie ou supprime des données se fait sur le clone `gearshare-verif`, jamais sur la base de travail.
+- **Tests écrits d'abord :**
+  - `tests/test_api_profil.py`, 17 cas : profils de A et de B ; quatre en-têtes sans jeton valide ; dix jetons refusés ou sujets invalides (expiré, altéré, autre clé, malformé, compte inexistant, `abc`, `+1`, `１`, `0`, 2^63) ; compte supprimé ; base injoignable → 503 ;
+  - `conftest.py` : fixtures `jeton` et `base_injoignable`, cette dernière déplacée depuis `test_api_erreurs.py`.
+- **Rouge :** `17 failed, 136 passed` (route absente) ; les tests existants restent verts après le déplacement de la fixture.
+- **Code :**
+  - `app/dependencies.py` : `get_current_user` (`HTTPBearer(auto_error=False)` ; `decode_access_token` de S5 ; sujet `[1-9][0-9]{0,18}` borné à BIGINT ; compte lu par le service) et l'alias `CompteCourant`. Tous les refus donnent le même 401 avec `WWW-Authenticate: Bearer` ;
+  - `app/routers/users.py` : `GET /users/me`, qui renvoie `UserRead` (`id`, `email`).
+- **Vert :** `153 passed in 18.17s`, couverture 99 % (`dependencies.py` et `routers/users.py` à 100 %) ; frontend `35 passed`.
+- **Mutations** (copies jetables de `app/`) :
+  - `int()` permissif au lieu de l'expression régulière : 3 failed (`+1`, `１`, 2^63, qui donne un `DataError` « bigint out of range », donc 500) ;
+  - sans borne BIGINT : 1 ; compte absent non vérifié : 2 ; sans `WWW-Authenticate` : 15 ; `InvalidAccessToken` non interceptée : 4 ;
+  - « renvoyer l'objet du modèle » : 0 failed. Variante **équivalente**, puisque `response_model` filtre la réponse ; notée comme telle.
+- **Commit du code :** `aa4e8d5`.
+- **Vérification sur le clone `gearshare-verif`** (hash `aa4e8d5` ; `.env` copié de `.env.example` ; ports 18000/18080 ; toutes les commandes en `-p gearshare-verif`) :
+  - trois `healthy`, `0002 (head)` ; backend `153 passed`, frontend `35 passed` ;
+  - `POST /users` → 201 ; `GET /users/me` avec le jeton → 200 `{"id":1,"email":"verif-3b@exemple.org"}` ;
+  - sans jeton → 401 avec `www-authenticate: Bearer` ; jeton altéré → 401 ;
+  - jeton expiré (fabriqué dans le conteneur de vérification avec la clé de démonstration) → 401 ;
+  - compte supprimé dans la base **de vérification** → 401 ;
+  - base de vérification arrêtée (`stop db`) : `GET /users/me`, `POST /users` et `POST /auth/login` → 503 `{"detail":"Service indisponible"}`. Journaux du backend : seulement les trois lignes fixes `base_indisponible : … (GET /users/me)`, etc., sans traceback ni adresse de base ;
+  - `down -v --rmi local` du seul projet `gearshare-verif` ; `docker compose ls` → `gearshare running(3)` ; `gearshare_pgdata` intact.
+- **Pile de travail :** conteneurs reconstruits par `up --build -d --wait`, sans aucune opération sur les données : trois `healthy`, `/health` 200, `GET /users/me` sans jeton → 401, `0002 (head)`.
+- **Écarts au plan :** notés au § 9 (tests ajoutés, fixture déplacée, mutation équivalente, deux commits pour l'étape).
+- **Non fait :** étapes frontend non commencées ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 4 (client des comptes, cookie de session, CSRF), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 3b validée ; démarrer l'étape 4 avec les tests avant le code :
+  - client HTTP vers les trois routes ;
+  - cookie HttpOnly, SameSite=Lax, Secure selon `COOKIE_SECURE` ;
+  - CSRF par double soumission, renouvelé à la connexion et à la déconnexion ;
+  - vérifier que le frontend ne peut pas accéder à la base.
+
+  Pas de pages (étapes 5 et 6). Vérifications avec données uniquement sur `gearshare-verif`. STOP ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_session.py` (attributs du cookie de session, `Secure` selon la configuration, effacement, lecture, création, réutilisation et renouvellement du jeton anti-CSRF, sept cas de refus) ;
+  - `test_api_client_comptes.py` (requêtes JSON, `Bearer`, traduction des statuts, 503 et réseau → indisponible, réponses hors contrat → inattendue, journal sans mot de passe ni jeton, cookie mal formé jamais envoyé) ;
+  - `test_config.py` (`COOKIE_SECURE`) ;
+  - `test_architecture.py` (aucun accès aux données) ;
+  - `conftest.py` : `COOKIE_SECURE=false` fixée dans `pytest_configure`.
+- **Erreur de l'agent corrigée avant la première exécution :** un bloc mort (`if … : pass`) laissé dans `test_client_erreurs_de_l_api`, retiré.
+- **Rouge :** collecte interrompue (`2 errors`) ; avec `--continue-on-collection-errors` : `4 failed, 38 passed, 2 errors`. Les 3 tests d'architecture passaient déjà (garde-fous sur un état conforme).
+- **Code :**
+  - `app/config.py` : `cookie_secure`, vrai par défaut ;
+  - `app/check_config.py` : motif propre à `COOKIE_SECURE` ;
+  - `app/session.py` (nouveau) ;
+  - `app/api_client.py` : `inscrire`, `se_connecter`, `lire_profil`, `Refus`, `Profil`, `ReponseInattendue` ;
+  - `docker-compose.yml` : `COOKIE_SECURE: "${COOKIE_SECURE:-true}"` ;
+  - `.env.example` : `COOKIE_SECURE=false`, avec un avertissement.
+- **Vert :** `91 passed`, puis un cas ajouté pour une branche non couverte (corps JSON qui n'est pas un objet) : `94 passed`, couverture 98 % (`session.py` 100 %, `api_client.py` 99 %, la ligne restante datant de S4).
+- **Mutations** (copies jetables de `app/`) : 14 sur 14 détectées.
+  - Sans HttpOnly : 3 failed. SameSite=None : 3. Secure toujours faux : 1. Cookie avec durée : 2. Défaut de `COOKIE_SECURE` à faux : 1.
+  - CSRF sans test de vide : 3. Jamais réutilisé : 1. Valeur fixe : 1.
+  - 503 non relayé : 3. Forme du jeton non vérifiée : 4. Sans préfixe `Bearer` : 1. 401 de connexion non traduit : 1.
+  - Corps de réponse dans le journal : 1. Motif de `COOKIE_SECURE` non signalé : 1.
+- **Garde-fous d'architecture :**
+  - un `import psycopg` jamais exécuté → 1 failed ; un pilote ajouté à `requirements.txt` → 1 failed ;
+  - image réelle du frontend : `import psycopg` et `import sqlalchemy` → `ModuleNotFoundError` ; 0 variable `POSTGRES`, `DATABASE_URL` ou `JWT_SECRET` ; `pip check` sans erreur.
+- **Commit du code :** `5dca366`.
+- **Vérification sur le clone `gearshare-verif`** (`5dca366` ; `.env` copié de `.env.example` ; ports 18000/18080 ; `-p gearshare-verif`) :
+  - trois `healthy` ; backend `153 passed`, frontend `94 passed` ; `pip check` sans erreur ;
+  - `COOKIE_SECURE` : `False` dans le conteneur avec le `.env` de démonstration ; ligne retirée du `.env` → Compose transmet `true` ;
+  - client réel du frontend contre `http://backend:8000` :
+    - inscription → `None` (créé) ; doublon en majuscules → `EMAIL_DEJA_UTILISE` ; 7 caractères → `DONNEES_INVALIDES` ;
+    - mauvais mot de passe → `IDENTIFIANTS_REFUSES` ; connexion → jeton de 141 caractères ;
+    - profil → `Profil(id=1, email='verif-4@exemple.org')` ; jeton altéré → `None` ; cookie mal formé → `None` ;
+  - base de vérification arrêtée : l'inscription lève `BackendIndisponible`, avec une ligne de journal fixe `backend indisponible : statut 503` ;
+  - **réseau :** depuis le conteneur frontend, une connexion TCP vers `db:5432` aboutit (réseau Compose commun). Constat soumis à l'équipe, sans modification.
+  - Projet de vérification supprimé (`down -v --rmi local`) ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Erreurs de l'agent dans la vérification, refaites sur un second clone de `5dca366` :**
+  1. le `code=0` affiché après la valeur invalide de `COOKIE_SECURE` était celui de `tail`, pas celui du conteneur. Refait correctement : ligne `Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)` et **code de sortie 1** ;
+  2. le contrôle « profil, base arrêtée » utilisait un faux jeton (`a.b.c`), que le backend refuse en 401 avant toute lecture de la base : le 503 n'était pas exercé. Refait avec un jeton valide obtenu avant l'arrêt de la base : la connexion et le profil lèvent `BackendIndisponible` (503 relayé).
+- **Pile de travail :** conteneurs reconstruits (`up --build -d --wait`), sans opération sur les données : trois `healthy`, `/health` du backend et du frontend 200, `/` 200.
+- **Écarts au plan :** notés au § 9 (dont `python-multipart` reportée à l'étape 5).
+- **Non fait :** étapes 5 et 6 non commencées ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Isolation réseau de la base (ADR-008), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 4 validée ; **option (b) retenue** parmi les trois proposées par l'agent.
+  - Deux réseaux dans `docker-compose.yml` : un réseau interne entre PostgreSQL et le backend, un réseau entre le backend et le frontend.
+  - Écrire un ADR ; mettre à jour le plan et le journal ; vérifier avec `docker compose config`, puis sur un clone `gearshare-verif`, jamais sur la base de travail. Contrôles : backend → base, frontend → backend, frontend ↛ base, trois `healthy`, suites de tests.
+  - STOP ; ne pas commencer l'étape 5 ; aucun push ni merge.
+- **Choix secondaires de l'agent**, signalés dans l'ADR :
+  - noms des réseaux `donnees` et `application` ;
+  - `internal: true` sur `donnees` seulement, car un réseau interne ne publie pas de port et le backend doit rester publié sur l'hôte ;
+  - numéro ADR-008, ADR-007 restant réservé à la session et au CSRF (étape 7).
+- **Configuration :** `docker compose config -q` valide. Répartition : `backend → application, donnees`, `db → donnees`, `frontend → application` ; `donnees` interne, `application` non interne ; ports publiés inchangés (8000, 8080).
+- **Commit :** `7680533` (Compose seul).
+- **Vérification sur le clone `gearshare-verif`** (`7680533` ; `.env` copié de `.env.example` ; ports 18000/18080 ; `-p gearshare-verif`) :
+  - `up --build -d --wait` : trois `healthy` ;
+  - réseaux : `gearshare-verif_donnees` (`internal=true`, db et backend) et `gearshare-verif_application` (`internal=false`, frontend et backend) ;
+  - frontend → base : `db` non résolu (`gaierror`) ; adresse IP de `db` injoignable (`TimeoutError`, délai de 3 s) ;
+  - backend → base : `db:5432` joignable ; `GET /health` → 200 `{"status":"ok","database":"ok"}` ;
+  - frontend → backend : `verifier_api` réussit ; inscription → `None` (créé) ; profil → `Profil(id=1, email='verif-reseau@exemple.org')` ; `/` et `/health` du frontend → 200 ;
+  - tests : backend `153 passed in 27.82s`, frontend `94 passed in 0.83s` ;
+  - 40 s plus tard : trois `healthy`, 0 redémarrage ;
+  - base arrêtée : `/` du frontend → 503 (page de S4), comportement inchangé ;
+  - `down -v --rmi local` : volume et deux réseaux du clone supprimés ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** non recréée. Ses conteneurs tournent encore sur `gearshare_default` ; la recréer sur les nouveaux réseaux (volume conservé) attend l'accord de l'équipe.
+- **Documentation :** `doc/adr/ADR-008-isolation-reseau-de-la-base.md` (contexte, options, décision, vérification, conséquences, limites) ; plan § 9.
+- **Non fait :** étape 5 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Pile de travail recréée sur les deux réseaux (ADR-008)
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** la modification réseau et ADR-008 sont validées. Recréation autorisée avec `docker compose up --build -d --wait`, **sans `down -v`**, sans supprimer ni réinitialiser de volume, en préservant les données. Contrôles demandés : trois `healthy`, backend → base, frontend → backend, `/health` des deux services, accueil, intégrité du volume et des données.
+- **État avant et après, relevé en lecture seule :** volume `gearshare_pgdata` créé le `2026-12-16T09:59:50+01:00` ; `alembic_version` `0002` ; tables `alembic_version` et `users` ; `users` vide, sans empreinte. `diff` de l'avant et de l'après : **identiques**.
+- **Après la recréation :**
+  - trois `healthy` ; `gearshare_donnees` (`internal=true` : backend, db) et `gearshare_application` (`internal=false` : backend, frontend) ;
+  - backend → `db:5432` joignable ; frontend → backend : `verifier_api` OK ;
+  - frontend → `db` : nom non résolu (`gaierror`), adresse IP injoignable (`TimeoutError`) ;
+  - `/health` du backend → 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend → 200 ; accueil → 200 ; `0002 (head)`.
+- L'ancien réseau `gearshare_default` reste présent et inutilisé (aucune suppression faite).
+
+## 2026-12-17 — FEATURE-001 : étape 5 (pages d'inscription et de connexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** démarrer l'étape 5 avec les tests avant le code, en réutilisant le cookie de session et la protection CSRF. Vérifier les parcours nominaux et les erreurs. Vérifications avec données uniquement sur `gearshare-verif`. Mettre à jour le plan et le journal. STOP avant l'étape 6 ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_inscription.py` : 5 cas ;
+  - `test_connexion.py` : 12 cas *(corrigé le 2026-12-17 après la revue de la PR, m6 : « 13 » à l'origine ; `--collect-only` en donne 12)*, dont la confirmation, le cookie, le `Secure` en `https`, les statuts 400, 422 et 502, et l'absence du jeton dans les pages ;
+  - `test_formulaires.py` : 403 CSRF sur les deux routes × 4 cas, 503 × 2 causes, absence de validation HTML, échappement, journaux ;
+  - aides de test dans `tests/aides_formulaires.py`.
+- **Erreur de l'agent :** premier lancement interrompu à la collecte (`ModuleNotFoundError: aides_formulaires`). Corrigé par `pythonpath = . tests` dans `pytest.ini`.
+- **Rouge :** `35 failed, 94 passed`.
+- **Code :**
+  - `requirements.txt` : `python-multipart==0.0.36`. `pip show` : `Requires` vide. Le message de commit l'affirmait **avant** que l'agent l'ait vérifié ; la vérification, faite juste après, l'a confirmé ;
+  - `app/pages_comptes.py` (nouveau) ;
+  - `app/main.py` : gestionnaire `ReponseInattendue` → 502, inclusion du router ;
+  - gabarits `inscription.html`, `connexion.html`, `_champs_compte.html`, `interdit.html`, `erreur_interne.html` ; liens dans `base.html`.
+- **Premier vert partiel :** `2 failed, 127 passed`, deux **hypothèses fausses de l'agent dans ses propres tests** :
+  1. `?inscrit=1&inscrit=2` : le test attendait la confirmation, mais FastAPI retient la dernière valeur (`2`). L'attente a été corrigée, puisque n'afficher le message que pour la valeur exacte `1` est le comportement sûr ; le code n'a pas changé ;
+  2. `test_connexion_securisee_pose_un_cookie_secure` : avec `Secure`, le client de test en `http` ne renvoyait pas le cookie anti-CSRF, d'où un 403. Le test utilise maintenant un client en `https`.
+- **Vert :** `129 passed`, couverture 99 % (`pages_comptes.py` et `main.py` à 100 %) ; `pip check` sans erreur.
+- **Mutations** (copies jetables de `app/`) :
+  - CSRF non vérifié à l'inscription : 4 failed ; à la connexion : 4 ;
+  - `Form(...)` obligatoires : 2 ; e-mail non échappé (`|safe`) : 2 ;
+  - jeton anti-CSRF non renouvelé : 2 ; 401 au lieu de 400 : 1 ; 302 au lieu de 303 : 2 ;
+  - valeur de `inscrit` réaffichée : 3 ; sans gestionnaire 502 : 4 ; attribut `required` : 2 ;
+  - message de l'API recopié : 1 ; cookie anti-CSRF non posé sur la page : 18 ;
+  - « mot de passe dans le gabarit » et « mot de passe dans le contexte » : 0 chacune, car **équivalentes isolément**. **Combinées** (la vraie fuite) : 4 failed.
+- **Commit du code :** `187ea87`.
+- **Vérification sur le clone `gearshare-verif`** (`187ea87` ; `.env` de démonstration ; ports 18000/18080 ; `curl` avec un fichier de cookies) :
+  - trois `healthy` ; backend `153 passed`, frontend `129 passed` ; `pip check` sans erreur ;
+  - inscription : `GET /inscription`, jeton de 43 caractères ; `POST` → 303 vers `/connexion?inscrit=1` ; page de connexion : « Compte créé. Vous pouvez vous connecter. » ;
+  - même adresse en majuscules → 409 « Cette adresse est déjà utilisée. », mot de passe absent de la page ; mot de passe de 7 caractères → 422 ;
+  - mauvais mot de passe → 400 « Adresse e-mail ou mot de passe incorrect. », aucun cookie de session ;
+  - connexion réussie → 303 vers `/profil` ; `gearshare_session=…; HttpOnly; Path=/; SameSite=lax` (sans `Secure`, `.env` de démonstration) ; `gearshare_csrf` **renouvelé** ;
+  - 403 dans trois cas : ancien jeton anti-CSRF réutilisé après la connexion ; POST sans cookie avec le champ recopié (autre site) ; POST sans aucun champ ;
+  - `/profil` → 404 (étape 6) ;
+  - base arrêtée : `POST /connexion` → 503 ;
+  - journaux du frontend : 0 occurrence du mot de passe ou de l'e-mail ;
+  - `down -v --rmi local` du seul clone ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy` ; `/`, `/inscription` et `/connexion` → 200.
+- **Écarts au plan :** notés au § 9.
+- **Non fait :** étape 6 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 6 (profil et déconnexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 5 validée ; démarrer l'étape 6 avec les tests avant le code.
+  - `/profil` accessible seulement avec une session valide, et affichant **uniquement l'identifiant et l'adresse e-mail** ;
+  - déconnexion exclusivement en `POST`, avec contrôle CSRF, suppression du cookie et renouvellement du jeton anti-CSRF ;
+  - accès sans session, avec une session invalide et après la déconnexion ; `GET /deconnexion` → 405 ;
+  - vérifications avec données uniquement sur `gearshare-verif`. STOP avant l'étape 7 ; aucun push ni merge.
+- **Tests écrits d'abord :** `test_profil.py` (8 cas) et `test_deconnexion.py` (8 cas), dont une connexion réelle par le formulaire dans le même `TestClient`.
+- **Rouge :** `16 failed, 129 passed`.
+- **Code :**
+  - `app/pages_comptes.py` :
+    - `GET /profil` : sans cookie → 303 ; refusé ou mal formé → cookie effacé et 303 ; sinon `profil.html` avec l'identifiant et l'e-mail, et `Cache-Control: no-store` ;
+    - `POST /deconnexion` : CSRF d'abord → 403 ; sinon effacement, renouvellement, 303 vers `/` ;
+  - gabarit `profil.html` ; lien « Mon profil » dans `base.html`.
+- **Choix secondaires de l'agent**, signalés dans le plan :
+  - `Cache-Control: no-store` sur le profil ;
+  - la déconnexion n'appelle pas l'API (jeton non révocable, ADR-005) ;
+  - 503 sur le profil sans effacer le cookie.
+- **Vert :** `145 passed in 4.35s`, couverture 99 % (`pages_comptes.py` 100 %).
+- **Mutations** (copies jetables de `app/`) : 11 lancées, 8 détectées d'emblée :
+  - déconnexion sans CSRF : 3 failed ; déconnexion acceptée en `GET` : 1 ; cookie non effacé : 3 ; jeton anti-CSRF non renouvelé : 2 ;
+  - jeton refusé non effacé : 2 ; sans `no-store` : 1 ; 302 au lieu de 303 : 4 ; 503 qui efface la session : 3.
+
+  Les trois restées vertes :
+  - **`profil_sans_session_affiche` : faiblesse réelle de l'agent dans son propre test.** Le commentaire de `test_profil_sans_cookie_redirige_vers_la_connexion` affirmait « ni cookie supprimé », sans l'assertion correspondante. Assertion ajoutée ; la mutation est maintenant détectée (1 failed) ;
+  - `profil_affiche_tout` (contexte, puis gabarit) : **équivalentes**, car l'objet `Profil` du client ne contient déjà que l'identifiant et l'e-mail. La barrière réelle a été mutée à son tour (le client garde tout le corps) : 2 failed.
+- **Commit du code :** `0a62b82`, puis la suite complète : `145 passed`.
+- **Vérification sur le clone `gearshare-verif`** (`0a62b82` ; `.env` de démonstration ; un fichier de cookies simule le navigateur) :
+  - trois `healthy` ; backend `153 passed`, frontend `145 passed` ;
+  - **parcours complet** :
+    1. accueil → 200 ;
+    2. profil sans session → 303 vers `/connexion` ;
+    3. inscription → 303 vers `/connexion?inscrit=1` ;
+    4. connexion → 303 vers `/profil`, cookie de session posé ;
+    5. profil → 200, `cache-control: no-store`, `<dt>Identifiant</dt><dd>1</dd><dt>Adresse e-mail</dt><dd>verif-6@exemple.org</dd>`, jeton absent de la page ;
+    6. `GET /deconnexion` → 405, session conservée ;
+    7. déconnexion sans jeton anti-CSRF → 403, session conservée ;
+    8. déconnexion → 303 vers `/` ; `gearshare_session=""; …; HttpOnly; Max-Age=0; Path=/; SameSite=lax` ; jeton anti-CSRF renouvelé ;
+    9. profil ensuite → 303 vers `/connexion` ;
+    10. ancien jeton anti-CSRF → 403 ;
+    11. déconnexion sans session → 303 ;
+  - **sessions invalides :**
+    12. jeton altéré → 303, cookie effacé ;
+    13. jeton expiré → 303 ;
+    14. jeton copié avant la déconnexion, présenté à l'API → **200** : limite connue (ADR-005), constatée ;
+    15. compte supprimé dans la base **de vérification** → 303 ;
+    16. base arrêtée → 503, cookie non effacé ;
+  - journaux du frontend : 0 occurrence du jeton ou du mot de passe ;
+  - `down -v --rmi local` du seul clone ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy`. Routes sans données : `/`, `/inscription`, `/connexion` → 200 ; `/profil` sans session → 303 ; `GET /deconnexion` → 405.
+- **Écarts au plan :** notés au § 9.
+- **Non fait :** étape 7 non commencée ; aucun push ni merge. STOP.
+- **Erreur de l'agent corrigée avant de rendre compte :** la ligne du § 9 du plan annonçait d'abord « 13 mutations détectées sur 14 », un compte faux. Corrigé d'après les sorties réelles : 12 mutations distinctes, 10 détectées (dont une après le renforcement du test), 2 équivalentes.
+
+## 2026-12-17 — FEATURE-001 : étape 7 (documentation technique), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 6 validée ; démarrer l'étape 7.
+  - Rédiger ADR-007 (session et CSRF) et le parcours utilisateur complet.
+  - Mettre à jour l'architecture (responsabilités du frontend, du backend, du repository et du service) et le runbook (`COOKIE_SECURE`, deux réseaux).
+  - Documenter la limite de révocation des JWT.
+  - Vérifier la cohérence entre la fiche, le plan, les ADR, l'architecture et le comportement réel.
+  - Ne pas modifier le code applicatif, sauf si une incohérence révèle un vrai problème ; dans ce cas, s'arrêter d'abord.
+  - STOP avant l'étape 8 ; aucun push ni merge.
+- **Contrôle de cohérence (mécanique, puis par relecture) :**
+  - noms de tests cités dans la fiche, le plan et les ADR comparés aux `def test_…` du code. Un seul nom absent, `test_creer_autre_integrity_error_n_est_pas_un_doublon`, est déjà expliqué au § 9 (renommé à l'étape 2). Deux faux positifs du script (`test_configure` tiré de `pytest_configure` ; `test_assurer_csrf_` tiré d'un motif `*`) ;
+  - mentions « à venir » ou « à rédiger » devenues fausses : `backend-donnees.md` (service et repository, remise à zéro) ; le plan (ADR-007 « à rédiger ») ;
+  - **erreur de l'agent trouvée :** ADR-008 et le § 9 du plan renvoyaient à l'« étape 9 » pour rejouer le contrôle réseau. L'étape 8 est la vérification de bout en bout, l'étape 9 la revue de la PR. Corrigé dans les deux documents, avec une mention de la correction ;
+  - **incohérence de fond dans la documentation :** `backend-donnees.md` (S3a) disait que le service traduit l'`IntegrityError`, ce que la décision I2 a écarté. Corrigé, avec une mention de la correction ;
+  - **dans le code, non corrigé (consigne) :** le commentaire de `frontend/app/session.py` dit « ADR-007, à écrire à l'étape 8 » au lieu de l'étape 7. Commentaire sans effet ; signalé à l'équipe ;
+  - **aucun écart de comportement** entre les documents et le code ou les vérifications réelles.
+- **Documents créés :**
+  - `doc/adr/ADR-007-session-frontend-et-csrf.md` : contexte, options O2 a, b et c, décision b, règles T8, T9 et T12, vérifications, six limites dont la révocation (constatée, étape 6, point 14), conséquences ;
+  - `doc/user-flows/gerer-son-compte.md` : diagramme de séquence, variantes et erreurs, cas CSRF, cas limites, matrice d'autorisation complétée avec les routes du frontend.
+- **Documents modifiés :**
+  - `doc/architecture/architecture.md` : deux réseaux, tableau des responsabilités, modules du frontend ;
+  - `doc/architecture/backend-donnees.md` : couches des comptes, `get_current_user`, gestionnaires globaux, migration `0002`, fixtures ;
+  - `doc/runbook.md` : état, `COOKIE_SECURE`, réseaux, `0002` et son `downgrade` destructif, pages et démonstration `curl`, limite de révocation, cinq lignes de dépannage ;
+  - `doc/README.md` : index ; ADR-005 : ligne « Suite » ; ADR-008 : numéro d'étape ;
+  - la fiche : précision d'AC-13, qui affiche identifiant et e-mail sur consigne de l'équipe à l'étape 6 ;
+  - le plan : décisions liées, § 6 (vérifications réelles), § 8 (risques), § 9.
+- **Vérifications :**
+  - 60 liens relatifs résolus, aucun cassé ;
+  - aucun JWT, aucun haché argon2 complet, aucune adresse hors `exemple.org`, aucune valeur du `.env` local dans les documents modifiés. Un premier motif de recherche était invalide (assertion négative non acceptée par `grep`) ; il a été relancé avec un motif valide ;
+  - **commandes nouvelles du runbook exécutées** sur un clone `gearshare-verif` de `de95974`, et non sur la base de travail :
+    - démonstration `curl` → `{"id":1,"email":"demo@exemple.org"} 201`, puis `GET /users/me` → 200 ;
+    - commandes réseau : `true` (membres db et backend) ; frontend → `gaierror` ; backend → `ok` ;
+    - commande `COOKIE_SECURE` → `False` ; `alembic current` → `0002 (head)` ;
+    - valeurs de `COOKIE_SECURE` : `true`, `1`, `yes`, `on` et `TRUE` → `True` ; `false`, `0`, `no` et `off` → `False` ; `peut-etre` → arrêt ; **valeur vide → `True`**, car Compose remplace une valeur vide par le défaut. Le runbook a été précisé en conséquence ;
+    - clone supprimé ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+  - Code applicatif inchangé à cette étape ; les suites de tests n'ont pas été relancées pour une modification de documentation seule.
+- **Non fait :** étape 8 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Correction du commentaire de `session.py`, puis FEATURE-001 : étape 8 (vérification de bout en bout), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 7 validée.
+  - Correction autorisée, minime et isolée : la référence à ADR-007 dans le commentaire de `frontend/app/session.py`. Commit séparé, diff et propreté vérifiés.
+  - Puis étape 8, en suivant strictement le plan : parcours complet, erreurs, CSRF, depuis un clone isolé `gearshare-verif` aux ports distincts ; migrations, suites de tests, trois services ; rejouer le contrôle d'isolation réseau.
+  - Jamais de suppression du volume de travail ni de `down -v` sur le projet principal. Pas de correction spontanée du code. Documenter les résultats réels, échecs et limites compris.
+  - STOP avant l'étape 9 ; aucun push ni merge.
+- **Correction :** commit `6db7fcf`. `git diff --stat` : `frontend/app/session.py | 2 +-`, une ligne de commentaire (« ADR-007, à écrire à l'étape 8 » → « doc/adr/ADR-007-session-frontend-et-csrf.md, rédigé à l'étape 7 ») ; dépôt propre ensuite.
+- **Écart au plan, signalé :** le plan prévoyait le parcours `curl` sur la **pile de travail**. La décision de l'équipe prise après l'étape 3a interdit d'y créer des données. Le parcours a donc été fait sur le clone, et la pile de travail n'a reçu que des contrôles en lecture seule.
+- **Choix de l'agent :** images du clone construites **sans cache** (`docker compose build --no-cache`), pour lever la limite du § 8 du plan.
+- **Préparation du script** (`etape8.sh`, dans le répertoire temporaire de la session, non versionné). Avant toute exécution, l'agent y a corrigé quatre défauts de son premier jet, qui auraient faussé des contrôles :
+  1. `psql_verif` passait le SQL dans `sh -c "…"` : les `$` du haché corrompu auraient été interprétés par le shell du conteneur. Le SQL passe maintenant par l'entrée standard, et un contrôle confirme que le haché est inséré tel quel ;
+  2. l'identifiant attendu du compte du parcours était codé en dur, alors qu'une insertion refusée consomme une valeur de la séquence. Il est maintenant lu dans la base (il valait 5) ;
+  3. le jeton « autre clé » dépendait de PyJWT sur le poste, absent, et le contrôle aurait été sauté en silence. Il est fabriqué dans le conteneur backend ;
+  4. l'attente fixe après le redémarrage de la base est remplacée par une boucle bornée.
+- **Résultat : 86 contrôles OK, 0 KO** ; backend `153 passed`, frontend `145 passed`. Les 16 critères sont vérifiés en conditions réelles (tableau par critère au § 9 du plan). AC-6 et AC-15 l'ont été pour la première fois, en modifiant la base du clone.
+- **Faiblesses relevées par l'agent en relisant la sortie :**
+  - le contrôle « AC-16 journal : lignes fixes, sans adresse de base » ne vérifiait pas que des lignes `base_indisponible` existaient : son 0 est peu probant (le contrôle complet est celui de l'étape 3b) ;
+  - « backend `healthy` après le redémarrage » : la base n'a été arrêtée que quelques secondes, moins que le délai du healthcheck ; le backend n'est donc jamais passé `unhealthy`. La reprise est prouvée par `GET /users/me` → 200.
+- **Pile de travail, contrôles en lecture seule seulement :**
+  - état avant et après `up --build -d --wait`, puis après les contrôles : volume créé le `2026-12-16T09:59:50+01:00`, `0002`, tables `alembic_version,users`, `0 compte(s), empreinte (vide)`, **identique trois fois** ;
+  - trois `healthy` ; `0002 (head)` ; frontend → `db` : `gaierror` ; backend → `db` : joignable ; `/health` du backend et du frontend → 200 ;
+  - `/`, `/inscription` et `/connexion` → 200 ; `/profil` sans session → 303 vers `/connexion` ; `GET /deconnexion` → 405 ;
+  - `POST /inscription` sans jeton anti-CSRF → 403 (sans appel à l'API, donc sans écriture) ; `GET /users/me` sans jeton → 401.
+- **Non vérifié :** le comportement d'un vrai navigateur, dont les cookies `Secure` sur `http://localhost`.
+- **Sortie complète du script** (le jeton anti-CSRF aléatoire du clone est masqué ; aucun JWT dans la sortie) :
+
+```
+== 0. Clone propre
+  hash : 6db7fcf ; branche : feature/comptes ; état : 0 fichier(s) modifié(s)
+  OK  .env identique à .env.example                                 identique
+  construction sans cache…
+ backend  Built
+ frontend  Built
+ Container gearshare-verif-backend-1  Healthy
+  OK  service db                                                     healthy
+  OK  service backend                                                healthy
+  OK  service frontend                                               healthy
+  OK  migration appliquée                                           0002 (head)
+  OK  tables de l'application                                        alembic_version,users
+  OK  pip check backend                                              No broken requirements found.
+  OK  pip check frontend                                             No broken requirements found.
+== 1. Suites de tests
+  backend : 153 passed in 27.38s
+  frontend : 145 passed in 2.34s
+== 2. Isolation réseau (ADR-008)
+  OK  réseau donnees interne                                        true
+  OK  membres de donnees                                             backend,db
+  OK  membres de application                                         backend,frontend
+  OK  frontend -> db (nom)                                           gaierror
+  OK  frontend -> db (adresse IP)                                    TimeoutError
+  OK  backend -> db                                                  joignable
+  OK  frontend -> backend (/health)                                  200
+== 3. API (AC-1 à AC-9)
+  OK  AC-1 POST /users (id et e-mail, sans haché)                   {"id":1,"email":"e2e@exemple.org"} 201
+  OK  AC-1 haché argon2 en base                                     $argon2id$
+  OK  AC-2 doublon en majuscules                                     409
+  OK  AC-2 un seul compte                                            1
+  OK  AC-3 mot de passe de 7 caractères (422, sans la saisie)       422 absente
+  OK  AC-3 mot de passe de 129 caractères (422, sans la saisie)     422 absente
+  OK  AC-3 « Nom <adresse> »                                       422
+  OK  AC-3 limite 8 caractères acceptée                            201
+  OK  AC-3 JSON tronqué (422)                                       422
+  OK  AC-4 connexion (casse indifférente)                           access_token,token_type bearer
+  OK  AC-4 claims du jeton                                           exp,iat,sub sub=1
+  OK  AC-5 mot de passe faux                                         {"detail":"Adresse e-mail ou mot de passe incorrect"} 401
+  OK  AC-5 adresse inconnue : même réponse                         {"detail":"Adresse e-mail ou mot de passe incorrect"} 401
+  OK  AC-5 WWW-Authenticate                                          Bearer
+  OK  AC-7 GET /users/me                                             {"id":1,"email":"e2e@exemple.org"} 200
+  OK  AC-8 sans jeton                                                401
+  OK  AC-8 schéma Basic                                             401
+  OK  AC-9 jeton altéré                                            401
+  OK  AC-9 jeton expiré                                             401
+  OK  AC-9 jeton signé par une autre clé                           401
+== 4. Haché illisible (AC-6), sur la base de vérification
+  OK  AC-6 haché corrompu inséré tel quel                         $argon2id$v=19$m=65536,t=3,p=4$abc$def
+  OK  AC-6 API : 500 au corps fixe                                   {"detail":"Erreur interne"} 500
+  OK  AC-6 journal du backend : ligne fixe                           1
+  OK  AC-6 journal du backend : ni haché ni e-mail                  0
+== 5. Frontend : parcours complet (AC-11 à AC-14)
+  OK  accueil                                                        200
+  OK  AC-13 profil sans session -> /connexion                        303 http://127.0.0.1:18080/connexion
+  OK  AC-11 page d'inscription : jeton = cookie                      <jeton anti-CSRF du clone masqué>
+  OK  AC-11 inscription -> /connexion?inscrit=1                      303 http://127.0.0.1:18080/connexion?inscrit=1
+  OK  AC-11 confirmation fixe                                        Compte créé. Vous pouvez vous connecter.
+  OK  AC-11 doublon : 409 + message, mot de passe absent             409 Cette adresse est déjà utilisée. 0
+  OK  AC-11 e-mail conservé                                         1
+  OK  AC-11 mot de passe de 7 caractères                            422
+  OK  saisie HTML réaffichée échappée                            0 1
+  OK  AC-12 identifiants refusés : 400 + message, sans cookie       400 Adresse e-mail ou mot de passe incorrect. 0
+  OK  AC-12 connexion invalide (mot de passe vide)                   422
+  OK  AC-12 API 500 (haché illisible) -> 502, aucun cookie          502 0
+  OK  AC-12 connexion -> /profil                                     303 /profil
+  OK  AC-12 attributs du cookie de session                           HttpOnly; Path=/; SameSite=lax
+  OK  AC-12 jeton anti-CSRF renouvelé                               oui
+  OK  AC-13 profil : 200, no-store                                   200 no-store
+  OK  AC-13 profil : identifiant et e-mail seulement                 <dl><dt>Identifiant</dt><dd>5</dd><dt>Adressee-mail</dt><dd>parcours@exemple.org</dd></dl>
+  OK  jeton absent de la page de profil                              0
+== 6. CSRF et déconnexion (AC-10, AC-14)
+  OK  AC-14 GET /deconnexion                                         405
+  OK  AC-10 déconnexion sans jeton : 403                            403
+  OK  AC-10 déconnexion, jeton différent : 403                     403
+  OK  AC-10 session conservée après ces refus                      oui
+  OK  AC-10 inscription sans cookie (autre site) : 403               403
+  OK  AC-10 connexion, formulaire vide : 403                         403
+  OK  AC-10 ancien jeton (avant connexion) : 403                     403
+  OK  AC-10 aucun compte créé par les refus                        0
+  OK  AC-14 déconnexion -> /                                        303 /
+  OK  AC-14 cookie effacé (Max-Age=0, Path=/)                       1
+  OK  AC-14 jeton anti-CSRF renouvelé                               oui
+  OK  AC-14 profil ensuite -> /connexion                             303 http://127.0.0.1:18080/connexion
+  OK  AC-10 ancien jeton (avant déconnexion) : 403                  403
+  OK  AC-14 déconnexion sans session (idempotente)                  303
+  OK  limite ADR-007 : jeton copié, API après déconnexion         200
+  OK  AC-13 cookie altéré : 303 + cookie effacé                   303 1
+  OK  AC-13 cookie expiré : 303                                     303
+== 7. Base arrêtée (AC-16)
+   Container gearshare-verif-db-1  Stopped
+  OK  AC-16 POST /users                                              {"detail":"Service indisponible"} 503
+  OK  AC-16 POST /auth/login                                         503
+  OK  AC-16 GET /users/me (jeton valide)                             503
+  OK  AC-16 frontend : connexion                                     503
+  OK  AC-16 frontend : profil 503, cookie conservé                  503 0
+  OK  AC-16 journal : lignes fixes, sans adresse de base             0
+   Container gearshare-verif-db-1  Started
+  attente du retour à healthy : 5 s au plus
+  OK  après redémarrage de la base : backend                       healthy
+  OK  après redémarrage : GET /users/me                            200
+== 8. Migration (AC-15), sur la base de vérification
+  OK  downgrade 0001 : table users supprimée                        0
+  OK  upgrade head : retour à 0002                                  0002 (head)
+  OK  index uq_users_email_lower recréé                            1
+== 9. Journaux du frontend
+  OK  ni mot de passe, ni jeton, ni e-mail                           0
+== 10. Nettoyage du seul projet de vérification
+   Volume gearshare-verif_pgdata  Removing
+   Network gearshare-verif_donnees  Removing
+   Network gearshare-verif_application  Removing
+   Volume gearshare-verif_pgdata  Removed
+   Network gearshare-verif_application  Removed
+   Network gearshare-verif_donnees  Removed
+  projets : [('gearshare', 'running(3)')]
+  volumes gearshare : gearshare_pgdata
+== BILAN : 86 contrôle(s) OK, 0 contrôle(s) KO
+```
+
+- **Non fait :** étape 9 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 9 (revue de la PR par le `reviewer`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 8 validée ; revue complète du diff `main...HEAD` par le sous-agent `reviewer`, au regard du plan, de la fiche, des AC, des ADR et de `CLAUDE.md`.
+  - Points à examiner en priorité : sécurité des comptes, JWT, cookies, CSRF, erreurs de l'API, transactions, isolation réseau.
+  - Classer les défauts en bloquant, important ou mineur ; ne rien corriger ; ne pas transformer en blocages les limites déjà acceptées.
+  - Vérifier aussi la cohérence des documents et du journal.
+  - Rapport dans `doc/reviews/PR-FEATURE-001-review.md`. STOP ; aucune correction sans autorisation ; aucun push ni merge.
+- **Lancement :** sous-agent `reviewer`, lecture seule, avec la liste des limites acceptées à ne pas compter comme défauts. Interdictions données : écrire dans la base de travail, `down` sur le projet `gearshare`, `downgrade` sur la base de travail, modifier le dépôt. Durée réelle : environ 8 min 30 s, 45 appels d'outils.
+- **Résultat :** **aucun problème bloquant**, 1 important (I1), 7 mineurs (m1 à m7). Verdict : « mergeable une fois la revue relue » ; I1 est recommandé avant le merge.
+  - **I1** : l'attribut `Secure` à l'effacement du cookie de session n'est pas testé. La mutation M1 n'est pas détectée (`145 passed`). La phrase d'ADR-007 « chaque règle a été cassée… et détectée » est donc inexacte pour cette règle.
+  - **m1** : forme du jeton à la connexion non testée (M2 non détectée).
+  - **m2** : base de test vidée seulement au démontage, d'où un faux rouge possible après une exécution interrompue (reproduit par le reviewer).
+  - **m3** : inscriptions concurrentes vérifiées à la main par le reviewer (comportement correct), sans test automatique.
+  - **m4** : le `msg` d'un 422 sur l'e-mail peut recopier un caractère fautif.
+  - **m5** : `OperationalError` → 503 couvre plus que la base injoignable.
+  - **m6** : deux décomptes « 13 cas » faux dans ce journal (12 en réalité).
+  - **m7** : « étape 9 » restée dans l'option (c) d'ADR-008.
+- **Erreurs de l'agent relevées par la revue :**
+  - **I1** est une lacune des tests écrits par l'agent à l'étape 4, et la phrase d'ADR-007 a été écrite par l'agent à l'étape 7 sans être vérifiée règle par règle ;
+  - **m6** : deux décomptes faux écrits par l'agent (entrées des étapes 2 et 5) ;
+  - **m7** : correction incomplète de l'agent à l'étape 7, qui avait annoté la fin d'ADR-008 sans corriger le texte de l'option (c).
+- **Recontrôles de l'agent principal**, en lecture seule :
+  - base de travail : `0002`, 0 compte, `users_id_seq` à 2, tables `alembic_version,users`, volume du `2026-12-16T09:59:50+01:00`, trois `healthy` ; base de test : 0 compte ; aucun reste `gearshare-verif` ;
+  - I1 confirmé en lisant le test ; m6 confirmé par `--collect-only` (12 et 12) ; m7 confirmé (ligne 22 d'ADR-008).
+- **Écart du reviewer, signalé à l'équipe :** il devait travailler sans toucher à la base de travail.
+  - Deux de ses sondes ont tourné dans un conteneur relié à cette base, dont une qui a fait une lecture (`SELECT`, réponse 401).
+  - Une troisième, qui pouvait écrire un compte, a été bloquée par le mode automatique.
+  - Il l'a déclaré lui-même ; le recontrôle confirme qu'aucune donnée n'a changé.
+- **Rapport :** recopié tel quel dans `doc/reviews/PR-FEATURE-001-review.md`, suivi des recontrôles et d'un tableau de corrections **proposées** (I1, m1 à m7 ; pour m4, options a ou b au choix de l'équipe).
+- **Non fait :** aucune correction (en attente de la décision de l'équipe) ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : corrections après la revue de la PR, STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** revue validée ; corrections ciblées de I1, m1, m2, m4 (option a), m5, m6 et m7 ; **m3 reporté**, car le comportement a été vérifié à la main et le coût n'est pas justifié pour cette fusion.
+  - Consignes : tests avant le code ; prouver que la mutation I1 échoue avec la modification fautive et passe avec le code correct ; relancer les deux suites ; ne pas changer de comportement sans nécessité ; ne pas toucher à la base de travail ; commits séparés.
+  - STOP ensuite ; aucun push ni merge.
+- **Tests écrits d'abord**, puis phase rouge réelle :
+  - frontend `151 passed` : I1 et m1 ne couvrent que du code déjà correct, donc rien n'échoue tant qu'on ne le casse pas ;
+  - backend `11 failed, 154 passed` : 10 pour m4 et 1 pour m2.
+- **Mutations rejouées** dans des copies jetables du scratchpad, montées sur `/app/app` puis supprimées :
+  - M1 (`secure=False` en dur dans `effacer_session`) : `1 failed, 150 passed` ;
+  - M2 (contrôle `_FORME_JETON` retiré dans `se_connecter`) : `4 failed, 147 passed`. Le cas « nombre » reste vert sous M2, car `isinstance` le refuse déjà ; il reste utile comme cas du contrat.
+- **Corrections et commits :**
+  - `4c7ba09` I1 : test et ADR-007 ;
+  - `459b906` m1 : test ;
+  - `3402b45` m2 : `base_vide` vide avant et après, test ;
+  - `386ca0f` m4 : message fixe « Adresse e-mail invalide », test ;
+  - `f97ebff` m5 : documentation et commentaire. J'ai d'abord vérifié dans l'image quelles exceptions sont des `OperationalError`, pour décrire le comportement réel et non une hypothèse ;
+  - `57aa4c8` m6 et m7 : documents.
+- **Vérifications finales réelles :**
+  - backend `165 passed in 30.65s` ; frontend `151 passed in 3.89s` ;
+  - couverture 99 % des deux côtés ;
+  - `pip check` : `No broken requirements found` ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2.
+- **Rapport de revue :** section « Suites données » ajoutée à `doc/reviews/PR-FEATURE-001-review.md`.
+- **Point ouvert :** m3 (pas de test automatique des inscriptions simultanées), reporté par l'équipe. Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : pool de connexions épuisé (diagnostic puis correction), STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** l'équipe valide les corrections de la revue, sauf un point à examiner : l'épuisement du pool, signalé par l'agent dans m5, donne 500, alors que `CLAUDE.md` prévoit 503.
+  - Travail demandé : identifier l'exception, vérifier qu'on peut la distinguer, proposer un traitement 503 sans masquer les erreurs de programmation.
+  - Consignes : ne pas toucher à la base de travail, ne rien modifier, aucun commit, STOP après la proposition.
+- **Diagnostic réel**, avec une sonde jetable du scratchpad passée par le garde-fou des tests, sur `gearshare_test`, avec un pool de 1 connexion occupée et 1 s d'attente :
+  - `POST /auth/login` → 500, `GET /health` → 500 ; après libération, 401 ;
+  - exception `sqlalchemy.exc.TimeoutError`, dont les classes parentes sont `SQLAlchemyError` et `Exception` (ni `OperationalError`, ni `DBAPIError`) ;
+  - dans SQLAlchemy 2.0.59, elle n'est levée que dans `pool/impl.py:167` ;
+  - réglages réels du moteur : ceux par défaut (5 connexions, plus 10 en dépassement, 30 s d'attente).
+- **Propositions de l'agent :**
+  - (a) un gestionnaire 503 dédié ;
+  - (b) le même traitement dans `database_is_reachable`, pour garder le contrat 503 de `/health` ;
+  - (c) documenter la limite sans rien changer, non recommandé.
+  - Pièges signalés : la `TimeoutError` homonyme de Python, et une interception globale de `SQLAlchemyError`, qui masquerait `ProgrammingError`.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** (a) et (b) autorisés.
+  - Tests d'abord, avec un vrai pool épuisé sur la base de test uniquement.
+  - Vérifier : le 503 et son corps, l'absence de détails internes, la ligne de journal dédiée, le contrat de `/health`, qu'une `TimeoutError` Python reste une 500, et la mutation qui supprime le gestionnaire.
+  - Mettre à jour la documentation, le runbook, le rapport et le journal. Commits séparés. STOP.
+- **Tests d'abord :** fixture `pool_epuise` (`conftest.py`), deux tests et un cas ajouté (`timeout_python_ordinaire`). Phase rouge réelle : `3 failed, 166 passed`. Le cas Python passait déjà, ce qui est attendu.
+- **Correction** (`8d20b14`) : gestionnaire `pool_epuise` dans `errors.py`, et `except (OperationalError, PoolEpuise)` dans `repositories/health.py`. Les autres gestionnaires sont inchangés.
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - gestionnaire retiré : `2 failed` ;
+  - `TimeoutError` de Python interceptée : `3 failed` ;
+  - `/health` sans (b) : `1 failed` ;
+  - toutes détectées.
+- **Documentation** (`5126fab`) : `backend-donnees.md`, runbook (nouveau symptôme), note de suite dans ADR-004.
+- **Erreur de l'agent découverte :**
+  - ADR-004 portait depuis S3b une réserve explicite, « à trancher dans le plan de F1 », sur ce point et sur l'étendue d'`OperationalError` ;
+  - le plan de F1 ne l'a pas reprise, et l'agent ne l'a pas relevée avant que la revue m5 ne conduise au même constat ;
+  - l'étendue d'`OperationalError` reste une décision ouverte pour l'équipe ; l'agent ne l'a pas tranchée.
+- **Vérifications finales réelles :**
+  - backend `169 passed in 42.11s`, frontend `151 passed in 3.00s` ;
+  - couverture d'`errors.py` et de `repositories/health.py` : 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion restée ouverte.
+- Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : classification des OperationalError (diagnostic, puis correction), STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** pour la réserve d'ADR-004, l'équipe décide de réserver le 503 aux vraies indisponibilités de la base.
+  - Diagnostic demandé avant toute modification : erreurs réelles de psycopg, leur SQLSTATE, distinction avec les verrous mortels, annulations, sérialisations et verrous, et pertinence de la classe 08.
+  - Consignes : aucun fichier modifié, ne pas toucher à la base de travail, STOP.
+- **Diagnostic réel :** PostgreSQL 17.12 jetable sur un réseau isolé (`gs-sonde-pg`, supprimé ensuite), sondes Python dans notre image backend, envoyées par l'entrée standard.
+  - **Erreurs de l'agent pendant la sonde :**
+    - une erreur de syntaxe (guillemets échappés dans une f-string) a rendu une série inutilisable ;
+    - dans la série suivante, les signaux partaient avant l'ouverture de la session, car le conteneur Python met plus de 3 s à démarrer ;
+    - les deux séries ont été rejouées, avec une synchronisation sur un marqueur `PRET`. Seuls les résultats corrects ont été retenus.
+  - **Résultats :**
+    - connexions impossibles : toujours `sqlstate=None`, même avec un `FATAL` du serveur (`diag.sqlstate` vaut aussi `None`), et jamais invalidées ;
+    - coupures en session : `connection_invalidated=True`. Le dialecte psycopg de SQLAlchemy regarde `connection.closed` ou `connection.broken`, pas le message ;
+    - base disponible : 57014, 55P03, 40001 et 40P01, jamais invalidées ;
+    - `idle_in_transaction_session_timeout` : `InternalError` 25P03 ;
+    - un gestionnaire qui relance l'exception donne la 500 ordinaire de Starlette (vérifié sur une application minimale en mémoire).
+  - **Conclusion présentée :** la classe 08 ne reconnaîtrait aucun cas réel. Règle proposée : `connection_invalidated` ou `sqlstate is None`, avec les ambiguïtés exposées.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** la règle est validée.
+  - Mise en œuvre demandée : `est_indisponibilite` dans `db.py`, `errors.py`, `health.py`.
+  - Tests d'abord, avec de vraies erreurs sur la base de test, et les deux mutations.
+  - Documentation et levée de la réserve d'ADR-004 ; commits séparés ; STOP.
+- **Tests d'abord :** 3 tests dans `test_api_erreurs.py` et 1 dans `test_health_repository.py`. Phase rouge : `3 failed, 170 passed` ; le test de la session coupée passait déjà.
+- **Écart :** dans le test du dépôt de santé, la vraie `QueryCanceled` est relancée à la place du `SELECT 1`, qu'on ne peut pas faire annuler de façon fiable.
+- **Commits :** `3794954` (code et tests) ; `33fb2c7` (ADR-004, `backend-donnees.md`, runbook, plan).
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - condition « connexion invalidée » retirée : `2 failed` ;
+  - condition « sans SQLSTATE » retirée : `5 failed`.
+- **Vérifications finales réelles :**
+  - backend `173 passed in 53.52s`, frontend `151 passed in 3.06s` ;
+  - couverture de `db.py`, `errors.py` et `repositories/health.py` : 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion restante.
+- **Limites consignées dans ADR-004 :** erreur de configuration → 503 ; dépendance à la version de psycopg ; 25P03 → 500 ; verrou mortel et sérialisation → 500.
+- Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : revue ciblée des trois derniers commits, puis corrections I1 et I2, STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** revue ciblée de `3794954`, `33fb2c7` et `47890a2`, comparée à la revue de la PR. Aucune modification ; avis final.
+  - **Revue faite par l'agent lui-même**, en lecture seule, présentée comme telle (pas le sous-agent `reviewer`).
+  - **Résultat :** aucun bloquant ; I1 (affirmation fausse : « les tests de base injoignable signaleraient une évolution de psycopg ») ; I2 (`hide_parameters=False` : la trace d'une 500 relancée peut contenir l'e-mail et le haché, vérifié sur le texte d'une erreur SQLAlchemy) ; 3 suggestions mineures.
+  - **Avis :** prête après I1, et I2 corrigé ou accepté.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** I1 et I2 autorisés.
+  - Tests d'abord, sur la base de test uniquement.
+  - Pour I1 : vérifier d'abord le SQLSTATE réellement exposé, et s'arrêter si le cas n'est pas reproduit.
+  - Corriger les affirmations ; commits séparés ; mineurs non traités ; STOP.
+- **Vérification préalable d'I1,** sur le serveur de test : une base absente donne `OperationalError`, `sqlstate=None`, `diag=None`, `invalidated=False`, `est_indisponibilite=True`, avec un vrai message `FATAL` du serveur. Le cas est reproduit.
+  - `pgconn` est présent aussi pour le port fermé : il ne permet pas de distinguer les deux cas. Le test prouve donc l'origine serveur autrement : la vraie base répond à la même adresse.
+- **Tests d'abord.**
+  - **Erreur de l'agent :** la première version du test I2 a bloqué la suite plus de 6 min. `pg_stat_activity` était lue dans une seule transaction, dont l'instantané est figé, si bien que l'`INSERT` en attente n'était jamais vu (constaté en lecture seule sur la base de test : `Lock`/`transactionid`).
+  - Seul le conteneur de test lancé par l'agent a été arrêté (`docker stop`). Il restait ensuite 0 connexion et 0 compte sur la base de test.
+  - Correction : `rollback()` du thread entre deux lectures, et un garde-fou qui coupe la transaction concurrente au bout de 5 s.
+  - **Phase rouge réelle :** `1 failed, 174 passed`. La trace contenait l'e-mail et le haché argon2 complet d'un compte de test. Le test I1 passait déjà, ce qui est normal pour un témoin.
+- **Corrections :** `eb05275` (code et tests) ; `876d0a7` (ADR-004, `backend-donnees.md`, rapport).
+  - L'affirmation fausse figurait dans `db.py`, ADR-004 et le rapport de revue. Le journal ne la contenait pas : l'entrée précédente dit seulement « dépendance à la version de psycopg » (vérifié par `grep`).
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - sans `hide_parameters` : `1 failed` ;
+  - refus sans SQLSTATE non reconnu, restreint au test témoin : `1 failed`, avec la sortie `FATAL: database "gearshare_absente_test" does not exist`.
+- **Vérifications finales réelles :**
+  - backend `175 passed in 16.09s`, frontend `151 passed in 0.96s` ;
+  - `db.py` et `errors.py` couverts à 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion, aucune base `*_absente_test` ;
+  - aucun conteneur `-run-` restant.
+- Les suggestions mineures ne sont pas traitées, conformément à la consigne. Aucun push ni merge. STOP : validation finale par l'équipe.

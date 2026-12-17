@@ -36,6 +36,45 @@ def test_migrations_aller_retour(engine):
         assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == tete
 
 
+def test_migration_0002_aller_retour(engine):
+    """AC-15 (FEATURE-001) : la migration 0002 crée la table users et son index, et se défait seule."""
+    # Given la base de test migrée jusqu'à la tête
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "users" in inspect(engine).get_table_names()
+    assert "uq_users_email_lower" in {i["name"] for i in inspect(engine).get_indexes("users")}
+
+    try:
+        # When on revient à la révision 0001 (destructif : base de TEST uniquement, garde-fou appliqué)
+        command.downgrade(config, "0001")
+
+        # Then la table (et donc son index) n'existe plus, et la base est à 0001
+        assert "users" not in inspect(engine).get_table_names()
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0001"
+    finally:
+        command.upgrade(config, "head")
+
+    # Then après upgrade, la table et l'index sont recréés
+    assert "users" in inspect(engine).get_table_names()
+    assert "uq_users_email_lower" in {i["name"] for i in inspect(engine).get_indexes("users")}
+
+
+def test_modele_et_migration_concordent(engine):
+    """Le modèle (Base.metadata) et le schéma créé par les migrations décrivent la même chose
+    (revue du plan, m5) : une migration écrite à la main ne peut pas diverger du modèle."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app.models import Base
+
+    # Given / When la base migrée est comparée au modèle
+    with engine.connect() as connexion:
+        differences = compare_metadata(MigrationContext.configure(connexion), Base.metadata)
+
+    # Then aucune différence
+    assert differences == []
+
+
 def test_une_seule_tete_de_migration():
     # Given le répertoire des migrations
     script = ScriptDirectory.from_config(alembic_config_pour(os.environ["TEST_DATABASE_URL"]))

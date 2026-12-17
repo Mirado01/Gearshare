@@ -19,3 +19,10 @@ CONVENTION_DE_NOMMAGE = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=CONVENTION_DE_NOMMAGE)
+
+
+# Modèles enregistrés dans Base.metadata (lu par Alembic et par la remise à zéro des tests).
+# Import placé après Base : user.py importe Base depuis ce module.
+from app.models.user import User  # noqa: E402
+
+__all__ = ["Base", "User"]

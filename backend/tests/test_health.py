@@ -87,3 +87,14 @@ def test_route_inconnue_retourne_404_json(client):
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
     assert "detail" in response.json()
+
+
+def test_health_pool_epuise_retourne_503_au_contrat(client, pool_epuise):
+    # Given : toutes les connexions du pool sont occupées (vrai pool épuisé, base de test uniquement)
+    # When : on interroge la route de santé
+    response = client.get("/health")
+    # Then : 503 avec EXACTEMENT le corps de HealthRead documenté pour le 503, jamais 500 ni le corps
+    # générique {"detail": ...} du gestionnaire global (revue de la PR, complément b)
+    assert response.status_code == 503
+    assert response.json() == {"status": "degraded", "database": "unavailable"}
+    assert "QueuePool" not in response.text

@@ -68,3 +68,47 @@ def test_le_code_de_l_application_n_utilise_get_db_que_dans_db_py():
     # When le détecteur le parcourt
     # Then get_db n'apparaît nulle part ailleurs que dans app/db.py
     assert references_a_get_db(APP) == []
+
+
+# --- FEATURE-001, étape 2 (revue du plan, I2) : le service ne connaît ni HTTP ni SQL (CLAUDE.md) ---
+
+BIBLIOTHEQUES_INTERDITES_DANS_LES_SERVICES = {"sqlalchemy", "fastapi", "starlette", "psycopg"}
+
+
+def imports_interdits(racine: Path, interdites: set[str]) -> list[str]:
+    """Liste « chemin:ligne:module » de chaque import d'une bibliothèque interdite sous <racine>."""
+    trouves = []
+    for fichier in sorted(racine.rglob("*.py")):
+        arbre = ast.parse(fichier.read_text(encoding="utf-8"), filename=str(fichier))
+        for noeud in ast.walk(arbre):
+            if isinstance(noeud, ast.Import):
+                modules = [alias.name for alias in noeud.names]
+            elif isinstance(noeud, ast.ImportFrom) and noeud.level == 0 and noeud.module:
+                modules = [noeud.module]
+            else:
+                continue
+            for module in modules:
+                if module.split(".")[0] in interdites:
+                    trouves.append(f"{fichier.relative_to(racine).as_posix()}:{noeud.lineno}:{module}")
+    return trouves
+
+
+def test_le_detecteur_trouve_les_imports_interdits(tmp_path):
+    # Given un service correct et trois imports fautifs (direct, from, sous-module)
+    (tmp_path / "correct.py").write_text("from app.repositories import users\n# import sqlalchemy\n")
+    (tmp_path / "direct.py").write_text("import sqlalchemy\n")
+    (tmp_path / "depuis.py").write_text("from fastapi import HTTPException\n")
+    (tmp_path / "sous_module.py").write_text("x = 1\nfrom sqlalchemy.exc import IntegrityError\n")
+
+    # When / Then seuls les imports fautifs sont signalés (le commentaire ne l'est pas)
+    assert imports_interdits(tmp_path, BIBLIOTHEQUES_INTERDITES_DANS_LES_SERVICES) == [
+        "depuis.py:1:fastapi",
+        "direct.py:1:sqlalchemy",
+        "sous_module.py:2:sqlalchemy.exc",
+    ]
+
+
+def test_services_n_importent_ni_sqlalchemy_ni_fastapi():
+    # Given / When le code réel des services
+    # Then aucun import de SQL ni de HTTP : les erreurs de base sont traduites par le repository
+    assert imports_interdits(APP / "services", BIBLIOTHEQUES_INTERDITES_DANS_LES_SERVICES) == []

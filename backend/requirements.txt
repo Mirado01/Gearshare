@@ -13,3 +13,7 @@ alembic==1.20.1
 argon2-cffi==25.1.0
 # Jetons d'accès JWT signés HS256 avec expiration (S5, AC-14/AC-15, décision S5-D1 ; cours séance 5, §6.3, p. 10).
 PyJWT==2.15.1
+# Validation des adresses e-mail (EmailStr de pydantic) pour l'inscription et la connexion (FEATURE-001,
+# plan T6 ; voie officielle de pydantic). Résolue le 2026-12-17 sous Python 3.12.14 ; dépendances
+# transitives (dnspython 2.9.2, idna 3.22) non épinglées, comme l'existant.
+email-validator==2.4.0

@@ -68,3 +68,27 @@ def test_depot_ne_masque_pas_une_erreur_qui_n_est_pas_une_indisponibilite(engine
             database_is_reachable(session)
         assert not isinstance(erreur.value, OperationalError)
         session.rollback()
+
+
+def test_depot_ne_transforme_pas_une_erreur_de_fonctionnement_en_indisponibilite(engine, monkeypatch):
+    # Given une VRAIE erreur de fonctionnement de PostgreSQL sur la base de test : une requête annulée
+    # (QueryCanceled, 57014 ; la base reste disponible)
+    with engine.connect() as connexion:
+        connexion.execute(text("SET LOCAL statement_timeout = 50"))
+        with pytest.raises(OperationalError) as reelle:
+            connexion.execute(text("SELECT pg_sleep(1)"))
+    assert reelle.value.orig.sqlstate == "57014"
+
+    # ...relevée par le SELECT 1 du dépôt. Un SELECT 1 ne peut pas être annulé de façon fiable :
+    # l'erreur réelle ci-dessus est relancée à sa place (seul le point de levée est substitué).
+    with Session(bind=engine) as session:
+        def execute(*args, **kwargs):
+            raise reelle.value
+
+        monkeypatch.setattr(session, "execute", execute)
+
+        # When on demande si la base est joignable
+        # Then l'erreur remonte telle quelle : pas d'état « degraded » pour une base disponible
+        with pytest.raises(OperationalError) as remontee:
+            database_is_reachable(session)
+        assert remontee.value is reelle.value

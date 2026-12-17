@@ -1,6 +1,6 @@
 # Runbook GearShare
 
-Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001). **État actuel : S4**. Les trois conteneurs démarrent et ont chacun un healthcheck. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic. Il expose `GET /health`, qui **interroge la base** (200 si elle répond, 503 sinon) et que surveille un healthcheck Docker. La suite pytest du backend tourne sur une base PostgreSQL de test isolée. Le frontend affiche une page d'accueil qui indique l'état de l'API, ou une page 503 si le backend est indisponible (voir « Frontend »).
+Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001) et des fonctionnalités. **État actuel : FEATURE-001, étape 7** (2026-12-17) : comptes, connexion, profil et déconnexion (voir « Comptes »). Ce qui suit vaut toujours : Les trois conteneurs démarrent et ont chacun un healthcheck. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic. Il expose `GET /health`, qui **interroge la base** (200 si elle répond, 503 sinon) et que surveille un healthcheck Docker. La suite pytest du backend tourne sur une base PostgreSQL de test isolée. Le frontend affiche une page d'accueil qui indique l'état de l'API, ou une page 503 si le backend est indisponible (voir « Frontend »).
 
 ## Prérequis
 
@@ -38,6 +38,18 @@ Si `.env` est absent, Compose s'arrête avec un message explicite :
   N'affichez ni ne commitez jamais cette clé (`.env` est ignoré par Git).
 - **`JWT_EXPIRE_MINUTES`** (facultative) : durée de validité des jetons, entier de 1 à 1440 (24 h), 30 par défaut.
 - **`.env` antérieur à S5 :** il ne contient pas `JWT_SECRET` ; Compose refuse alors de démarrer (`required variable JWT_SECRET is missing a value`). Ajoutez la ligne.
+
+### Cookies du frontend : `COOKIE_SECURE` (FEATURE-001, ADR-007)
+
+- **`COOKIE_SECURE`** décide si les cookies du frontend (`gearshare_session`, qui porte le jeton, et `gearshare_csrf`) ont l'attribut `Secure`, c'est-à-dire s'ils ne sont envoyés qu'en HTTPS.
+  - **`.env.example` : `false`**, pour le poste de développement servi en HTTP sur `127.0.0.1`. Avec `true` en HTTP, le navigateur ne renverrait pas les cookies : chaque formulaire recevrait 403 « Requête refusée », et la connexion ne tiendrait pas.
+  - **En production (HTTPS) : supprimer la ligne ou mettre `true`.** Si la variable est absente **ou vide**, Compose transmet `true` (`${COOKIE_SECURE:-true}`) : un oubli reste sûr.
+  - **Valeurs acceptées** (vérifié le 2026-12-17) : `true`, `false`, `1`, `0`, `yes`, `no`, `on`, `off`, sans tenir compte de la casse. Toute autre valeur arrête le frontend au démarrage (code 1) avec `Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)`, sans la valeur reçue.
+- **`.env` antérieur à FEATURE-001 :** sans la ligne, les cookies sont `Secure`. Ajoutez `COOKIE_SECURE=false` pour travailler en HTTP sur le poste.
+- **Vérifier la valeur vue par le conteneur :**
+  ```bash
+  docker compose exec frontend python -c 'from app.config import get_settings; print(get_settings().cookie_secure)'
+  ```
 - Comme les autres variables, elles sont lues **sans tenir compte de la casse** (`jwt_secret` est lue aussi).
 - Choix et justification : [ADR-005](adr/ADR-005-hachage-et-jwt.md).
 
@@ -60,6 +72,29 @@ docker compose down -v     # supprime AUSSI le volume : la base repart vide
 
 `down -v` **efface toutes les données locales**. Au `up` suivant, PostgreSQL recrée les deux bases (application et test), et le backend migre la base de l'application jusqu'à `head`. C'est aussi la seule façon de faire rejouer `db/init/01-create-test-db.sql`, qui ne s'exécute que sur un volume neuf.
 
+## Réseaux Docker : la base isolée du frontend (ADR-008)
+
+Depuis le 2026-12-17, Compose crée **deux réseaux** au lieu du réseau par défaut :
+
+| Réseau (nom Docker) | Services | Particularité |
+|---|---|---|
+| `donnees` (`<projet>_donnees`) | `db`, `backend` | `internal: true` : aucune sortie vers l'extérieur, aucun port publié |
+| `application` (`<projet>_application`) | `backend`, `frontend` | porte les ports publiés sur `127.0.0.1` (8000, 8080) |
+
+Le backend est le seul service présent sur les deux réseaux. Le frontend ne peut pas joindre la base : le nom `db` ne se résout pas, et l'adresse IP de la base est injoignable.
+
+```bash
+docker network ls --filter name=gearshare                    # gearshare_donnees, gearshare_application
+docker network inspect -f '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}' gearshare_donnees
+# Le frontend ne joint pas la base (attendu : gaierror) :
+docker compose exec frontend python -c 'import socket; socket.create_connection(("db", 5432), timeout=3)'
+# Le backend la joint :
+docker compose exec backend python -c 'import socket; socket.create_connection(("db", 5432), timeout=3); print("ok")'
+```
+
+- **Pile créée avant ce changement :** `docker compose up --build -d --wait` recrée les conteneurs sur les nouveaux réseaux **sans toucher au volume** (fait le 2026-12-17 ; données identiques avant et après). L'ancien réseau `gearshare_default` reste sur le poste, inutilisé, jusqu'à un `docker compose down`, **sans `-v`**, qui garde les données.
+- **`docker compose exec db psql …` fonctionne toujours** : `exec` ne passe pas par le réseau.
+
 ## Commandes de vérification
 
 Les variables `POSTGRES_*` existent **dans** le conteneur `db`, pas dans votre terminal. C'est pourquoi la commande `psql` est passée entre apostrophes à `sh -c`. De même, le terminal ne lit pas `.env` : pour que `${BACKEND_PORT:-8000}` suive le port de `.env`, chargez-le d'abord avec `set -a; . ./.env; set +a`.
@@ -72,7 +107,7 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "sel
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
 docker port $(docker compose ps -q db)                                # sortie vide : base non publiée
 docker compose logs -f backend                                        # journaux d'un service
-docker compose exec backend alembic current                           # révision appliquée : 0001 (head)
+docker compose exec backend alembic current                           # révision appliquée : 0002 (head)
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -l'            # bases : gearshare et gearshare_test
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'   # tables de l'application
 ```
@@ -182,6 +217,7 @@ docker compose exec backend alembic current
 - **Numérotation :** `--rev-id` donne un identifiant lisible (`0002`, `0003`…), et le fichier s'appelle `<rev>_<titre>.py`. Il ne doit exister qu'**une seule tête** (`test_une_seule_tete_de_migration`).
 - **Retour arrière :** chaque migration a un `downgrade()` réel. `test_migrations_aller_retour` défait toutes les migrations sur la base de test, vérifie qu'il ne reste aucune table, puis les réapplique.
 - **Relecture :** sur `main`, une migration est relue dans la PR avant le merge. Sur le poste, elle est appliquée à la base locale dès le prochain démarrage du serveur.
+- **`0002_users` (FEATURE-001) :** crée la table `users` et l'index unique `uq_users_email_lower` (e-mail sans casse). Elle s'applique toute seule au démarrage du backend. **Son `downgrade` (`alembic downgrade 0001`) supprime la table et tous les comptes** : ne jamais le lancer sur la base de l'application sans accord explicite. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`.
 - **Propriétaire du fichier généré :** l'UID de `appuser` (1000). Vérifié le 2026-12-16 : il coïncide avec celui de notre poste. Sur un autre poste, un `chown` peut être nécessaire.
 
 ## Frontend : page d'accueil et page 503 (S4)
@@ -207,9 +243,35 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 
 - **Image et conteneur.** Le `Dockerfile` est la recette ; l'image est le résultat construit ; le conteneur est une image en cours d'exécution. `docker compose up --build` reconstruit les images de `backend` et `frontend`.
 - **Volume nommé (`pgdata`).** C'est un stockage géré par Docker, qui survit à la suppression du conteneur. Sans lui, la base serait perdue à chaque `down`.
-- **Réseau et DNS Compose.** Compose crée un réseau `<projet>_default` (par exemple `gearshare_default`). Chaque service y est joignable par son nom (`db`, `backend`), jamais par une IP, car les IP changent à chaque démarrage.
+- **Réseaux et DNS Compose.** Jusqu'à FEATURE-001, Compose créait un réseau `<projet>_default`. Depuis ADR-008, il en crée deux, `donnees` et `application` (voir « Réseaux Docker »). Un service est joignable par son nom (`db`, `backend`) **seulement depuis un réseau qu'il partage**, jamais par une IP, car les IP changent à chaque démarrage.
 - **`ports` et `EXPOSE`.** `EXPOSE 8000` dans le Dockerfile documente seulement le port. C'est `ports:` dans Compose qui le publie sur le poste, ici limité à `127.0.0.1`. La base n'a pas de `ports:`, donc seul le réseau Docker l'atteint.
 - **Healthcheck et `depends_on`.** `pg_isready` dit si PostgreSQL accepte des connexions. `depends_on: condition: service_healthy` fait attendre le backend jusqu'à ce point. Depuis S2, le backend a son propre healthcheck : un petit script Python appelle `GET /health` toutes les 10 s, et le service passe `unhealthy` après 5 échecs. Depuis S3b, `/health` interroge la base : une base indisponible rend donc le backend `unhealthy` (décision S3b-D6). Depuis S4, le frontend a aussi un healthcheck, qui n'interroge que lui-même : un backend arrêté ne le rend pas `unhealthy`. Le frontend dépend du backend par `service_started`, et non `service_healthy` (S4-D1).
+
+## Comptes : inscription, connexion, profil, déconnexion (FEATURE-001)
+
+Parcours détaillé, erreurs et matrice d'autorisation : [user-flows/gerer-son-compte.md](user-flows/gerer-son-compte.md). Décisions : [ADR-007](adr/ADR-007-session-frontend-et-csrf.md) (session et CSRF), [ADR-008](adr/ADR-008-isolation-reseau-de-la-base.md) (réseaux).
+
+| Page (frontend, 127.0.0.1:8080) | API appelée (backend) |
+|---|---|
+| `/inscription` (formulaire, puis `POST`) | `POST /users` |
+| `/connexion` (formulaire, puis `POST`) | `POST /auth/login` |
+| `/profil` | `GET /users/me` avec `Authorization: Bearer` |
+| `POST /deconnexion` (bouton du profil) | aucune |
+
+**Essayer l'API sans le frontend** (comptes de démonstration sur `exemple.org` ; ils restent dans la base de l'application) :
+
+```bash
+curl -s -w ' %{http_code}\n' -H 'content-type: application/json' \
+  -d '{"email":"demo@exemple.org","password":"Mot-de-passe-demo-42"}' 127.0.0.1:8000/users      # 201
+JETON=$(curl -s -H 'content-type: application/json' \
+  -d '{"email":"demo@exemple.org","password":"Mot-de-passe-demo-42"}' 127.0.0.1:8000/auth/login \
+  | python3 -c 'import sys, json; print(json.load(sys.stdin)["access_token"])')
+curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" 127.0.0.1:8000/users/me        # 200
+```
+
+Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
+
+**Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
 
 ## Choix techniques de S1 (décisions de l'agent)
 
@@ -239,7 +301,7 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 - **503 pour une dépendance indisponible** (S3b-D1, décision de l'équipe, inscrite dans CLAUDE.md).
 - **Router de santé → repository, sans service** (S3b-D2, validée avec le plan) : un contrôle de santé ne contient aucune règle métier. L'exception est limitée à `/health`.
 - **`connect_timeout=2`** (S3b-D3, proposée par l'agent, approuvée par l'équipe), avec les limites ci-dessus.
-- **Seule `OperationalError` signifie « base indisponible »** (S3b-D4) : une autre erreur, par exemple une requête invalide, remonte telle quelle et n'est pas masquée en 503. Cette règle vaut pour le `SELECT 1` de `/health` ; pour les routes de F1, l'ensemble exact des exceptions à traduire en 503 reste à définir (ADR-004, « Suites à réaliser en F1 »).
+- **« Base indisponible » a un sens précis** (S3b-D4, précisé le 2026-12-17) : connexion perdue ou impossible (`db.est_indisponibilite`), ou pool de connexions épuisé. Toute autre erreur, y compris une requête annulée ou un verrou indisponible sur une base qui répond, remonte telle quelle et n'est pas masquée en 503. La règle est la même pour `/health` et pour les routes de F1 (réserve d'ADR-004 levée).
 - **Backend `unhealthy` si la base est indisponible** (S3b-D6, décision de l'équipe).
 - **`start_period` (10 s) inchangé :** le backend était `healthy` en 6 s au démarrage mesuré le 2026-12-16.
 
@@ -276,6 +338,13 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 | L'accueil affiche « service momentanément indisponible » | Backend arrêté, figé, pas encore prêt, ou base indisponible | `docker compose logs frontend` (cause), `docker compose ps`, puis `docker compose start backend` ou `start db`. |
 | Un test du frontend échoue avec `appel réseau non simulé` | Le test appelle le backend sans l'avoir simulé | Programmer la réponse avec la fixture `backend_simule.repondre(...)`. |
 | Un test échoue sur un « Warning » | `filterwarnings = error` | Lire l'avertissement ; corriger la cause, ou ajouter une exception ciblée et commentée dans `pytest.ini`. |
+| Chaque formulaire répond 403 « Requête refusée » | Le cookie `gearshare_csrf` n'est pas renvoyé : `COOKIE_SECURE=true` sur un poste en HTTP, cookies bloqués, ou page restée ouverte avant une connexion ou une déconnexion (jeton renouvelé) | Recharger la page du formulaire. Sur le poste en HTTP, mettre `COOKIE_SECURE=false` dans `.env`, puis `docker compose up -d` |
+| Après une connexion réussie, `/profil` renvoie toujours vers `/connexion` | Cookie de session non renvoyé (`Secure` en HTTP), ou jeton refusé par l'API (expiré, clé `JWT_SECRET` changée, compte supprimé) | Vérifier `COOKIE_SECURE` (voir « Cookies du frontend ») ; se reconnecter |
+| `Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)` (frontend arrêté, code 1) | Valeur de `COOKIE_SECURE` invalide | Mettre `true` ou `false`, ou retirer la ligne |
+| L'API répond 503 `{"detail":"Service indisponible"}` alors que la base semble tourner | Le backend n'a pas pu se connecter ou a perdu sa connexion : base en démarrage ou en arrêt, trop de connexions, ou mot de passe ou base changés depuis le démarrage (ces erreurs de configuration donnent aussi 503) | `docker compose logs backend` (ligne `base_indisponible : …`), puis `docker compose logs db` pour la cause côté PostgreSQL. Une requête annulée ou un verrou mortel ne donnent **pas** 503 mais 500 |
+| L'API répond 503 et le journal du backend montre `pool_epuise : …` | Toutes les connexions du pool SQLAlchemy sont occupées (réglages par défaut : 5, plus 10 en dépassement), et aucune ne s'est libérée dans les 30 s d'attente : requêtes lentes ou bloquées, ou trafic trop fort. `/health` répond alors 503 `degraded`, et le healthcheck peut marquer le backend `unhealthy` | `docker compose logs backend` ; côté base, en lecture seule : `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT state, count(*) FROM pg_stat_activity GROUP BY state"'` |
+| La connexion affiche « Une erreur est survenue » (502) | L'API a répondu 500, par exemple un haché de mot de passe illisible en base (donnée corrompue) | `docker compose logs backend` : ligne `hache_illisible : …` (sans le haché) |
+| Le frontend ne joint pas `db` (`gaierror`) | Comportement voulu depuis ADR-008 | Rien à faire : seul le backend accède à la base |
 | `required variable JWT_SECRET is missing a value` | `.env` antérieur à S5 | Ajouter `JWT_SECRET` à `.env` (voir « Clé de signature des jetons »). |
 | `Configuration invalide : JWT_SECRET — trop courte (au moins 64 caractères)` (backend arrêté, code 1) | Clé trop courte | Générer une clé par `secrets.token_hex(32)`. |
 | `Configuration invalide : JWT_SECRET — composée uniquement d'espaces` | Clé vide de sens | Générer une clé par `secrets.token_hex(32)`. |

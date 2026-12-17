@@ -1,5 +1,7 @@
 # GearShare — trois services : db (PostgreSQL 17), backend (API FastAPI), frontend (site web Python).
-# Compose crée automatiquement un réseau de projet : les services se joignent par leur nom (db, backend).
+# Deux réseaux (ADR-008) : « donnees » (db et backend, interne) et « application » (backend et frontend).
+# Les services se joignent par leur nom DNS (db, backend), seulement sur un réseau qu'ils partagent :
+# le frontend ne peut donc pas joindre la base.
 # Les variables ${...} sont lues dans le fichier .env (copié depuis .env.example).
 
 services:
@@ -13,6 +15,9 @@ services:
       - pgdata:/var/lib/postgresql/data
       # Crée la base de test <POSTGRES_DB>_test au premier démarrage d'un volume neuf (S3a, AC-10).
       - ./db/init:/docker-entrypoint-initdb.d:ro
+    # ADR-008 : la base n'est que sur le réseau interne, partagé avec le seul backend.
+    networks:
+      - donnees
     # Aucun "ports:" : la base n'est jamais publiée sur la machine hôte (cours p. 8).
     # -h 127.0.0.1 : pendant l'initialisation d'un volume neuf, l'image lance un serveur temporaire
     # qui n'écoute que le socket Unix ; via TCP, le contrôle ne passe qu'avec le serveur définitif
@@ -37,6 +42,10 @@ services:
       JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-30}"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    # ADR-008 : seul service présent sur les deux réseaux (base d'un côté, frontend de l'autre).
+    networks:
+      - donnees
+      - application
     depends_on:
       db:
         condition: service_healthy
@@ -57,9 +66,14 @@ services:
     environment:
       # Adresse interne du backend, par son nom DNS Compose (cours p. 3) ; obligatoire (S4-D5).
       BACKEND_URL: "http://backend:8000"
+      # FEATURE-001, T8 : attribut Secure des cookies ; vrai si la variable manque dans .env.
+      COOKIE_SECURE: "${COOKIE_SECURE:-true}"
     # S4-D1 : le conteneur backend est démarré avant le frontend, sans attendre qu'il soit sain.
     # « service_healthy » est exclu (S3b-D6) : base en panne -> backend unhealthy -> frontend jamais
     # démarré, et la page 503 (AC-12) ne pourrait pas s'afficher.
+    # ADR-008 : réseau partagé avec le backend seulement ; « db » n'y existe pas.
+    networks:
+      - application
     depends_on:
       backend:
         condition: service_started
@@ -74,3 +88,12 @@ services:
 
 volumes:
   pgdata:
+
+# ADR-008 : isolation de la base au niveau réseau.
+networks:
+  # Base et backend. « internal: true » : aucune sortie vers l'extérieur, aucun port publié ;
+  # la base n'en a besoin ni de l'une ni de l'autre.
+  donnees:
+    internal: true
+  # Backend et frontend. Non interne : les ports publiés sur 127.0.0.1 de l'hôte passent par lui.
+  application:
