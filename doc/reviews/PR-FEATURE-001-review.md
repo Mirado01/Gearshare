@@ -332,3 +332,53 @@ Les tests ont été écrits avant le code. Un commit par point, sauf m6 et m7, q
 - Une note de suite est ajoutée à ADR-004 :
   - le pool est tranché ;
   - **l'étendue d'`OperationalError` (verrous mortels, annulations → 503) reste une décision ouverte pour l'équipe.**
+
+## Complément : classification des `OperationalError` (2026-12-17)
+
+**Origine :**
+- ADR-004 portait depuis S3b une réserve sur l'étendue d'`OperationalError` → 503 ;
+- l'équipe a décidé de réserver le 503 aux vraies indisponibilités, a demandé un diagnostic, puis a validé la règle proposée.
+
+**Diagnostic réel :**
+- conditions : PostgreSQL 17.12 jetable sur un réseau Docker isolé, notre image backend (psycopg 3.3.10, libpq 18, SQLAlchemy 2.0.59, `creer_engine`) ;
+- connexions impossibles, toutes **sans SQLSTATE** et non invalidées : port fermé, conteneur arrêté (DNS), serveur gelé (`ConnectionTimeout` en 2,1 s), démarrage, arrêt, trop de connexions, authentification, base absente ;
+- coupures en session, toutes **invalidées** : 57P01 (arrêt rapide ou `pg_terminate_backend`), plantage (sans SQLSTATE), 57P05 ;
+- base disponible, toutes avec un SQLSTATE et non invalidées : 57014, 55P03, 40001, 40P01.
+
+**Décision de l'équipe :**
+- 503 si `connection_invalidated` **ou** `orig.sqlstate is None` ; les autres `OperationalError` donnent une 500 ordinaire ;
+- le pool épuisé garde son gestionnaire ;
+- aucun texte de message n'est analysé.
+
+| Commit | Contenu |
+|---|---|
+| `3794954` | **Code et tests.** `db.est_indisponibilite`. Le gestionnaire d'`errors.py` relance les erreurs qui ne sont pas des indisponibilités. `database_is_reachable` applique la même règle |
+| `33fb2c7` | **Documentation.** ADR-004 (réserve levée, limites), `backend-donnees.md`, runbook, mention dans le plan (T4) |
+
+**Tests écrits d'abord.** Phase rouge : `3 failed, 170 passed`. Les tests, sur de vraies erreurs de la base de test :
+- session coupée par `pg_terminate_backend` → 503, ce qui passait déjà ;
+- `statement_timeout` → 500 ;
+- `FOR UPDATE NOWAIT` → 500 ;
+- erreur de fonctionnement dans `database_is_reachable` : elle remonte au lieu d'afficher « degraded ».
+
+Les tests du pool épuisé et de la `TimeoutError` de Python sont conservés. La connexion refusée est couverte par les tests existants.
+
+**Mutations :**
+- retrait de « connexion invalidée » : `2 failed` (session coupée, API et dépôt) ;
+- retrait de « sans SQLSTATE » : `5 failed` (base injoignable : inscription, connexion, profil, `/health`, dépôt) ;
+- les deux sont détectées.
+
+**Après la correction :**
+- backend `173 passed`, frontend `151 passed` ;
+- couverture de `db.py`, `errors.py` et `repositories/health.py` : 100 % ;
+- base de travail inchangée : `0002`, 0 compte, séquence à 2.
+
+**Écart :**
+- pour l'erreur de fonctionnement dans `/health`, l'exception est bien produite par PostgreSQL (`QueryCanceled`, 57014) ;
+- mais elle est relancée à la place du `SELECT 1`, qu'on ne peut pas faire annuler de façon fiable : seul le point de levée est substitué.
+
+**Limites acceptées** (consignées dans ADR-004) :
+- une erreur de configuration à la connexion donne 503 ;
+- la règle dépend de la version de psycopg ; les tests de base injoignable le signaleraient ;
+- `idle_in_transaction_session_timeout` (non utilisé) donnerait 500 ;
+- verrou mortel et sérialisation → 500, à revoir avec les réservations.

@@ -1962,3 +1962,38 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
   - base de test : 0 compte, 0 connexion restée ouverte.
 - Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : classification des OperationalError (diagnostic, puis correction), STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** pour la réserve d'ADR-004, l'équipe décide de réserver le 503 aux vraies indisponibilités de la base.
+  - Diagnostic demandé avant toute modification : erreurs réelles de psycopg, leur SQLSTATE, distinction avec les verrous mortels, annulations, sérialisations et verrous, et pertinence de la classe 08.
+  - Consignes : aucun fichier modifié, ne pas toucher à la base de travail, STOP.
+- **Diagnostic réel :** PostgreSQL 17.12 jetable sur un réseau isolé (`gs-sonde-pg`, supprimé ensuite), sondes Python dans notre image backend, envoyées par l'entrée standard.
+  - **Erreurs de l'agent pendant la sonde :**
+    - une erreur de syntaxe (guillemets échappés dans une f-string) a rendu une série inutilisable ;
+    - dans la série suivante, les signaux partaient avant l'ouverture de la session, car le conteneur Python met plus de 3 s à démarrer ;
+    - les deux séries ont été rejouées, avec une synchronisation sur un marqueur `PRET`. Seuls les résultats corrects ont été retenus.
+  - **Résultats :**
+    - connexions impossibles : toujours `sqlstate=None`, même avec un `FATAL` du serveur (`diag.sqlstate` vaut aussi `None`), et jamais invalidées ;
+    - coupures en session : `connection_invalidated=True`. Le dialecte psycopg de SQLAlchemy regarde `connection.closed` ou `connection.broken`, pas le message ;
+    - base disponible : 57014, 55P03, 40001 et 40P01, jamais invalidées ;
+    - `idle_in_transaction_session_timeout` : `InternalError` 25P03 ;
+    - un gestionnaire qui relance l'exception donne la 500 ordinaire de Starlette (vérifié sur une application minimale en mémoire).
+  - **Conclusion présentée :** la classe 08 ne reconnaîtrait aucun cas réel. Règle proposée : `connection_invalidated` ou `sqlstate is None`, avec les ambiguïtés exposées.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** la règle est validée.
+  - Mise en œuvre demandée : `est_indisponibilite` dans `db.py`, `errors.py`, `health.py`.
+  - Tests d'abord, avec de vraies erreurs sur la base de test, et les deux mutations.
+  - Documentation et levée de la réserve d'ADR-004 ; commits séparés ; STOP.
+- **Tests d'abord :** 3 tests dans `test_api_erreurs.py` et 1 dans `test_health_repository.py`. Phase rouge : `3 failed, 170 passed` ; le test de la session coupée passait déjà.
+- **Écart :** dans le test du dépôt de santé, la vraie `QueryCanceled` est relancée à la place du `SELECT 1`, qu'on ne peut pas faire annuler de façon fiable.
+- **Commits :** `3794954` (code et tests) ; `33fb2c7` (ADR-004, `backend-donnees.md`, runbook, plan).
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - condition « connexion invalidée » retirée : `2 failed` ;
+  - condition « sans SQLSTATE » retirée : `5 failed`.
+- **Vérifications finales réelles :**
+  - backend `173 passed in 53.52s`, frontend `151 passed in 3.06s` ;
+  - couverture de `db.py`, `errors.py` et `repositories/health.py` : 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion restante.
+- **Limites consignées dans ADR-004 :** erreur de configuration → 503 ; dépendance à la version de psycopg ; 25P03 → 500 ; verrou mortel et sérialisation → 500.
+- Aucun push ni merge. STOP.
