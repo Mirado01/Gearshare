@@ -7,9 +7,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import ProgrammingError
-from sqlalchemy.orm import sessionmaker
 
-from app.db import get_db, session_scope
 from app.main import app
 from app.services import accounts
 
@@ -39,18 +37,6 @@ def test_422_ne_renvoie_jamais_la_saisie(client, route, contenu):
         assert set(erreur) == {"loc", "type", "msg"}
     assert TROP_LONG not in reponse.text
     assert SECRET not in reponse.text
-
-
-@pytest.fixture
-def base_injoignable(engine_injoignable):
-    """Remplace get_db par une session sur une base qui refuse la connexion (AC-16)."""
-
-    def get_db_injoignable():
-        yield from session_scope(sessionmaker(bind=engine_injoignable))
-
-    app.dependency_overrides[get_db] = get_db_injoignable
-    yield
-    app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.mark.parametrize(

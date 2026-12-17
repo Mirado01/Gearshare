@@ -184,3 +184,29 @@ def engine_injoignable():
     moteur = creer_engine(URL_BASE_INJOIGNABLE)
     yield moteur
     moteur.dispose()
+
+
+@pytest.fixture
+def base_injoignable(engine_injoignable):
+    """Remplace get_db par une session sur une base qui refuse la connexion (FEATURE-001, AC-16).
+
+    Les tests de l'API qui l'utilisent ouvrent leur propre TestClient (sans la fixture client).
+    """
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import get_db, session_scope
+
+    def get_db_injoignable():
+        yield from session_scope(sessionmaker(bind=engine_injoignable))
+
+    app.dependency_overrides[get_db] = get_db_injoignable
+    yield
+    app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def jeton(compte):
+    """Jeton d'accès valide du compte de test (S5 : create_access_token(str(id)), ADR-005)."""
+    from app.security.tokens import create_access_token
+
+    return create_access_token(str(compte[0]))

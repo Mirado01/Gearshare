@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException, status
 
 from app.db import SessionDep
+from app.dependencies import AUTHENTIFICATION_REQUISE, CompteCourant
 from app.schemas.users import UserCreate, UserRead
 from app.services import accounts
 from app.services.exceptions import EmailDejaUtilise
@@ -22,4 +23,15 @@ def create_user(donnees: UserCreate, session: SessionDep) -> UserRead:
         compte = accounts.inscrire(session, donnees.email, donnees.password)
     except EmailDejaUtilise:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Adresse e-mail déjà utilisée") from None
+    return UserRead.model_validate(compte)
+
+
+@router.get(
+    "/users/me",
+    response_model=UserRead,
+    responses={status.HTTP_401_UNAUTHORIZED: {"description": AUTHENTIFICATION_REQUISE}},
+)
+def read_current_user(compte: CompteCourant) -> UserRead:
+    """Profil du titulaire du jeton, et de lui seul (AC-7). Route littérale : aucune route
+    paramétrée « /users/{id} » n'existe dans ce MVP (fiche, § 4)."""
     return UserRead.model_validate(compte)
