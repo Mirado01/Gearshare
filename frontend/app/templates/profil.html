@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titre %}Mon profil — GearShare{% endblock %}
+{% block contenu %}
+  <h2>Mon profil</h2>
+  <dl>
+    <dt>Identifiant</dt>
+    <dd>{{ identifiant }}</dd>
+    <dt>Adresse e-mail</dt>
+    <dd>{{ email }}</dd>
+  </dl>
+  <form method="post" action="/deconnexion">
+    <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+    <button type="submit">Se déconnecter</button>
+  </form>
+{% endblock %}

@@ -1,4 +1,5 @@
-"""Pages d'inscription et de connexion (FEATURE-001, étape 5 ; AC-10, AC-11, AC-12, AC-16).
+"""Pages des comptes : inscription, connexion (étape 5), profil et déconnexion (étape 6)
+(FEATURE-001 ; AC-10 à AC-14, AC-16).
 
 Le frontend relaie l'API, il ne décide de rien (CLAUDE.md, architecture) :
 - tous les champs sont déclarés Form("") : jamais de 422 du frontend, aucune validation à la place
@@ -110,5 +111,53 @@ def connexion(
     reponse = RedirectResponse("/profil", status_code=status.HTTP_303_SEE_OTHER)
     session.poser_session(reponse, resultat)
     # Renouvelé à la connexion (I7 ; revue du plan, m12) : un jeton connu avant ne vaut plus.
+    session.renouveler_csrf(reponse)
+    return reponse
+
+
+# --- Profil (AC-13) ---
+
+
+def _vers_la_connexion(effacer: bool) -> RedirectResponse:
+    reponse = RedirectResponse("/connexion", status_code=status.HTTP_303_SEE_OTHER)
+    if effacer:
+        # Jeton refusé (ou cookie qui n'a pas la forme d'un jeton) : supprimé du navigateur (AC-13).
+        session.effacer_session(reponse)
+    return reponse
+
+
+@router.get("/profil", response_class=HTMLResponse)
+def page_profil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> Response:
+    """Profil du titulaire de la session. La validité de la session est décidée par l'API
+    (GET /users/me) : le frontend ne décode pas le jeton. API indisponible → 503 (cookie conservé)."""
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    profil = api_client.lire_profil(api, jeton)
+    if profil is None:
+        return _vers_la_connexion(effacer=True)
+    # Seuls l'identifiant et l'e-mail sont transmis au gabarit (décision de l'équipe, étape 6).
+    reponse = _formulaire(request, "profil.html", {"identifiant": profil.id, "email": profil.email})
+    # Données personnelles : ni cache du navigateur ni cache partagé (bouton Précédent après déconnexion).
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
+
+
+# --- Déconnexion (AC-14) ---
+
+
+@router.post("/deconnexion")
+def deconnexion(request: Request, csrf: str = Form("")) -> Response:
+    """POST seulement (un GET reçoit 405 de FastAPI). Jeton anti-CSRF d'abord : sans lui, 403 et la
+    session est conservée (contre la déconnexion forcée depuis un autre site, AC-10).
+
+    Idempotente : sans session, même réponse. L'API n'est pas appelée : le jeton n'est pas révocable
+    (ADR-005) ; il reste valide auprès de l'API jusqu'à son expiration s'il a été copié avant.
+    """
+    if not session.csrf_valide(request, csrf):
+        return _refuse_csrf(request)
+    reponse = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
+    session.effacer_session(reponse)
+    # Renouvelé à la déconnexion (I7 ; revue du plan, m12).
     session.renouveler_csrf(reponse)
     return reponse
