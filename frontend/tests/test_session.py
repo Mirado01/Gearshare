@@ -61,17 +61,23 @@ def test_cookie_de_session_attributs(monkeypatch, secure):
     assert "max-age" not in attributs and "expires" not in attributs
 
 
-def test_effacer_le_cookie_de_session():
-    # Given / When le frontend efface la session (déconnexion, jeton refusé)
+@pytest.mark.parametrize("secure", [True, False], ids=["secure_vrai", "secure_faux"])
+def test_effacer_le_cookie_de_session(monkeypatch, secure):
+    # Given COOKIE_SECURE vraie (production) ou fausse (poste en HTTP)
+    monkeypatch.setenv("COOKIE_SECURE", str(secure).lower())
     reponse = Response()
+
+    # When le frontend efface la session (déconnexion, jeton refusé)
     session.effacer_session(reponse)
 
-    # Then même nom et même Path, expiration immédiate, mêmes attributs de sécurité
+    # Then même nom et même Path, expiration immédiate, et les mêmes attributs de sécurité que
+    # lors de la pose, Secure compris (AC-14 ; revue de la PR, I1)
     valeur, drapeaux, attributs = _set_cookie(reponse, session.COOKIE_SESSION)
     assert valeur == ""
     assert attributs["max-age"] == "0"
     assert attributs["path"] == "/"
     assert "httponly" in drapeaux and attributs["samesite"].lower() == "lax"
+    assert ("secure" in drapeaux) is secure
 
 
 @pytest.mark.parametrize(

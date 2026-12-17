@@ -81,7 +81,9 @@ Les messages sont **fixes** : le frontend ne recopie ni les règles ni le texte 
 - `test_connexion.py` : cookie posé avec ses attributs, `Secure` vérifié avec un client `https`, jeton anti-CSRF renouvelé ;
 - `test_profil.py` : cookie refusé effacé, cookie mal formé jamais envoyé, `Cache-Control: no-store`.
 
-Chaque règle a été cassée volontairement dans une copie jetable du code, et au moins un test l'a détectée (journal, étapes 4 à 6).
+Les règles ont été cassées volontairement une par une, dans une copie jetable du code, et chaque mutation **essayée** a été détectée par au moins un test (journal, étapes 4 à 6).
+- *Correction du 2026-12-17, après la revue de la PR :* la première version disait « chaque règle a été cassée… », ce qui était inexact. Deux règles n'avaient pas été mutées et n'étaient couvertes par aucun test : **l'attribut `Secure` lors de l'effacement du cookie de session** (I1) et **la forme du jeton renvoyé par la connexion** (m1). Le reviewer a montré que leurs mutations passaient inaperçues (`145 passed`).
+- Deux tests ont été ajoutés : `test_effacer_le_cookie_de_session`, paramétré sur `COOKIE_SECURE`, et `test_connexion_jeton_mal_forme_est_inattendu`. Les deux mutations sont maintenant détectées (1 et 4 échecs).
 
 **Vérifications réelles** sur des clones `gearshare-verif`, avec `curl` et un fichier de cookies (journal, 2026-12-17, étapes 5 et 6) :
 - **cookie de session à la connexion :** `gearshare_session=<jeton>; HttpOnly; Path=/; SameSite=lax`, sans durée, avec `COOKIE_SECURE=false` ;
