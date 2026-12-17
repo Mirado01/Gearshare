@@ -1,6 +1,6 @@
 # FEATURE-002 — Publier du matériel à prêter
 
-- **Statut :** rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour, puis corrigée après la critique du `reviewer` ([PLAN-FEATURE-002-review](../reviews/PLAN-FEATURE-002-review.md) : C1, I1 à I3, m1 à m10, toutes retenues). Les décisions marquées *(agent)* sont des choix ordinaires et réversibles pris par délégation ; **aucune n'a été validée individuellement par l'équipe**. Elles sont à relire lors de la validation finale.
+- **Statut :** rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour, puis corrigée après la critique du `reviewer` ([PLAN-FEATURE-002-review](../reviews/PLAN-FEATURE-002-review.md) : C1, I1 à I3, m1 à m10, toutes retenues). Les décisions marquées *(agent)* sont des choix ordinaires et réversibles pris par délégation ; **aucune n'a été validée individuellement par l'équipe**. Elles sont à relire lors de la validation finale. **Validation de l'équipe du 2026-12-17 : voir § 10.**
 - **Fonctionnalité officielle :** n° 2 du cahier des charges (§ 2, « Publier du matériel à prêter »).
 - **Branche :** `feature/publier-materiel`, depuis `main` `6971c00` (qui contient FEATURE-001, fusionnée par l'équipe).
 - **Décisions déjà prises qui s'appliquent :**
@@ -139,3 +139,16 @@
 
 - **Q1 :** D2, l'annonce réservée aux étudiants connectés, convient-elle ?
 - **Q2 :** les limites de D1 (100 et 2 000 caractères) conviennent-elles ?
+
+## 10. Validation de l'équipe (2026-12-17)
+
+Décisions de l'équipe, prises après la livraison de l'agent (rapport final, revue de la PR) :
+
+- **FEATURE-002 validée.**
+- **D1 confirmée :** titre de 1 à 100 caractères, description de 1 à 2 000 caractères, sans catégorie (réponse à Q2).
+- **D2 confirmée :** annonces accessibles uniquement aux étudiants connectés (réponse à Q1).
+- **D3, D4 et D5 acceptées.**
+- **Conversion des sauts de ligne CRLF** (revue de la PR, m3) : reportée ; aucune correction nécessaire maintenant.
+- **Espaces invisibles et autres limites mineures** (espace insécable accepté par la base, `GET /materiel` en JSON) : acceptés, documentés dans le [parcours](../user-flows/publier-du-materiel.md).
+- **m5** (regroupement des fonctions communes des pages du frontend) : reporté.
+- Les vérifications et la revue sont jugées suffisantes : pas de nouvelle revue complète.

@@ -2083,3 +2083,9 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - La première copie du rapport de revue était **reformatée**, et non recopiée telle quelle (verdict réécrit). Détectée par l'agent avant le commit, puis remplacée par le texte exact, extrait de la sortie du sous-agent (seuls les niveaux de titre sont décalés, ce qui est signalé).
 - **Vérifications finales :** backend `218 passed`, frontend `195 passed`.
 - **Pile de travail :** non recréée (décision réservée à l'équipe) ; elle reste en `0002 (head)` jusqu'au prochain `docker compose up --build -d`, qui appliquera 0003, une migration créatrice.
+
+## 2026-12-17 — FEATURE-002 : validation de l'équipe
+
+- **Décisions de l'équipe (prompt du 2026-12-17) :** FEATURE-002 validée. D1 confirmée (titre 1-100, description 1-2000, sans catégorie) ; D2 confirmée (annonces réservées aux étudiants connectés) ; D3, D4 et D5 acceptées. Conversion CRLF (m3) reportée, sans correction maintenant. Espaces invisibles et autres limites mineures acceptés et documentés. m5 reporté. Vérifications et revue jugées suffisantes : pas de nouvelle revue complète.
+- **Consigne :** vérifier la consignation dans la fiche et le journal, puis s'arrêter ; pas de modification de code, pas de push ni de merge.
+- **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, avec un renvoi depuis son statut ; cette entrée de journal. Un commit documentaire, puisque la validation de l'équipe doit être tracée dans le dépôt. Aucun code modifié.
