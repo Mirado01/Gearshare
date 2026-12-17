@@ -24,5 +24,6 @@ class Base(DeclarativeBase):
 # Modèles enregistrés dans Base.metadata (lu par Alembic et par la remise à zéro des tests).
 # Import placé après Base : user.py importe Base depuis ce module.
 from app.models.user import User  # noqa: E402
+from app.models.item import Item  # noqa: E402
 
-__all__ = ["Base", "User"]
+__all__ = ["Base", "Item", "User"]

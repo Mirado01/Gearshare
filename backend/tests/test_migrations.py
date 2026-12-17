@@ -59,6 +59,29 @@ def test_migration_0002_aller_retour(engine):
     assert "uq_users_email_lower" in {i["name"] for i in inspect(engine).get_indexes("users")}
 
 
+def test_migration_0003_aller_retour(engine, base_vide):
+    """AC-7 (FEATURE-002) : la migration 0003 crée la table items, et se défait seule sans toucher users."""
+    # Given la base de test migrée jusqu'à la tête
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "items" in inspect(engine).get_table_names()
+
+    try:
+        # When on revient à la révision 0002 (destructif : base de TEST uniquement, garde-fou appliqué)
+        command.downgrade(config, "0002")
+
+        # Then la table items n'existe plus, users est intacte, et la base est à 0002
+        tables = set(inspect(engine).get_table_names())
+        assert "items" not in tables and "users" in tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0002"
+    finally:
+        command.upgrade(config, "head")
+
+    # Then après upgrade, la table et son index sont recréés
+    assert "items" in inspect(engine).get_table_names()
+    assert "ix_items_owner_id" in {i["name"] for i in inspect(engine).get_indexes("items")}
+
+
 def test_modele_et_migration_concordent(engine):
     """Le modèle (Base.metadata) et le schéma créé par les migrations décrivent la même chose
     (revue du plan, m5) : une migration écrite à la main ne peut pas diverger du modèle."""
