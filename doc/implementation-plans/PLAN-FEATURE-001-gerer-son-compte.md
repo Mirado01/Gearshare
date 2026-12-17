@@ -350,3 +350,21 @@ Aucune ligne sans test.
 - le champ e-mail est en `type="text"` : `type="email"` déclencherait une validation par le navigateur, contraire à T10 ;
 - **la connexion réussie redirige vers `/profil`, qui répond 404 jusqu'à l'étape 6** : c'est conforme au plan, mais le parcours n'est complet dans le navigateur qu'après l'étape 6 ;
 - l'attribut `Secure` n'a pas été observé sur la pile, qui tourne avec `COOKIE_SECURE=false` du `.env` de démonstration. Il est couvert par les tests (client `https`).
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 6 — profil et déconnexion | `0a62b82` (code et tests), puis commit de documentation | rouge `16 failed, 129 passed`, puis `145 passed`, couverture 99 % (`pages_comptes.py` 100 %) ; 13 mutations détectées sur 14 (la 14ᵉ est équivalente) après un renforcement de test ; **clone `gearshare-verif` de `0a62b82`** : parcours complet en 16 points par `curl` avec un fichier de cookies |
+
+**Écarts à l'étape 6 :**
+- **la page de profil affiche l'identifiant et l'e-mail** (consigne de l'équipe pour l'étape 6). AC-13 ne nommait que l'e-mail ; les deux champs sont ceux de `UserRead` ;
+- **`Cache-Control: no-store` sur la page de profil** : choix secondaire de l'agent, non prévu, pour que des données personnelles ne restent pas en cache (bouton Précédent après la déconnexion). Il est testé ;
+- **la déconnexion n'appelle pas l'API**, ce que le plan n'écrivait pas explicitement. Elle efface seulement le cookie, puisque le jeton n'est pas révocable (ADR-005). Sur le clone, un jeton copié avant la déconnexion est encore accepté par l'API (200) : c'est la limite connue, rappelée dans AC-14 ;
+- **tests ajoutés**, non prévus :
+  - `test_profil_n_affiche_que_l_identifiant_et_l_email` (champ en trop renvoyé par l'API) ;
+  - `test_profil_reponse_inattendue_renvoie_502` ;
+  - `test_ancien_jeton_csrf_refuse_apres_deconnexion` ;
+  - cas `cookie_mal_forme` du profil ;
+  - cas `jeton_different` et `cookie_csrf_absent` de la déconnexion sans CSRF ;
+  - cas `reseau` du 503 ;
+- avec la base indisponible, le profil renvoie 503 et **garde** le cookie de session, car la session n'est pas en cause. Ce comportement est testé ;
+- un **lien « Mon profil »** est ajouté à la navigation de `base.html`. Il est toujours visible, car le frontend ne connaît pas l'état de la session sans appeler l'API.

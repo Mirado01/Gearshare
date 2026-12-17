@@ -1627,3 +1627,56 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy` ; `/`, `/inscription` et `/connexion` → 200.
 - **Écarts au plan :** notés au § 9.
 - **Non fait :** étape 6 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 6 (profil et déconnexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 5 validée ; démarrer l'étape 6 avec les tests avant le code.
+  - `/profil` accessible seulement avec une session valide, et affichant **uniquement l'identifiant et l'adresse e-mail** ;
+  - déconnexion exclusivement en `POST`, avec contrôle CSRF, suppression du cookie et renouvellement du jeton anti-CSRF ;
+  - accès sans session, avec une session invalide et après la déconnexion ; `GET /deconnexion` → 405 ;
+  - vérifications avec données uniquement sur `gearshare-verif`. STOP avant l'étape 7 ; aucun push ni merge.
+- **Tests écrits d'abord :** `test_profil.py` (8 cas) et `test_deconnexion.py` (8 cas), dont une connexion réelle par le formulaire dans le même `TestClient`.
+- **Rouge :** `16 failed, 129 passed`.
+- **Code :**
+  - `app/pages_comptes.py` :
+    - `GET /profil` : sans cookie → 303 ; refusé ou mal formé → cookie effacé et 303 ; sinon `profil.html` avec l'identifiant et l'e-mail, et `Cache-Control: no-store` ;
+    - `POST /deconnexion` : CSRF d'abord → 403 ; sinon effacement, renouvellement, 303 vers `/` ;
+  - gabarit `profil.html` ; lien « Mon profil » dans `base.html`.
+- **Choix secondaires de l'agent**, signalés dans le plan :
+  - `Cache-Control: no-store` sur le profil ;
+  - la déconnexion n'appelle pas l'API (jeton non révocable, ADR-005) ;
+  - 503 sur le profil sans effacer le cookie.
+- **Vert :** `145 passed in 4.35s`, couverture 99 % (`pages_comptes.py` 100 %).
+- **Mutations** (copies jetables de `app/`) : 11 lancées, 8 détectées d'emblée :
+  - déconnexion sans CSRF : 3 failed ; déconnexion acceptée en `GET` : 1 ; cookie non effacé : 3 ; jeton anti-CSRF non renouvelé : 2 ;
+  - jeton refusé non effacé : 2 ; sans `no-store` : 1 ; 302 au lieu de 303 : 4 ; 503 qui efface la session : 3.
+
+  Les trois restées vertes :
+  - **`profil_sans_session_affiche` : faiblesse réelle de l'agent dans son propre test.** Le commentaire de `test_profil_sans_cookie_redirige_vers_la_connexion` affirmait « ni cookie supprimé », sans l'assertion correspondante. Assertion ajoutée ; la mutation est maintenant détectée (1 failed) ;
+  - `profil_affiche_tout` (contexte, puis gabarit) : **équivalentes**, car l'objet `Profil` du client ne contient déjà que l'identifiant et l'e-mail. La barrière réelle a été mutée à son tour (le client garde tout le corps) : 2 failed.
+- **Commit du code :** `0a62b82`, puis la suite complète : `145 passed`.
+- **Vérification sur le clone `gearshare-verif`** (`0a62b82` ; `.env` de démonstration ; un fichier de cookies simule le navigateur) :
+  - trois `healthy` ; backend `153 passed`, frontend `145 passed` ;
+  - **parcours complet** :
+    1. accueil → 200 ;
+    2. profil sans session → 303 vers `/connexion` ;
+    3. inscription → 303 vers `/connexion?inscrit=1` ;
+    4. connexion → 303 vers `/profil`, cookie de session posé ;
+    5. profil → 200, `cache-control: no-store`, `<dt>Identifiant</dt><dd>1</dd><dt>Adresse e-mail</dt><dd>verif-6@exemple.org</dd>`, jeton absent de la page ;
+    6. `GET /deconnexion` → 405, session conservée ;
+    7. déconnexion sans jeton anti-CSRF → 403, session conservée ;
+    8. déconnexion → 303 vers `/` ; `gearshare_session=""; …; HttpOnly; Max-Age=0; Path=/; SameSite=lax` ; jeton anti-CSRF renouvelé ;
+    9. profil ensuite → 303 vers `/connexion` ;
+    10. ancien jeton anti-CSRF → 403 ;
+    11. déconnexion sans session → 303 ;
+  - **sessions invalides :**
+    12. jeton altéré → 303, cookie effacé ;
+    13. jeton expiré → 303 ;
+    14. jeton copié avant la déconnexion, présenté à l'API → **200** : limite connue (ADR-005), constatée ;
+    15. compte supprimé dans la base **de vérification** → 303 ;
+    16. base arrêtée → 503, cookie non effacé ;
+  - journaux du frontend : 0 occurrence du jeton ou du mot de passe ;
+  - `down -v --rmi local` du seul clone ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy`. Routes sans données : `/`, `/inscription`, `/connexion` → 200 ; `/profil` sans session → 303 ; `GET /deconnexion` → 405.
+- **Écarts au plan :** notés au § 9.
+- **Non fait :** étape 7 non commencée ; aucun push ni merge. STOP.
