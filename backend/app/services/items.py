@@ -18,3 +18,13 @@ def publier(session: SessionBD, proprietaire_id: int, titre: str, description: s
 def obtenir(session: SessionBD, identifiant: int) -> Item | None:
     """Objet d'identifiant donné, ou None s'il n'existe pas (la couche HTTP en fera un 404, AC-6)."""
     return depot.par_id(session, identifiant)
+
+
+def rechercher(session: SessionBD, texte: str | None, limite: int, decalage: int) -> list[Item]:
+    """Recherche d'annonces (FEATURE-003). Règle : un texte absent ou vide ne filtre pas, toutes les
+    annonces sont renvoyées (AC-2). Les espaces de bord sont déjà retirés par le schéma (MotCle).
+
+    « Disponible » (D1 de la fiche, décision métier à valider) : tant que les réservations n'existent
+    pas, toute annonce publiée est disponible ; FEATURE-004 décidera d'un éventuel filtre par créneau.
+    """
+    return depot.rechercher(session, texte or None, limite, decalage)
