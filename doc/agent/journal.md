@@ -1497,3 +1497,54 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Pile de travail :** conteneurs reconstruits par `up --build -d --wait`, sans aucune opération sur les données : trois `healthy`, `/health` 200, `GET /users/me` sans jeton → 401, `0002 (head)`.
 - **Écarts au plan :** notés au § 9 (tests ajoutés, fixture déplacée, mutation équivalente, deux commits pour l'étape).
 - **Non fait :** étapes frontend non commencées ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 4 (client des comptes, cookie de session, CSRF), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 3b validée ; démarrer l'étape 4 avec les tests avant le code :
+  - client HTTP vers les trois routes ;
+  - cookie HttpOnly, SameSite=Lax, Secure selon `COOKIE_SECURE` ;
+  - CSRF par double soumission, renouvelé à la connexion et à la déconnexion ;
+  - vérifier que le frontend ne peut pas accéder à la base.
+
+  Pas de pages (étapes 5 et 6). Vérifications avec données uniquement sur `gearshare-verif`. STOP ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_session.py` (attributs du cookie de session, `Secure` selon la configuration, effacement, lecture, création, réutilisation et renouvellement du jeton anti-CSRF, sept cas de refus) ;
+  - `test_api_client_comptes.py` (requêtes JSON, `Bearer`, traduction des statuts, 503 et réseau → indisponible, réponses hors contrat → inattendue, journal sans mot de passe ni jeton, cookie mal formé jamais envoyé) ;
+  - `test_config.py` (`COOKIE_SECURE`) ;
+  - `test_architecture.py` (aucun accès aux données) ;
+  - `conftest.py` : `COOKIE_SECURE=false` fixée dans `pytest_configure`.
+- **Erreur de l'agent corrigée avant la première exécution :** un bloc mort (`if … : pass`) laissé dans `test_client_erreurs_de_l_api`, retiré.
+- **Rouge :** collecte interrompue (`2 errors`) ; avec `--continue-on-collection-errors` : `4 failed, 38 passed, 2 errors`. Les 3 tests d'architecture passaient déjà (garde-fous sur un état conforme).
+- **Code :**
+  - `app/config.py` : `cookie_secure`, vrai par défaut ;
+  - `app/check_config.py` : motif propre à `COOKIE_SECURE` ;
+  - `app/session.py` (nouveau) ;
+  - `app/api_client.py` : `inscrire`, `se_connecter`, `lire_profil`, `Refus`, `Profil`, `ReponseInattendue` ;
+  - `docker-compose.yml` : `COOKIE_SECURE: "${COOKIE_SECURE:-true}"` ;
+  - `.env.example` : `COOKIE_SECURE=false`, avec un avertissement.
+- **Vert :** `91 passed`, puis un cas ajouté pour une branche non couverte (corps JSON qui n'est pas un objet) : `94 passed`, couverture 98 % (`session.py` 100 %, `api_client.py` 99 %, la ligne restante datant de S4).
+- **Mutations** (copies jetables de `app/`) : 14 sur 14 détectées.
+  - Sans HttpOnly : 3 failed. SameSite=None : 3. Secure toujours faux : 1. Cookie avec durée : 2. Défaut de `COOKIE_SECURE` à faux : 1.
+  - CSRF sans test de vide : 3. Jamais réutilisé : 1. Valeur fixe : 1.
+  - 503 non relayé : 3. Forme du jeton non vérifiée : 4. Sans préfixe `Bearer` : 1. 401 de connexion non traduit : 1.
+  - Corps de réponse dans le journal : 1. Motif de `COOKIE_SECURE` non signalé : 1.
+- **Garde-fous d'architecture :**
+  - un `import psycopg` jamais exécuté → 1 failed ; un pilote ajouté à `requirements.txt` → 1 failed ;
+  - image réelle du frontend : `import psycopg` et `import sqlalchemy` → `ModuleNotFoundError` ; 0 variable `POSTGRES`, `DATABASE_URL` ou `JWT_SECRET` ; `pip check` sans erreur.
+- **Commit du code :** `5dca366`.
+- **Vérification sur le clone `gearshare-verif`** (`5dca366` ; `.env` copié de `.env.example` ; ports 18000/18080 ; `-p gearshare-verif`) :
+  - trois `healthy` ; backend `153 passed`, frontend `94 passed` ; `pip check` sans erreur ;
+  - `COOKIE_SECURE` : `False` dans le conteneur avec le `.env` de démonstration ; ligne retirée du `.env` → Compose transmet `true` ;
+  - client réel du frontend contre `http://backend:8000` :
+    - inscription → `None` (créé) ; doublon en majuscules → `EMAIL_DEJA_UTILISE` ; 7 caractères → `DONNEES_INVALIDES` ;
+    - mauvais mot de passe → `IDENTIFIANTS_REFUSES` ; connexion → jeton de 141 caractères ;
+    - profil → `Profil(id=1, email='verif-4@exemple.org')` ; jeton altéré → `None` ; cookie mal formé → `None` ;
+  - base de vérification arrêtée : l'inscription lève `BackendIndisponible`, avec une ligne de journal fixe `backend indisponible : statut 503` ;
+  - **réseau :** depuis le conteneur frontend, une connexion TCP vers `db:5432` aboutit (réseau Compose commun). Constat soumis à l'équipe, sans modification.
+  - Projet de vérification supprimé (`down -v --rmi local`) ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Erreurs de l'agent dans la vérification, refaites sur un second clone de `5dca366` :**
+  1. le `code=0` affiché après la valeur invalide de `COOKIE_SECURE` était celui de `tail`, pas celui du conteneur. Refait correctement : ligne `Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)` et **code de sortie 1** ;
+  2. le contrôle « profil, base arrêtée » utilisait un faux jeton (`a.b.c`), que le backend refuse en 401 avant toute lecture de la base : le 503 n'était pas exercé. Refait avec un jeton valide obtenu avant l'arrêt de la base : la connexion et le profil lèvent `BackendIndisponible` (503 relayé).
+- **Pile de travail :** conteneurs reconstruits (`up --build -d --wait`), sans opération sur les données : trois `healthy`, `/health` du backend et du frontend 200, `/` 200.
+- **Écarts au plan :** notés au § 9 (dont `python-multipart` reportée à l'étape 5).
+- **Non fait :** étapes 5 et 6 non commencées ; aucun push ni merge. STOP.

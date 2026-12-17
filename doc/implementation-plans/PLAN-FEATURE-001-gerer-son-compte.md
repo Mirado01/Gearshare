@@ -298,3 +298,21 @@ Aucune ligne sans test.
 - la fixture `base_injoignable` est déplacée de `test_api_erreurs.py` vers `conftest.py`, pour servir aussi au test du profil ;
 - **mutation équivalente** : renvoyer l'objet du modèle au lieu de `UserRead.model_validate(...)` ne change rien, puisque `response_model=UserRead` filtre la réponse. Aucun test ne peut la détecter, et ce n'est pas un défaut. L'exposition du haché par le schéma reste détectée (étape 3a) ;
 - **deux commits pour l'étape** : le code et les tests (`aa4e8d5`), puis la documentation. La vérification sur un clone exige un code déjà commité.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 4 — client des comptes, cookie de session et CSRF | `5dca366` (code et tests), puis commit de documentation | rouge `4 failed, 38 passed, 2 errors` (collecte), puis `94 passed`, couverture 98 % (`session.py` 100 %) ; 14 mutations sur 14 détectées, plus 2 sur les garde-fous d'architecture ; `pip check` sans erreur ; **clone `gearshare-verif` de `5dca366`** : trois `healthy`, suites 153 et 94, client réel contre le backend, 503 relayé, `COOKIE_SECURE` (défaut `true`, valeur invalide → code 1) |
+
+**Écarts à l'étape 4 :**
+- **`python-multipart` n'est pas ajoutée** : aucun formulaire n'est lu à cette étape. Elle est reportée à l'étape 5, où `Form("")` en a besoin (une dépendance arrive avec le code qui l'utilise) ;
+- **tests ajoutés**, non prévus :
+  - `test_lire_profil_jeton_mal_forme_sans_appel` : un cookie qui n'a pas la forme d'un JWT n'est jamais placé dans un en-tête, et vaut « pas de session » ;
+  - `test_client_erreurs_de_l_api` : réseau, 500, statut inconnu, corps non JSON ou hors contrat, pour les trois appels ;
+  - `test_client_ne_journalise_ni_mot_de_passe_ni_jeton` ;
+  - `test_assurer_csrf_*` et `test_renouveler_csrf_change_le_jeton` ;
+  - cas `champ_non_ascii` (le CSRF le refuse sans lever d'exception) ;
+  - `test_cookie_secure_est_lue` et `test_check_config_signale_cookie_secure_invalide` ;
+- **`frontend/tests/test_architecture.py`**, non prévu : il répond à la consigne de l'étape « vérifier que le frontend ne peut pas accéder directement à la base ». Il couvre les imports du code, les dépendances et les variables de configuration. Ces trois tests passaient avant le code : ce sont des garde-fous sur un état déjà conforme, et deux mutations prouvent qu'ils détectent une violation ;
+- `check_config` donne un motif propre à `COOKIE_SECURE` (« booléen attendu »), et non le motif des URL ;
+- le renouvellement du jeton anti-CSRF est vérifié au niveau du module (`renouveler_csrf`). Son appel effectif à la connexion et à la déconnexion sera vérifié par les tests des pages (étapes 5 et 6) ;
+- **constat réseau, non corrigé à cette étape** : sur le clone, le conteneur frontend peut ouvrir une connexion TCP vers `db:5432`, car les trois services partagent le réseau Compose par défaut. Il n'a cependant ni pilote, ni identifiants, ni variable de base. Isoler le réseau changerait `docker-compose.yml` hors du plan : la question est soumise à l'équipe.
