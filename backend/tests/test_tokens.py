@@ -7,6 +7,7 @@ pas faire passer le test pour une autre raison que celle annoncée.
 
 import base64
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -40,7 +41,10 @@ def _b64(donnees: bytes) -> str:
     return base64.urlsafe_b64encode(donnees).rstrip(b"=").decode()
 
 
-# --- Fabrication des jetons refusés : chacune part d'un jeton témoin accepté, sauf none et malformé ---
+# --- Fabrication des jetons refusés ---
+# Signature altérée et charge utile modifiée partent d'un jeton témoin accepté, puis n'altèrent qu'un
+# élément. Expiré, autre clé et none sont fabriqués directement par jwt.encode (T4) ; malformé est une
+# chaîne fixe (revue PR S5, m8).
 
 
 def _temoin() -> str:
@@ -51,7 +55,6 @@ def _temoin() -> str:
 
 def _expire() -> str:
     # T4 : fabriqué dans le test, avec la même clé ; aucun paramètre spécial en production
-    _temoin()
     maintenant = datetime.now(UTC)
     charge = {"sub": SUJET, "iat": maintenant - timedelta(hours=1), "exp": maintenant - timedelta(seconds=1)}
     return jwt.encode(charge, _cle(), algorithm="HS256")
@@ -73,8 +76,14 @@ def _charge_utile_modifiee() -> str:
     return f"{entete}.{_b64(json.dumps(charge).encode())}.{signature}"
 
 
+def _expire_a_l_instant_present() -> str:
+    # Cas limite (revue PR S5, m9) : exp vaut l'instant présent, déjà refusé sans tolérance d'horloge
+    maintenant = int(time.time())
+    charge = {"sub": SUJET, "iat": maintenant - 60, "exp": maintenant}
+    return jwt.encode(charge, _cle(), algorithm="HS256")
+
+
 def _autre_cle() -> str:
-    _temoin()
     maintenant = datetime.now(UTC)
     charge = {"sub": SUJET, "iat": maintenant, "exp": maintenant + timedelta(minutes=5)}
     return jwt.encode(charge, AUTRE_CLE, algorithm="HS256")
@@ -99,10 +108,24 @@ def test_jeton_valide_redonne_le_sujet_et_contient_exp():
     assert charge["exp"] - charge["iat"] == get_settings().jwt_expire_minutes * 60
 
 
+def test_duree_du_jeton_suit_jwt_expire_minutes(monkeypatch):
+    """S5-D3 : la durée est lue dans JWT_EXPIRE_MINUTES, et non figée à 30 (revue PR S5, I1)."""
+    # Given JWT_EXPIRE_MINUTES=5, différente de la valeur par défaut
+    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "5")
+    get_settings.cache_clear()
+
+    # When un jeton est créé
+    charge = _charge_utile(create_access_token(SUJET))
+
+    # Then exp - iat vaut 300 secondes
+    assert charge["exp"] - charge["iat"] == 300
+
+
 @pytest.mark.parametrize(
     ("fabriquer", "cause_attendue"),
     [
         (_expire, jwt.ExpiredSignatureError),
+        (_expire_a_l_instant_present, jwt.ExpiredSignatureError),
         (_signature_alteree, jwt.InvalidSignatureError),
         (_charge_utile_modifiee, jwt.InvalidSignatureError),
         (_autre_cle, jwt.InvalidSignatureError),
@@ -112,6 +135,7 @@ def test_jeton_valide_redonne_le_sujet_et_contient_exp():
     ],
     ids=[
         "expire",
+        "expire_a_l_instant_present",
         "signature_alteree",
         "charge_utile_modifiee",
         "autre_cle",
