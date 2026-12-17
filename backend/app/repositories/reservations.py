@@ -6,13 +6,16 @@ session reste utilisable. Seule la violation de excl_reservations_creneau devien
 toute autre erreur remonte telle quelle (une erreur de programmation n'est pas un conflit).
 """
 
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
+from app.models.item import Item
 from app.models.reservation import CONTRAINTE_CRENEAU, Reservation
+from app.models.user import User
 from app.repositories.exceptions import CreneauDejaPris
 
 
@@ -42,3 +45,43 @@ def periodes_non_terminees(session: Session, item_id: int, jour: date) -> list[R
         .order_by(Reservation.start_date)
     )
     return list(session.scalars(requete))
+
+
+# --- FEATURE-005 : historique (étape 1) ---
+# Une seule requête par liste (AC-8) : jointures avec l'objet et le compte de L'AUTRE partie.
+# Ordre SQL stable ; l'ordre affiché dépend du jour, il est fait par le service (revue du plan, I1).
+
+
+@dataclass(frozen=True)
+class LigneHistorique:
+    id: int
+    item_id: int
+    item_title: str
+    start_date: date
+    end_date: date
+    autre_email: str
+
+
+def _lignes(session: Session, requete) -> list[LigneHistorique]:
+    requete = requete.order_by(Reservation.start_date.desc(), Reservation.id.desc())
+    return [LigneHistorique(*ligne) for ligne in session.execute(requete)]
+
+
+def _colonnes(autre):
+    return select(
+        Reservation.id, Reservation.item_id, Item.title, Reservation.start_date, Reservation.end_date, autre.email
+    ).join(Item, Item.id == Reservation.item_id)
+
+
+def emprunts_de(session: Session, compte_id: int) -> list[LigneHistorique]:
+    """Réservations faites PAR le compte, avec l'e-mail du propriétaire de l'objet."""
+    proprietaire = aliased(User)
+    requete = _colonnes(proprietaire).join(proprietaire, proprietaire.id == Item.owner_id)
+    return _lignes(session, requete.where(Reservation.borrower_id == compte_id))
+
+
+def prets_de(session: Session, compte_id: int) -> list[LigneHistorique]:
+    """Réservations faites SUR les objets du compte, avec l'e-mail de l'emprunteur."""
+    emprunteur = aliased(User)
+    requete = _colonnes(emprunteur).join(emprunteur, emprunteur.id == Reservation.borrower_id)
+    return _lignes(session, requete.where(Item.owner_id == compte_id))

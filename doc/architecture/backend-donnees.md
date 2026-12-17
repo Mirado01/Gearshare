@@ -115,11 +115,13 @@ Parcours et statuts : [user-flows/reserver-du-materiel.md](../user-flows/reserve
 | Couche | Fichier | Contenu |
 |---|---|---|
 | Model | `app/models/reservation.py` | table `reservations` : `id`, `item_id` (FK `items`), `borrower_id` (FK `users`, indexé), `start_date`, `end_date` (DATE, jours **inclus**), `created_at` ; tout `NOT NULL`. CHECK `ck_reservations_periode_ordonnee` ; contrainte d'exclusion `excl_reservations_creneau` `(item_id WITH =, daterange(start_date, end_date, '[]') WITH &&)` USING gist, qui exige l'extension `btree_gist` et dont l'index sert aussi la lecture des périodes d'un objet |
-| Repository | `app/repositories/reservations.py` | `creer` dans un point de sauvegarde ; seule la violation de `excl_reservations_creneau` (23P01) devient `CreneauDejaPris` ; `periodes_non_terminees` (`end_date >= jour`, tri par début) |
-| Service | `app/services/reservations.py` | `reserver` : objet absent → `ObjetIntrouvable` ; propriétaire → `PropreObjet` ; début avant aujourd'hui → `DateDansLePasse` ; conflit → `CreneauIndisponible`. `aujourd_hui()` : date à `Europe/Paris` |
+| Repository | `app/repositories/reservations.py` | `creer` dans un point de sauvegarde ; seule la violation de `excl_reservations_creneau` (23P01) devient `CreneauDejaPris` ; `periodes_non_terminees` (`end_date >= jour`, tri par début). FEATURE-005 : `emprunts_de` et `prets_de`, **une requête** chacune, avec jointures sur `items` et sur le compte de l'autre partie (alias de `users`) |
+| Service | `app/services/reservations.py` | `reserver` : objet absent → `ObjetIntrouvable` ; propriétaire → `PropreObjet` ; début avant aujourd'hui → `DateDansLePasse` ; conflit → `CreneauIndisponible`. `aujourd_hui()` : date à `Europe/Paris`. FEATURE-005 : `statut` (fonction pure : à venir, en cours, terminée) ; `emprunts` et `prets` ajoutent le statut et font l'ordre D5, qui dépend du jour |
 | Dépendance | `app/dependencies.py` | `Aujourdhui` (`get_aujourd_hui`) : la date du jour, fixée par `dependency_overrides` dans les tests de l'API |
-| Router | `app/routers/reservations.py` | `POST /reservations` (201, 403, 404, 409, 422) ; `GET /items/{item_id}/reservations` (`list[PeriodeRead]`, sans emprunteur) |
-| Schémas | `app/schemas/reservations.py` | `ReservationCreate` (`extra="forbid"`, `item_id` 1..2⁶³−1, fin ≥ début) ; `ReservationRead` ; `PeriodeRead` |
+| Router | `app/routers/reservations.py` | `POST /reservations` (201, 403, 404, 409, 422) ; `GET /items/{item_id}/reservations` (`list[PeriodeRead]`, sans emprunteur) ; FEATURE-005 : `GET /users/me/borrowings` et `GET /users/me/loans` (200, 401), compte courant uniquement |
+| Schémas | `app/schemas/reservations.py` | `ReservationCreate` (`extra="forbid"`, `item_id` 1..2⁶³−1, fin ≥ début) ; `ReservationRead` ; `PeriodeRead` ; FEATURE-005 : `EmpruntRead` (`owner_email`) et `PretRead` (`borrower_email`), `status` typé `Literal` |
+
+**Historique (FEATURE-005) :** aucune migration. Index utilisés : `ix_reservations_borrower_id` (emprunts), `ix_items_owner_id` (prêts), l'index GiST de la contrainte d'exclusion (jointure par `item_id`). La lecture en une seule requête est vérifiée par `test_une_seule_requete_par_liste`. Parcours : [user-flows/historique-des-prets.md](../user-flows/historique-des-prets.md).
 
 **Concurrence :** la contrainte n'est pas différée ; une seconde transaction qui demande un jour déjà pris par une transaction en cours attend sa fin, puis reçoit 23P01 → 409. Vérifié par `test_reservations_simultanees_une_seule_reussit`.
 

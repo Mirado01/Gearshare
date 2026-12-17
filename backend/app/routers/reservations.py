@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, status
 from app.db import SessionDep
 from app.dependencies import AUTHENTIFICATION_REQUISE, Aujourdhui, CompteCourant
 from app.routers.items import OBJET_INTROUVABLE, IdentifiantObjet
-from app.schemas.reservations import PeriodeRead, ReservationCreate, ReservationRead
+from app.schemas.reservations import EmpruntRead, PeriodeRead, PretRead, ReservationCreate, ReservationRead
 from app.services import reservations
 from app.services.exceptions import CreneauIndisponible, DateDansLePasse, ObjetIntrouvable, PropreObjet
 
@@ -66,3 +66,28 @@ def read_item_reservations(
         return [PeriodeRead.model_validate(r) for r in reservations.periodes(session, item_id, jour)]
     except ObjetIntrouvable as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
+
+
+# --- FEATURE-005 : historique du compte courant (AC-1 à AC-7) ---
+# Aucun paramètre d'utilisateur : le compte est TOUJOURS le titulaire du jeton (AC-4), donc ni 403
+# ni 404. Routes littérales sous /users/me (aucune route /users/{id} n'existe).
+
+
+@router.get(
+    "/users/me/borrowings",
+    response_model=list[EmpruntRead],
+    responses={status.HTTP_401_UNAUTHORIZED: {"description": AUTHENTIFICATION_REQUISE}},
+)
+def read_my_borrowings(compte: CompteCourant, session: SessionDep, jour: Aujourdhui) -> list[EmpruntRead]:
+    """Mes emprunts : en cours, à venir, puis terminés (D5)."""
+    return [EmpruntRead.model_validate(e) for e in reservations.emprunts(session, compte.id, jour)]
+
+
+@router.get(
+    "/users/me/loans",
+    response_model=list[PretRead],
+    responses={status.HTTP_401_UNAUTHORIZED: {"description": AUTHENTIFICATION_REQUISE}},
+)
+def read_my_loans(compte: CompteCourant, session: SessionDep, jour: Aujourdhui) -> list[PretRead]:
+    """Les réservations faites sur mes objets, dans le même ordre (D5)."""
+    return [PretRead.model_validate(e) for e in reservations.prets(session, compte.id, jour)]

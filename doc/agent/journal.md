@@ -2215,3 +2215,43 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - exécution tuée par `docker kill` : 0 verrou consultatif restant ; nouvelle exécution : `299 passed` ;
   - frontend non concerné.
 - **Non fait :** aucune modification de la logique métier, des migrations ni de la configuration de la base de travail ; ni push ni merge.
+
+## 2026-12-17 — FEATURE-005 : consulter son historique de prêts
+
+- **Demande de l'équipe :** FEATURE-005 de bout en bout ; ni push ni merge ; une seule exécution backend à la fois.
+- **Préparation :**
+  - `main` ne contenait pas encore le correctif `c6f12ac` : l'agent s'est arrêté et a proposé trois options. L'équipe a choisi A (fusion du correctif par elle d'abord), a précisé qu'elle fusionnait elle-même, puis a confirmé la présence de `c6f12ac` dans `main`.
+  - Branche `feature/historique-prets` créée depuis `main` `7527338`.
+- **Décisions métier, posées avant la fiche** (choix de l'équipe) :
+  - D1 : les deux côtés, emprunts et prêts ;
+  - D2 : statuts calculés par dates, sans clôture explicite ;
+  - D3 : l'e-mail est visible entre les deux parties seulement.
+
+  Les décisions D4 à D8 sont de l'agent (routes, ordre, pas de pagination, codes de statut, une seule page) : elles restent à valider.
+- **Critique du plan par le `reviewer`** (0 C, 2 I, 6 m), toutes intégrées avant le code :
+  - I1 : l'ordre promis par D5 était faux avec plusieurs objets. Il est maintenant fait par le service et regroupé par statut ;
+  - I2 : la vérification de la requête unique est faite au niveau du repository, avec `== 1`.
+- **Implémentation, tests écrits d'abord** (détail : plan, § 7) :
+  - backend `322 passed`, frontend `302 passed`, une exécution à la fois ;
+  - mutations détectées : jointure du propriétaire inversée, frontière « fin = aujourd'hui », 401 des prêts ignoré dans la page.
+- **Erreurs de l'agent :**
+  - `test_parametre_utilisateur_ignore` passait avant l'implémentation, parce qu'il comparait deux réponses 404 identiques. Une assertion « historique non vide » a été ajoutée ;
+  - un test de la page attendait échappée l'apostrophe d'un texte fixe du gabarit. Le test a été corrigé ;
+  - deux commandes de mutation n'affichaient rien, à cause d'un `tail -1` qui tombait sur une ligne vide. Elles ont été relancées et les résultats sont lus ci-dessus.
+- **Vérification sur un clone `gearshare-verif`** (`50acdc6`, ports 18000 et 18080, images reconstruites) :
+  - l'emprunteur réserve deux fois par le frontend (303 ×2) ;
+  - sa page montre « En cours » puis « À venir », avec l'e-mail du propriétaire et le titre échappé ;
+  - la page du prêteur montre les mêmes lignes, avec l'e-mail de l'emprunteur ;
+  - un tiers voit deux listes vides, et l'API lui renvoie `[]`, même avec `?user_id=` ;
+  - API sans jeton → 401 ; frontend sans session → 303 `/connexion` ;
+  - le clone a été démonté seul, après le garde-fou ; `gearshare running(3)` et `gearshare_pgdata` sont intacts.
+- **Revue de la PR par le `reviewer`** (une passe, `doc/reviews/PR-FEATURE-005-review.md`) : 0 C, 0 I, 3 m, tous sur la documentation, traités. Aucune modification de code.
+- **À valider par l'équipe :** Q1 (D4 à D8). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-005 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - D4 à D8 validées sans réserve ;
+  - limites acceptées pour cette version : pas de pagination, de filtre, de tri personnalisé ni de clôture explicite ;
+  - pas de nouvelle revue complète, pas de modification fonctionnelle.
+- **Fait par l'agent :** § 10 et statut de la fiche, cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.

@@ -276,7 +276,7 @@ Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
 
 **Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
 
-## Matériel : publier, consulter, rechercher et réserver (FEATURE-002 à FEATURE-004)
+## Matériel : publier, consulter, rechercher, réserver et historique (FEATURE-002 à FEATURE-005)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).
 
@@ -288,6 +288,7 @@ Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md
 | `/materiel?q=…&page=N` (recherche, FEATURE-003) | `GET /items?q=…&limit=21&offset=…` avec `Authorization: Bearer` |
 | `/materiel/{id}` (périodes réservées, FEATURE-004) | `GET /items/{id}/reservations` |
 | `POST /materiel/{id}/reservations` (FEATURE-004) | `POST /reservations` |
+| `/historique` (Mon historique, FEATURE-005 ; parcours : [user-flows/historique-des-prets.md](user-flows/historique-des-prets.md)) | `GET /users/me/borrowings` puis `GET /users/me/loans` |
 
 **Essayer l'API sans le frontend** (avec le `$JETON` obtenu comme ci-dessus ; l'annonce reste dans la base de l'application) :
 
