@@ -188,13 +188,13 @@ Aucun push ni merge.
 | AC-3 | `test_publier_sans_authentification_refuse` |
 | AC-4 | `test_publier_donnees_invalides`, `test_limites_acceptees` |
 | AC-5 | `test_consulter_l_objet_d_un_autre`, `test_consulter_sans_authentification_refuse` |
-| AC-6 | `test_objet_absent_404`, `test_identifiant_invalide_422`, `test_obtenir_renvoie_none_si_absent` |
-| AC-7 | `test_colonnes_items_non_nulles`, `test_owner_id_doit_designer_un_compte`, `test_titre_ou_description_vide_refuse_en_base`, `test_description_trop_longue_refusee_en_base`, `test_created_at_renseignee_par_la_base`, `test_migration_0003_aller_retour`, `test_modele_et_migration_concordent` |
+| AC-6 | `test_objet_absent_404`, `test_identifiant_invalide_422`, `test_obtenir_renvoie_l_objet_ou_none` (nom réel ; prévu : `test_obtenir_renvoie_none_si_absent`) |
+| AC-7 | `test_colonnes_items_non_nulles`, `test_owner_id_doit_designer_un_compte`, `test_titre_ou_description_vide_refuse_en_base`, `test_longueurs_maximales_imposees_en_base` (nom réel), `test_noms_des_contraintes_check`, `test_index_sur_le_proprietaire`, `test_created_at_renseignee_par_la_base`, `test_migration_0003_aller_retour`, `test_modele_et_migration_concordent` |
 | AC-8 | `test_base_injoignable_503` |
 | AC-9 | `test_formulaire_sans_session_redirige`, `test_formulaire_session_refusee_efface_le_cookie`, `test_formulaire_affiche_le_jeton_csrf`, `test_publier_sans_csrf_403_sans_appel`, `test_publier_redirige_vers_l_annonce` |
-| AC-10 | `test_publier_422_reaffiche_la_saisie`, `test_publier_session_refusee_redirige`, `test_publier_api_indisponible_503`, `test_publier_reponse_inattendue_502`, tests du client (étape 4) |
-| AC-11 | `test_annonce_affiche_titre_et_description_echappes`, `test_annonce_absente_404`, `test_annonce_identifiant_mal_forme_404_sans_appel`, `test_annonce_sans_session_redirige`, tests du client |
-| AC-12 | `test_formulaire_sans_attribut_de_validation`, tests d'architecture existants (frontend sans accès à la base) |
+| AC-10 | `test_publier_422_reaffiche_la_saisie`, `test_publier_session_refusee_redirige`, `test_publier_erreurs_de_l_api` (503, réseau, 502 : un seul test paramétré au lieu des deux prévus), `test_publier_sans_session_redirige_sans_appel`, tests du client (étape 4) |
+| AC-11 | `test_annonce_affiche_titre_et_description_echappes`, `test_annonce_absente_404`, `test_annonce_identifiant_mal_forme_404_sans_appel`, `test_annonce_sans_session_redirige`, `test_annonce_session_refusee_efface_le_cookie`, tests du client |
+| AC-12 | `test_formulaire_sans_attribut_de_validation`, `test_navigation_propose_la_publication`, tests d'architecture existants (frontend sans accès à la base) |
 
 ## 5. Migration et retour arrière
 

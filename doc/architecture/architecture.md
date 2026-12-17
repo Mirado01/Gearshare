@@ -50,19 +50,20 @@ flowchart LR
 | **Backend : router** (`app/routers/`) | traduit HTTP ↔ métier : URL, schémas Pydantic (`XxxCreate`, `XxxRead`), `response_model`, statuts ; transforme une exception métier en `HTTPException` (409, 401) ; obtient le compte courant par `get_current_user` | contenir une règle métier ou du SQL |
 | **Backend : service** (`app/services/`) | porte les règles métier : hachage à l'inscription, même refus pour une adresse inconnue ou un mot de passe faux, lecture du compte ; lève des exceptions métier (`EmailDejaUtilise`, `IdentifiantsInvalides`) | connaître HTTP ou SQL : aucun import de `fastapi`, `starlette`, `sqlalchemy` ou `psycopg`, vérifié par `backend/tests/test_architecture.py` |
 | **Backend : repository** (`app/repositories/`) | accès aux données seulement : requêtes, `flush()`, point de sauvegarde ; traduit la violation de l'index d'unicité en une exception neutre (`EmailDejaPris`) | décider d'une règle métier ; valider la transaction (`commit()` est réservé à `get_db`) |
-| **Backend : model** (`app/models/`) | tables, colonnes et contraintes SQLAlchemy (`users`, index unique `uq_users_email_lower`) | — |
-| **Base** | garantit les invariants : `NOT NULL`, clé primaire, unicité de l'e-mail sans casse | — |
+| **Backend : model** (`app/models/`) | tables, colonnes et contraintes SQLAlchemy (`users`, index unique `uq_users_email_lower` ; `items`, clé étrangère vers `users` et trois CHECK : FEATURE-002) | — |
+| **Base** | garantit les invariants : `NOT NULL`, clé primaire, unicité de l'e-mail sans casse ; pour `items` : propriétaire existant, titre et description non blancs et bornés | — |
 
 ## Frontend
 
 | Élément | Rôle |
 |---|---|
 | `app/config.py`, `app/check_config.py`, `entrypoint.sh` | `BACKEND_URL` obligatoire, vérifiée au démarrage : `http` ou `https`, hôte, sans identifiants, requête, fragment ni chemin (S4-D5). `COOKIE_SECURE`, booléen, vrai par défaut (ADR-007) |
-| `app/api_client.py` | Client `httpx2` synchrone, créé et fermé à chaque requête ; délai 5 s ; redirections non suivies. `verifier_api` (S4) ; `inscrire`, `se_connecter`, `lire_profil` (FEATURE-001) : résultats typés selon le statut (`Refus`, `Profil`) ; 503 ou erreur réseau → `BackendIndisponible` ; réponse hors contrat → `ReponseInattendue`. Journaux d'une ligne fixe, sans corps, mot de passe ni jeton |
+| `app/api_client.py` | Client `httpx2` synchrone, créé et fermé à chaque requête ; délai 5 s ; redirections non suivies. `verifier_api` (S4) ; `inscrire`, `se_connecter`, `lire_profil` (FEATURE-001) ; `publier`, `lire_materiel` (FEATURE-002) : résultats typés selon le statut (`Refus`, `Profil`) ; 503 ou erreur réseau → `BackendIndisponible` ; réponse hors contrat → `ReponseInattendue`. Journaux d'une ligne fixe, sans corps, mot de passe ni jeton |
 | `app/session.py` | Cookie de session (pose, effacement, lecture) et jeton anti-CSRF par double soumission (création, réutilisation, renouvellement, vérification en temps constant) : ADR-007 |
 | `app/pages_comptes.py` | `GET`/`POST /inscription`, `GET`/`POST /connexion`, `GET /profil`, `POST /deconnexion` : CSRF vérifié en premier, champs `Form("")`, messages fixes par statut, 303 après succès |
-| `app/main.py` | `GET /` (accueil, `def`), `GET /health` (santé du frontend seul, `async def`) ; gestionnaires `BackendIndisponible` → page 503 et `ReponseInattendue` → page 502 ; inclusion de `pages_comptes` |
-| `app/templates/` | `base.html` (navigation), `accueil.html`, `erreur.html` (503), `erreur_interne.html` (502), `interdit.html` (403), `inscription.html`, `connexion.html`, `_champs_compte.html`, `profil.html` |
+| `app/pages_materiel.py` | `GET /materiel/nouveau` (session vérifiée par `GET /users/me`), `POST /materiel`, `GET /materiel/{id}` (FEATURE-002) : mêmes mécanismes que les pages des comptes ; identifiant mal formé ou annonce introuvable → page 404 ; annonce en `Cache-Control: no-store`. Parcours : [user-flows/publier-du-materiel.md](../user-flows/publier-du-materiel.md) |
+| `app/main.py` | `GET /` (accueil, `def`), `GET /health` (santé du frontend seul, `async def`) ; gestionnaires `BackendIndisponible` → page 503 et `ReponseInattendue` → page 502 ; inclusion de `pages_comptes` et `pages_materiel` |
+| `app/templates/` | `base.html` (navigation), `accueil.html`, `erreur.html` (503), `erreur_interne.html` (502), `interdit.html` (403), `inscription.html`, `connexion.html`, `_champs_compte.html`, `profil.html`, `publier.html`, `materiel.html`, `introuvable.html` (404) |
 
 ### Page d'accueil et page 503
 
@@ -98,4 +99,4 @@ Ce sont des observations du 2026-12-16 (journal), pas des garanties.
 ## Ce qui reste à faire
 
 - **Pages HTML pour les erreurs du framework**, qui restent en JSON par défaut : routes inconnues du frontend (404, T5 de S4) et `GET /deconnexion` (405 `{"detail":"Method Not Allowed"}`).
-- **Modèle de données** des fonctionnalités suivantes (matériel, réservations, avis). La matrice d'autorisation du compte est dans [user-flows/gerer-son-compte.md](../user-flows/gerer-son-compte.md).
+- **Modèle de données** des fonctionnalités suivantes (réservations, avis) ; la table `items` existe depuis FEATURE-002. La matrice d'autorisation du compte est dans [user-flows/gerer-son-compte.md](../user-flows/gerer-son-compte.md).
