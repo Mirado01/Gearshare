@@ -1,0 +1,47 @@
+# Parcours : réserver du matériel sur un créneau (FEATURE-004)
+
+Fiche : [FEATURE-004](../features/FEATURE-004-reserver-du-materiel.md). Plan : [PLAN-FEATURE-004](../implementation-plans/PLAN-FEATURE-004-reserver-du-materiel.md).
+
+Décisions de l'équipe : créneaux **à la journée**, jours de début et de fin **inclus** ; **confirmation immédiate** ; **pas d'annulation**. Ce document décrit ce que nous avons implémenté et testé sur la branche `feature/reserver-materiel`.
+
+## Parcours nominal (« Trouver et réserver », synthèse du cours, p. 17)
+
+1. **Recherche** : l'étudiant connecté cherche un objet sur `/materiel` (FEATURE-003) et ouvre une annonce.
+2. **Consultation** : `/materiel/{id}` affiche l'annonce, les **périodes déjà réservées** à venir (`GET /items/{id}/reservations`) et un formulaire « Réserver » (date de début, date de fin incluse).
+3. **Choix du créneau** : il envoie le formulaire, `POST /materiel/{id}/reservations` ; le frontend vérifie le jeton anti-CSRF puis appelle `POST /reservations` avec les dates saisies, telles quelles.
+4. **Vérification de disponibilité** : l'API vérifie que l'objet existe, qu'il n'est pas le sien, que le début n'est pas passé (date de Paris), puis enregistre ; la base refuse tout jour commun avec une autre réservation de cet objet.
+5. **Confirmation** : 303 vers `/materiel/{id}?reservation=confirmee`, qui affiche « Votre réservation est confirmée. » et la nouvelle période dans la liste.
+
+## Erreurs et refus
+
+| Situation | API | Page de l'annonce |
+|---|---|---|
+| Au moins un jour déjà réservé (même un seul jour commun) | 409 `Créneau déjà réservé` | réaffichée en 409, « Ce créneau est déjà réservé : choisissez d'autres dates. », dates conservées |
+| Jours adjacents (fin d'une réservation la veille du début de l'autre) | 201 | confirmée |
+| Son propre objet | 403 | réaffichée en 403, « Vous ne pouvez pas réserver votre propre objet. » |
+| Fin avant début, début passé, date absente ou impossible | 422 | réaffichée en 422, « Dates invalides : vérifiez-les puis réessayez. » |
+| Objet inexistant | 404 | page 404 |
+| Formulaire sans jeton anti-CSRF valide | — (aucun appel) | 403 « Requête refusée » |
+| Pas de session, jeton refusé ou expiré | 401 | cookie effacé, 303 `/connexion` |
+| Base injoignable | 503 | page 503 |
+| Réponse de l'API hors contrat | — | page 502 |
+
+## Matrice d'autorisation
+
+| Action | Anonyme | Étudiant connecté | Propriétaire de l'objet |
+|---|---|---|---|
+| Voir les périodes réservées d'un objet | 401 | oui (sans l'identité des emprunteurs) | oui |
+| Réserver | 401 | oui, à son nom (l'emprunteur vient du jeton) | **403** |
+
+## Garanties de la base
+
+Contrainte d'exclusion `excl_reservations_creneau` : `EXCLUDE USING gist (item_id WITH =, daterange(start_date, end_date, '[]') WITH &&)`. Deux réservations du même objet ne peuvent partager aucun jour, **même envoyées au même instant** : la seconde transaction attend la première, puis reçoit 409 (`test_reservations_simultanees_une_seule_reussit`). CHECK `end_date >= start_date`.
+
+## Limites connues
+
+- Pas d'annulation ni de modification (décision de l'équipe) ; pas d'acceptation par le propriétaire.
+- Pas de durée maximale ni d'horizon maximal de réservation.
+- Le message de confirmation s'affiche aussi pour qui ouvre le lien `?reservation=confirmee` sans avoir réservé (aucune donnée exposée).
+- Le formulaire est affiché aussi au propriétaire, qui reçoit alors le refus 403 : le frontend ne connaît pas l'identité du propriétaire et n'en décide pas.
+- La recherche (FEATURE-003) n'est pas filtrée par créneau : la disponibilité se voit sur l'annonce et se vérifie à la réservation.
+- L'API tolère aussi un horodatage Unix ou `AAAA-MM-JJT00:00:00` comme date (pydantic) ; le formulaire envoie toujours `AAAA-MM-JJ`.
