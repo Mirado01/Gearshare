@@ -2106,3 +2106,32 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **I3 :** le mot-clé n'était pas encodé dans les liens de pagination (injection de paramètres) ;
   - **I4 :** D1 est une décision métier, à présenter comme telle.
 - **Suites :** toutes retenues et intégrées dans la fiche et le plan, avec la mention [rF3, …].
+
+## 2026-12-17 — FEATURE-003 : implémentation, vérification sur clone, revue de la PR
+
+- **Étapes 1 à 5, tests écrits d'abord** (hashes et résultats : plan, § 7) :
+  - backend : `221` puis `242 passed` ;
+  - frontend : `208` puis `229 passed` ;
+  - mutations détectées : tri sur `id` seul, tri sur date seule, sans `autoescape`, `MotCle` sans refus du NUL, `MotCle` sans retrait des espaces, lien de pagination sans `urlencode`.
+- **Erreurs de l'agent :**
+  - pages du cours d'abord mal citées (corrigées avant le commit de la fiche, entrée précédente) ;
+  - à l'étape 4, deux tests comptaient aussi le lien `/materiel/nouveau` de la navigation : test corrigé (expression régulière sur `/materiel/<nombre>`), le code n'était pas en cause ;
+  - une commande `SHOW lc_ctype` invalide sur le clone, remplacée par une lecture de `pg_database.datctype`.
+- **Vérification sur un clone `gearshare-verif`** (clone local de `8be61a4` ; `.env` de démonstration ; ports 18000 et 18080) :
+  - trois `healthy`, `0003 (head)` ; locale de la base `en_US.utf8` (fournisseur `c`) ;
+  - suites dans le clone : backend `242 passed`, frontend `229 passed` ;
+  - parcours réel avec 23 annonces :
+    - recherche sans session → 303 `/connexion` ;
+    - page 1 : 20 annonces et le lien `q=&page=2` ; page 2 : 3 annonces et « Résultats précédents » ;
+    - `q=VÉLO` trouve « Vélo de ville » ; `q=velo` → 0 (sensible aux accents, documenté) ;
+    - `q=%` → la seule annonce « Remise 50% » ;
+    - mot-clé sans résultat → message fixe ; mot-clé de 101 caractères → 422 ; `page=abc` → 200 ;
+  - API : sans jeton 401 ; `q` avec NUL 422 ; `limit=51` 422 ; `offset=10000` → `[]` ;
+  - journaux du backend : 0 occurrence du jeton ;
+  - démontage du seul clone, après le même garde-fou ; `gearshare running(3)` et `gearshare_pgdata` intacts. La pile de travail n'a pas été recréée.
+- **Revue de la PR par le `reviewer`** (une seule passe, recopiée dans `doc/reviews/PR-FEATURE-003-review.md`) : 0 critique, 0 important, 3 mineurs. Il confirme dans le code que I1 à I4 et m1 à m7 de la critique du plan sont traitées. Les trois remarques sont corrigées :
+  - traçabilité AC-3 ;
+  - test de la description tronquée ;
+  - journal, statut de la fiche et § 7 du plan. Le `reviewer` avait relu la branche avant ces mises à jour.
+- **Vérification finale :** frontend `230 passed`. Backend inchangé depuis `242 passed`.
+- **À valider par l'équipe :** Q1 (D1, sens de « disponible » : **décision métier**) et Q2 (recherche sensible aux accents). Ni push ni merge.

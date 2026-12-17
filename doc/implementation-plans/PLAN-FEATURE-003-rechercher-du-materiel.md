@@ -73,13 +73,13 @@ Suites complètes ; parcours réel sur un clone `gearshare-verif` (ports 18000/1
 |---|---|
 | AC-1 | `test_recherche_par_mot_cle`, `test_rechercher_par_titre_ou_description_sans_casse` |
 | AC-2 | `test_recherche_sans_mot_cle_renvoie_tout`, `test_rechercher_sans_texte_renvoie_tout_du_plus_recent` |
-| AC-3 | `test_recherche_triee_et_paginee` |
+| AC-3 | `test_rechercher_sans_texte_renvoie_tout_du_plus_recent` (ordre par date contre ordre des `id`), `test_recherche_triee_et_paginee` (pagination) |
 | AC-4 | `test_recherche_sans_resultat_liste_vide` |
 | AC-5 | `test_recherche_jokers_litteraux`, `test_rechercher_jokers_pris_litteralement` |
 | AC-6 | `test_recherche_parametres_invalides`, `test_recherche_mot_cle_espaces_avant_longueur` |
 | AC-7 | `test_recherche_sans_authentification` |
 | AC-8 | `test_recherche_base_injoignable_503` |
-| AC-9 | `test_recherche_affiche_les_resultats_echappes`, `test_recherche_transmet_mot_cle_et_page`, `test_navigation_propose_la_recherche`, tests du client |
+| AC-9 | `test_recherche_affiche_les_resultats_echappes`, `test_recherche_affiche_le_debut_de_la_description`, `test_recherche_transmet_mot_cle_et_page`, `test_navigation_propose_la_recherche`, tests du client |
 | AC-10 | `test_recherche_liste_vide` |
 | AC-11 | `test_recherche_liens_de_pagination`, `test_recherche_page_invalide_vaut_1`, `test_recherche_mot_cle_encode_dans_les_liens` |
 | AC-12 | `test_recherche_sans_session_redirige`, `test_recherche_session_refusee_efface_le_cookie` |
@@ -98,3 +98,11 @@ R1 à R4 de la fiche (§ 6), chacun couvert par un test d'AC-5, AC-6 ou AC-9.
 
 | Étape | Commit | Résultat réel |
 |---|---|---|
+| 0 | `a46c7f4` | fiche, plan, critique du plan (0 C, 4 I, 7 m) et ses suites |
+| 1 | `31bb5e6` | 3 failed ; puis backend `221 passed`. Mutations : tri sur `id` seul, tri sur date seule, sans `autoescape` → 1 échec chacune |
+| 2 | `bdef059` | 21 failed ; puis `242 passed`. Mutations : `MotCle` sans refus du NUL → 1 échec ; sans retrait des espaces → 2 échecs |
+| 3 | `61569bb` | erreur de collecte (`Resultats` absent) ; puis frontend `208 passed` |
+| 4 | `de87a74` | 21 failed ; puis 2 échecs dus au test (le lien `/materiel/nouveau` de la navigation était compté), corrigé ; `229 passed`. Mutation : lien sans `urlencode` → 1 échec |
+| 5 | `8be61a4` | parcours, architecture, runbook, README |
+| 6 | — | clone `gearshare-verif` : voir journal |
+| 7 | voir journal | revue de la PR : 0 C, 0 I, 3 m, toutes corrigées |

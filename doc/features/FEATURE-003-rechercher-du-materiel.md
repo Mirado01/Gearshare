@@ -1,6 +1,6 @@
 # FEATURE-003 — Rechercher du matériel disponible
 
-- **Statut :** rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour (« décisions techniques courantes et réversibles » déléguées). Les décisions marquées *(agent)* n'ont **pas** été validées individuellement par l'équipe ; elles sont à relire à la validation finale (§ 9).
+- **Statut :** implémentée sur `feature/rechercher-materiel`, **en attente de validation de l'équipe** (Q1 décision métier, Q2). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour (« décisions techniques courantes et réversibles » déléguées). Les décisions marquées *(agent)* n'ont **pas** été validées individuellement par l'équipe ; elles sont à relire à la validation finale (§ 9).
 - **Fonctionnalité officielle :** n° 3 du cahier des charges (§ 2), « Rechercher du matériel disponible ».
 - **Dépend de :** FEATURE-001 (comptes, jeton, session du frontend) et FEATURE-002 (table `items`, `ItemRead`, page de l'annonce).
 

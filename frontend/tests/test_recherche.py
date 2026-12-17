@@ -60,6 +60,15 @@ def test_recherche_affiche_les_resultats_echappes(client, backend_simule):
     assert "disponible" not in page.text.lower()
 
 
+def test_recherche_affiche_le_debut_de_la_description(client, backend_simule):
+    # Given une annonce à la description de 2 000 caractères, dont la fin est repérable (revue de la PR, m2)
+    description = "mot " * 499 + "FINREPERABLE"
+    page = _page(client, backend_simule, [_objet(5, "Long", description)])
+    # Then seul le début est affiché, terminé par « ... »
+    assert "FINREPERABLE" not in page.text
+    assert "mot mot mot..." in page.text
+
+
 def test_recherche_transmet_mot_cle_et_page(client, backend_simule):
     _page(client, backend_simule, [], "/materiel?q=++perceuse++&page=2")
     [requete] = backend_simule.requetes
