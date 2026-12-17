@@ -379,6 +379,6 @@ Les tests du pool épuisé et de la `TimeoutError` de Python sont conservés. La
 
 **Limites acceptées** (consignées dans ADR-004) :
 - une erreur de configuration à la connexion donne 503 ;
-- la règle dépend de la version de psycopg ; les tests de base injoignable le signaleraient ;
+- la règle dépend de la version de psycopg. *Corrigé le 2026-12-17 (revue ciblée, I1) : il était écrit « les tests de base injoignable le signaleraient », ce qui était faux, puisqu'ils visent un port fermé. Le test témoin `test_refus_du_serveur_a_la_connexion_renvoie_503` le signale désormais (voir le complément ci-dessous) ;*
 - `idle_in_transaction_session_timeout` (non utilisé) donnerait 500 ;
 - verrou mortel et sérialisation → 500, à revoir avec les réservations.
