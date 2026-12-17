@@ -6,6 +6,7 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
 from app.main import app
@@ -146,4 +147,95 @@ def test_pool_epuise_renvoie_503(pool_epuise, route, corps, caplog):
             assert interdit not in texte
     # Une ligne de journal dédiée, distincte de celle d'une base injoignable
     assert "pool_epuise" in caplog.text
+    assert "base_indisponible" not in caplog.text
+
+
+# Classification des OperationalError (décision de l'équipe du 2026-12-17, réserve d'ADR-004) :
+# 503 seulement si la connexion est perdue (connection_invalidated) ou si l'erreur vient du client,
+# sans SQLSTATE (connexion impossible). Toute autre OperationalError reste une 500 ordinaire.
+# Les erreurs sont RÉELLES, produites par PostgreSQL sur la base de test ; seul le service
+# d'inscription est remplacé, pour exécuter la requête qui les provoque dans la vraie session.
+
+
+def _inscription_qui_execute(monkeypatch, action, vues):
+    """Remplace accounts.inscrire par ``action(session)`` ; note l'exception psycopg réellement levée."""
+
+    def inscrire(session, email, mot_de_passe):
+        try:
+            action(session)
+        except Exception as erreur:
+            vues.append(type(getattr(erreur, "orig", erreur)).__name__)
+            raise
+        raise AssertionError("la requête aurait dû échouer")
+
+    monkeypatch.setattr(accounts, "inscrire", inscrire)
+
+
+def test_session_coupee_par_postgresql_renvoie_503(monkeypatch, engine, base_vide, caplog):
+    # Given une session dont la connexion est réellement coupée par PostgreSQL pendant la requête
+    # (pg_terminate_backend : AdminShutdown, 57P01, connexion invalidée par SQLAlchemy)
+    def couper_puis_lire(session):
+        pid = session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        with engine.connect() as autre:
+            assert autre.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}).scalar_one()
+        session.execute(text("SELECT 1"))
+
+    vues = []
+    _inscription_qui_execute(monkeypatch, couper_puis_lire, vues)
+
+    # When on s'inscrit
+    with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app) as client:
+        reponse = client.post("/users", json={"email": "a@exemple.org", "password": SECRET})
+
+    # Then 503 avec le corps fixe : la base est réellement devenue indisponible pour cette requête
+    assert vues == ["AdminShutdown"]
+    assert reponse.status_code == 503
+    assert reponse.json() == {"detail": "Service indisponible"}
+    assert "base_indisponible" in caplog.text
+
+
+def test_requete_annulee_reste_une_500(monkeypatch, engine, base_vide, caplog):
+    # Given une requête réellement annulée par PostgreSQL (statement_timeout : QueryCanceled, 57014),
+    # sur une base parfaitement disponible
+    def requete_trop_longue(session):
+        session.execute(text("SET LOCAL statement_timeout = 50"))
+        session.execute(text("SELECT pg_sleep(1)"))
+
+    vues = []
+    _inscription_qui_execute(monkeypatch, requete_trop_longue, vues)
+
+    # When on s'inscrit
+    with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app, raise_server_exceptions=False) as client:
+        reponse = client.post("/users", json={"email": "a@exemple.org", "password": SECRET})
+
+    # Then 500 ordinaire : ce n'est pas une indisponibilité de la base, rien n'est déguisé en 503
+    assert vues == ["QueryCanceled"]
+    assert reponse.status_code == 500
+    assert "base_indisponible" not in caplog.text
+
+
+def test_verrou_indisponible_reste_une_500(monkeypatch, compte, engine, caplog):
+    # Given une ligne verrouillée par une autre transaction, et une requête FOR UPDATE NOWAIT sur elle
+    # (LockNotAvailable, 55P03, base disponible)
+    identifiant = compte[0]
+
+    def verrouiller_sans_attendre(session):
+        session.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE NOWAIT"), {"id": identifiant})
+
+    vues = []
+    _inscription_qui_execute(monkeypatch, verrouiller_sans_attendre, vues)
+    detenteur = engine.connect()
+    try:
+        detenteur.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE"), {"id": identifiant})
+
+        # When on s'inscrit
+        with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app, raise_server_exceptions=False) as client:
+            reponse = client.post("/users", json={"email": "b@exemple.org", "password": SECRET})
+    finally:
+        detenteur.rollback()
+        detenteur.close()
+
+    # Then 500 ordinaire, pas 503
+    assert vues == ["LockNotAvailable"]
+    assert reponse.status_code == 500
     assert "base_indisponible" not in caplog.text

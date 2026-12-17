@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolEpuise  # PAS la TimeoutError intégrée à Python
 
+from app.db import est_indisponibilite
 from app.security.passwords import HacheIllisible
 
 journal = logging.getLogger("gearshare.api")
@@ -27,15 +28,16 @@ async def hache_illisible(request: Request, exc: HacheIllisible) -> JSONResponse
 
 
 async def base_indisponible(request: Request, exc: OperationalError) -> JSONResponse:
-    """Erreur de fonctionnement de la base : 503, jamais 500 (AC-16 ; CLAUDE.md).
+    """Base réellement indisponible : 503, jamais 500 (AC-16 ; CLAUDE.md).
 
-    Couvre toute sqlalchemy.exc.OperationalError, c'est-à-dire les psycopg.OperationalError :
-    base injoignable ou connexion perdue (le cas d'AC-16), mais aussi requête annulée
-    (QueryCanceled), verrou mortel (DeadlockDetected), échec de sérialisation (SerializationFailure),
-    arrêt du serveur (AdminShutdown) et verrou indisponible (LockNotAvailable) : vérifié le
-    2026-12-17 dans l'image (revue de la PR, m5). L'épuisement du pool de connexions n'est pas une
-    OperationalError : il a son propre gestionnaire, pool_epuise, ci-dessous.
+    Seules les OperationalError classées « indisponibilité » par db.est_indisponibilite (connexion
+    perdue, ou connexion impossible) donnent 503. Les autres (verrou mortel, requête annulée, échec
+    de sérialisation, verrou indisponible : base disponible) sont RELANCÉES et restent une 500
+    ordinaire (décision de l'équipe du 2026-12-17, réserve d'ADR-004). L'épuisement du pool de
+    connexions n'est pas une OperationalError : il a son propre gestionnaire, pool_epuise, ci-dessous.
     Le texte de l'erreur, qui peut contenir l'adresse de la base, n'est ni renvoyé ni journalisé."""
+    if not est_indisponibilite(exc):
+        raise exc
     journal.error("base_indisponible : la base de données ne répond pas (%s %s)", request.method, request.url.path)
     return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
