@@ -2,7 +2,7 @@
 
 Chaque réponse a un corps FIXE ; chaque journal est une ligne fixe, sans exc_info : ni haché, ni
 e-mail, ni URL ou mot de passe de base, ni valeur saisie (Q5 ; revue du plan, I1 et I5).
-Seules les trois exceptions ci-dessous sont traitées : toute autre erreur (de programmation) reste
+Seules les quatre exceptions ci-dessous sont traitées : toute autre erreur (de programmation) reste
 une 500 ordinaire, jamais déguisée en erreur métier.
 """
 
@@ -13,6 +13,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolEpuise  # PAS la TimeoutError intégrée à Python
 
 from app.security.passwords import HacheIllisible
 
@@ -32,8 +33,8 @@ async def base_indisponible(request: Request, exc: OperationalError) -> JSONResp
     base injoignable ou connexion perdue (le cas d'AC-16), mais aussi requête annulée
     (QueryCanceled), verrou mortel (DeadlockDetected), échec de sérialisation (SerializationFailure),
     arrêt du serveur (AdminShutdown) et verrou indisponible (LockNotAvailable) : vérifié le
-    2026-12-17 dans l'image (revue de la PR, m5). N'est PAS couvert : l'épuisement du pool de
-    connexions (sqlalchemy.exc.TimeoutError), qui reste une 500.
+    2026-12-17 dans l'image (revue de la PR, m5). L'épuisement du pool de connexions n'est pas une
+    OperationalError : il a son propre gestionnaire, pool_epuise, ci-dessous.
     Le texte de l'erreur, qui peut contenir l'adresse de la base, n'est ni renvoyé ni journalisé."""
     journal.error("base_indisponible : la base de données ne répond pas (%s %s)", request.method, request.url.path)
     return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -52,6 +53,20 @@ def _message(erreur: dict) -> str:
     return erreur["msg"]
 
 
+async def pool_epuise(request: Request, exc: PoolEpuise) -> JSONResponse:
+    """Pool de connexions épuisé : la base est indisponible pour cette requête, donc 503, jamais 500
+    (CLAUDE.md ; revue de la PR, après m5).
+
+    sqlalchemy.exc.TimeoutError n'est levée que par le pool, quand aucune connexion ne se libère dans
+    le délai pool_timeout (SQLAlchemy 2.0.59 : pool/impl.py, seul endroit vérifié le 2026-12-17).
+    La TimeoutError intégrée à Python, homonyme, n'est PAS interceptée : elle reste une 500.
+    Ligne de journal distincte de base_indisponible, pour le dépannage ; le message du pool n'est
+    ni renvoyé ni journalisé.
+    """
+    journal.error("pool_epuise : aucune connexion à la base disponible dans le pool (%s %s)", request.method, request.url.path)
+    return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
 async def donnees_invalides(request: Request, exc: RequestValidationError) -> JSONResponse:
     """422 sans la saisie : seulement loc, type et msg ; jamais input ni ctx (AC-3 ; revue du plan, I1).
     Le msg d'une adresse refusée est remplacé par un texte fixe (revue de la PR, m4)."""
@@ -64,4 +79,5 @@ async def donnees_invalides(request: Request, exc: RequestValidationError) -> JS
 def installer(app: FastAPI) -> None:
     app.add_exception_handler(HacheIllisible, hache_illisible)
     app.add_exception_handler(OperationalError, base_indisponible)
+    app.add_exception_handler(PoolEpuise, pool_epuise)
     app.add_exception_handler(RequestValidationError, donnees_invalides)

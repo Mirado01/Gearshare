@@ -218,6 +218,42 @@ def base_injoignable(engine_injoignable):
     app.dependency_overrides.pop(get_db, None)
 
 
+# Attente maximale d'une connexion du pool réduit de pool_epuise, en secondes : courte pour la suite.
+DELAI_POOL_S = 0.2
+
+
+@pytest.fixture
+def pool_epuise(engine):
+    """Remplace get_db par des sessions sur un pool RÉELLEMENT épuisé de la base de test (revue de la PR).
+
+    Le moteur vise la même base que ``engine`` (déjà passé au garde-fou : base ``*_test``), avec un pool
+    d'UNE connexion, sans dépassement, et une attente de DELAI_POOL_S. Cette unique connexion est
+    occupée pendant le test : toute requête qui a besoin de la base attend, puis SQLAlchemy lève
+    sqlalchemy.exc.TimeoutError, exactement comme quand les 5 + 10 connexions par défaut sont prises.
+    La frontière transactionnelle reste la vraie (session_scope). Renvoie le moteur réduit.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import get_db, session_scope
+
+    moteur = create_engine(
+        engine.url, pool_size=1, max_overflow=0, pool_timeout=DELAI_POOL_S, pool_pre_ping=True
+    )
+    occupee = moteur.connect()
+
+    def get_db_pool_epuise():
+        yield from session_scope(sessionmaker(bind=moteur))
+
+    app.dependency_overrides[get_db] = get_db_pool_epuise
+    try:
+        yield moteur
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        occupee.close()
+        moteur.dispose()
+
+
 @pytest.fixture
 def jeton(compte):
     """Jeton d'accès valide du compte de test (S5 : create_access_token(str(id)), ADR-005)."""

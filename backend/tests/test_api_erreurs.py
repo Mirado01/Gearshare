@@ -63,8 +63,13 @@ def test_base_injoignable_renvoie_503(base_injoignable, route, corps, caplog):
 
 @pytest.mark.parametrize(
     "erreur",
-    [RuntimeError("bogue"), ProgrammingError("SELECT", {}, Exception("bogue SQL"))],
-    ids=["erreur_python", "erreur_sql_non_operationnelle"],
+    [
+        RuntimeError("bogue"),
+        ProgrammingError("SELECT", {}, Exception("bogue SQL")),
+        # TimeoutError INTÉGRÉE à Python (homonyme de sqlalchemy.exc.TimeoutError) : jamais un 503
+        TimeoutError("délai dépassé hors du pool"),
+    ],
+    ids=["erreur_python", "erreur_sql_non_operationnelle", "timeout_python_ordinaire"],
 )
 def test_erreur_de_programmation_reste_une_500(monkeypatch, engine, base_vide, erreur):
     # Given le service d'inscription qui échoue sur une erreur de programmation (pas une règle métier)
@@ -77,7 +82,8 @@ def test_erreur_de_programmation_reste_une_500(monkeypatch, engine, base_vide, e
     with TestClient(app, raise_server_exceptions=False) as client:
         reponse = client.post("/users", json={"email": "a@exemple.org", "password": SECRET})
 
-    # Then 500 : ni 409 (doublon), ni 422, ni 503 (seule OperationalError signifie « base indisponible »)
+    # Then 500 : ni 409 (doublon), ni 422, ni 503 (seules OperationalError et l'épuisement du pool,
+    # sqlalchemy.exc.TimeoutError, signifient « base indisponible »)
     assert reponse.status_code == 500
 
 
@@ -110,3 +116,34 @@ def test_422_email_absent_garde_le_message_de_validation(client):
     reponse = client.post("/users", json={"password": "Mot-de-passe-valide-42"})
     [erreur] = reponse.json()["detail"]
     assert (erreur["type"], erreur["msg"]) == ("missing", "Field required")
+
+
+@pytest.mark.parametrize(
+    ("route", "corps"),
+    [
+        ("/users", {"email": "pool@exemple.org", "password": SECRET}),
+        ("/auth/login", {"email": "pool@exemple.org", "password": SECRET}),
+    ],
+    ids=["inscription", "connexion"],
+)
+def test_pool_epuise_renvoie_503(pool_epuise, route, corps, caplog):
+    # Given toutes les connexions du pool occupées (vrai pool épuisé, base de test uniquement)
+    # When on s'inscrit ou on se connecte
+    with caplog.at_level(logging.DEBUG), TestClient(app) as client:
+        reponse = client.post(route, json=corps)
+
+    # Then 503 avec le corps fixe, jamais 500 (CLAUDE.md : dépendance indisponible ; revue de la PR)
+    assert reponse.status_code == 503
+    assert reponse.json() == {"detail": "Service indisponible"}
+    # Ni détail interne (message du pool, adresse ou mot de passe de la base), ni saisie, ni e-mail
+    url = pool_epuise.url
+    interdits = ["QueuePool", "timed out", url.render_as_string(hide_password=False), url.database,
+                 SECRET, corps["email"]]
+    if url.password:
+        interdits.append(url.password)
+    for texte in (reponse.text, caplog.text):
+        for interdit in interdits:
+            assert interdit not in texte
+    # Une ligne de journal dédiée, distincte de celle d'une base injoignable
+    assert "pool_epuise" in caplog.text
+    assert "base_indisponible" not in caplog.text
