@@ -26,8 +26,15 @@ async def hache_illisible(request: Request, exc: HacheIllisible) -> JSONResponse
 
 
 async def base_indisponible(request: Request, exc: OperationalError) -> JSONResponse:
-    """Base injoignable : 503, jamais 500 (AC-16 ; CLAUDE.md). Le texte de l'erreur, qui peut contenir
-    l'adresse de la base, n'est ni renvoyé ni journalisé."""
+    """Erreur de fonctionnement de la base : 503, jamais 500 (AC-16 ; CLAUDE.md).
+
+    Couvre toute sqlalchemy.exc.OperationalError, c'est-à-dire les psycopg.OperationalError :
+    base injoignable ou connexion perdue (le cas d'AC-16), mais aussi requête annulée
+    (QueryCanceled), verrou mortel (DeadlockDetected), échec de sérialisation (SerializationFailure),
+    arrêt du serveur (AdminShutdown) et verrou indisponible (LockNotAvailable) : vérifié le
+    2026-12-17 dans l'image (revue de la PR, m5). N'est PAS couvert : l'épuisement du pool de
+    connexions (sqlalchemy.exc.TimeoutError), qui reste une 500.
+    Le texte de l'erreur, qui peut contenir l'adresse de la base, n'est ni renvoyé ni journalisé."""
     journal.error("base_indisponible : la base de données ne répond pas (%s %s)", request.method, request.url.path)
     return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
