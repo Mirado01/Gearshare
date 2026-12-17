@@ -78,6 +78,8 @@ Complétée en S3a (2026-12-16) ; le détail et le dépannage sont dans `doc/run
 
 - Démarrer : `cp .env.example .env` (une fois), puis `docker compose up --build -d`. Le backend vérifie sa configuration et migre la base au démarrage.
 - Lancer les tests du backend : `docker compose run --build --rm backend pytest -v` (base `*_test` isolée, garde-fou).
+- Lancer les tests du frontend : `docker compose run --build --rm --no-deps frontend pytest -v` (backend simulé, sans base).
+- Mesurer la couverture (indicateur, sans seuil) : ajouter `--cov=app --cov-report=term-missing` à l'une ou l'autre commande.
 - Créer une migration : `docker compose run --rm -v ./backend/alembic/versions:/app/alembic/versions backend alembic revision --rev-id 000N -m "titre"`, puis la relire avant commit.
 - Appliquer ou vérifier une migration : `docker compose run --rm backend alembic upgrade head` ; `docker compose exec backend alembic current`.
 - Remettre la base à zéro (destructif, accord humain requis) : `docker compose down -v`.

@@ -3,3 +3,5 @@
 pytest==9.2.0
 # Client HTTP du TestClient : voie recommandée par starlette >= 1.6 (voir doc/adr/ADR-003).
 httpx2==2.18.1
+# Mesure de couverture, indicateur sans seuil (S5, décision S5-D5 ; cours séance 2, §3.6, p. 6).
+pytest-cov==7.1.0

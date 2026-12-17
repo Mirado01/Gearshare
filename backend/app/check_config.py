@@ -2,14 +2,22 @@
 
 Usage : python -m app.check_config
 Code 0 si la configuration est valide ; sinon code 1 et une ligne par variable en défaut,
-sans trace de pile et SANS la valeur reçue (une URL de base contient un mot de passe).
+sans trace de pile et SANS la valeur reçue (une URL de base contient un mot de passe,
+JWT_SECRET est une clé) : le champ « input » des erreurs n'est jamais lu.
 """
 
 import sys
 
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import JWT_EXPIRE_MINUTES_MAX, JWT_SECRET_LONGUEUR_MIN, Settings
+
+# Motif propre à chaque variable, quand l'erreur ne vient pas de nos validateurs (S5, T2).
+_MOTIFS = {
+    "DATABASE_URL": "valeur mal formée (URL PostgreSQL attendue)",
+    "JWT_SECRET": f"trop courte (au moins {JWT_SECRET_LONGUEUR_MIN} caractères)",
+    "JWT_EXPIRE_MINUTES": f"entier entre 1 et {JWT_EXPIRE_MINUTES_MAX} attendu (minutes)",
+}
 
 
 def _ligne(erreur: dict) -> str:
@@ -20,7 +28,7 @@ def _ligne(erreur: dict) -> str:
         # Message de notre propre validateur, qui ne reprend pas la valeur.
         motif = str(erreur["ctx"]["error"])
     else:
-        motif = "valeur mal formée (URL PostgreSQL attendue)"
+        motif = _MOTIFS.get(variable, "valeur invalide")
     return f"Configuration invalide : {variable} — {motif}"
 
 

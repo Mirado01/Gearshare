@@ -1,4 +1,4 @@
-"""Configuration explicite (AC-4, partie DATABASE_URL ; critères complémentaires de SOCLE-S3a).
+"""Configuration explicite (AC-4, parties DATABASE_URL et JWT_SECRET ; SOCLE-S3a et SOCLE-S5).
 
 Les tests construisent Settings() directement, et vident le cache de get_settings()
 avant et après chaque test : une valeur posée ici ne doit jamais fuir vers les tests
@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from app import check_config
-from app.config import Settings, get_settings
+from app.config import Settings, exiger_32_octets, get_settings
 
 URL_VALIDE = "postgresql+psycopg://demo:demo@db:5432/gearshare_test"
 
@@ -125,3 +125,143 @@ def test_check_config_accepte_une_configuration_valide(monkeypatch, capsys):
     # Then code 0 et rien sur la sortie d'erreur
     assert code == 0
     assert capsys.readouterr().err == ""
+
+
+# --- S5, étape 1 : JWT_SECRET obligatoire (AC-4), durée du jeton, valeurs jamais affichées ---
+
+CLE_VALIDE = "k" * 64  # S5-D2 : 64 caractères
+
+
+@pytest.mark.parametrize("cle", [None, "k" * 63], ids=["absente", "longueur_minimale_moins_un"])
+def test_settings_jwt_secret_absent_ou_trop_court(monkeypatch, cle):
+    # Given une DATABASE_URL valide et une JWT_SECRET absente ou trop courte
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    if cle is None:
+        monkeypatch.delenv("JWT_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("JWT_SECRET", cle)
+
+    # When / Then la configuration est refusée, et l'erreur nomme la variable
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert _variables_en_erreur(erreur.value) == {"JWT_SECRET"}
+
+
+def test_settings_jwt_secret_de_longueur_minimale_est_accepte(monkeypatch):
+    # Given une clé d'exactement 64 caractères (cas limite)
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_SECRET", CLE_VALIDE)
+
+    # When / Then elle est acceptée et reste masquée dans repr
+    settings = Settings()
+    assert settings.jwt_secret.get_secret_value() == CLE_VALIDE
+    assert CLE_VALIDE not in repr(settings)
+
+
+def test_settings_jwt_secret_fait_d_espaces_est_refusee(monkeypatch, capsys):
+    """Revue PR S5, m4 (décision de l'équipe du 2026-12-17) : une clé faite uniquement d'espaces."""
+    # Given une clé de 68 espaces, assez longue mais vide de sens
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_SECRET", " " * 68)
+
+    # When la vérification de démarrage s'exécute
+    code = check_config.main()
+
+    # Then code 1, une ligne qui nomme la variable et le motif
+    assert code == 1
+    assert capsys.readouterr().err.strip().splitlines() == [
+        "Configuration invalide : JWT_SECRET — composée uniquement d'espaces"
+    ]
+
+
+def test_controle_des_32_octets_utf8():
+    """S5-D2 : seuil de PyJWT en octets. Avec 64 caractères minimum, il ne peut pas échouer
+    par la configuration : sa fonction est donc testée directement."""
+    # 16 « é » = 32 octets UTF-8 : accepté ; 31 octets : refusé
+    assert exiger_32_octets("é" * 16) == "é" * 16
+    with pytest.raises(ValueError):
+        exiger_32_octets("k" * 31)
+
+
+@pytest.mark.parametrize(
+    ("cle", "motif"),
+    [(None, "champ obligatoire"), ("temoin-cle-courte", "trop courte (au moins 64 caractères)")],
+    ids=["absente", "trop_courte"],
+)
+def test_check_config_signale_jwt_secret_sans_afficher_la_valeur(monkeypatch, capsys, cle, motif):
+    # Given une DATABASE_URL valide et une JWT_SECRET absente ou trop courte
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    if cle is None:
+        monkeypatch.delenv("JWT_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("JWT_SECRET", cle)
+
+    # When la vérification de démarrage s'exécute
+    code = check_config.main()
+
+    # Then code 1, une ligne qui nomme la variable, sans la valeur ni trace de pile
+    sortie = capsys.readouterr()
+    assert code == 1
+    assert sortie.err.strip().splitlines() == [f"Configuration invalide : JWT_SECRET — {motif}"]
+    assert "temoin-cle-courte" not in sortie.out + sortie.err
+    assert "Traceback" not in sortie.out + sortie.err
+
+
+def test_erreur_de_configuration_ne_contient_pas_la_valeur(monkeypatch):
+    # Given une URL refusée qui contient un mot de passe témoin, et une clé refusée témoin
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg2://demo:temoin-mdp@db:5432/gearshare")
+    monkeypatch.setenv("JWT_SECRET", "temoin-cle-courte")
+
+    # When la configuration est construite
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+
+    # Then le texte de l'erreur (qui finirait dans une trace) ne contient aucune des deux valeurs
+    texte = str(erreur.value)
+    assert "temoin-mdp" not in texte
+    assert "temoin-cle-courte" not in texte
+
+
+def test_settings_jwt_expire_minutes_par_defaut(monkeypatch):
+    # Given aucune JWT_EXPIRE_MINUTES
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.delenv("JWT_EXPIRE_MINUTES", raising=False)
+    # When / Then 30 minutes (S5-D3)
+    assert Settings().jwt_expire_minutes == 30
+
+
+def test_settings_jwt_expire_minutes_maximale_est_acceptee(monkeypatch):
+    # Given la durée maximale, 1440 minutes (24 h, décision de l'équipe du 2026-12-17, revue PR S5, m1)
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "1440")
+    # When / Then elle est acceptée (cas limite)
+    assert Settings().jwt_expire_minutes == 1440
+
+
+@pytest.mark.parametrize(
+    "valeur",
+    ["0", "-5", "abc", "1441", "999999999999"],
+    ids=["zero", "negatif", "pas_un_entier", "maximum_plus_un", "depassement_de_date"],
+)
+def test_settings_jwt_expire_minutes_invalide_est_signalee(monkeypatch, valeur):
+    # Given une durée qui n'est pas un entier strictement positif
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_EXPIRE_MINUTES", valeur)
+    # When / Then
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert _variables_en_erreur(erreur.value) == {"JWT_EXPIRE_MINUTES"}
+
+
+@pytest.mark.parametrize("valeur", ["0", "abc", "1441"], ids=["zero", "pas_un_entier", "trop_grande"])
+def test_check_config_signale_jwt_expire_minutes(monkeypatch, capsys, valeur):
+    # Given une durée invalide
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_EXPIRE_MINUTES", valeur)
+    # When la vérification de démarrage s'exécute
+    code = check_config.main()
+    # Then un motif propre à la variable, sans parler d'URL
+    assert code == 1
+    assert capsys.readouterr().err.strip().splitlines() == [
+        "Configuration invalide : JWT_EXPIRE_MINUTES — entier entre 1 et 1440 attendu (minutes)"
+    ]

@@ -9,3 +9,7 @@ pydantic-settings==2.16.4
 psycopg[binary]==3.3.10
 # Migrations du schéma (S3a, cours p. 9 ; stack imposée).
 alembic==1.20.1
+# Hachage des mots de passe argon2id avec sel (S5, AC-13, décision S5-D1 ; cours séance 5, §6.2, p. 10).
+argon2-cffi==25.1.0
+# Jetons d'accès JWT signés HS256 avec expiration (S5, AC-14/AC-15, décision S5-D1 ; cours séance 5, §6.3, p. 10).
+PyJWT==2.15.1

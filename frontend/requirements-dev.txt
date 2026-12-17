@@ -2,3 +2,5 @@
 -r requirements.txt
 pytest==9.2.0
 # httpx2 (client du TestClient, ADR-003) est une dépendance d'exécution depuis l'étape 3 de S4 : voir requirements.txt.
+# Mesure de couverture, indicateur sans seuil (S5, décision S5-D5 ; cours séance 2, §3.6, p. 6).
+pytest-cov==7.1.0
