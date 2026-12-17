@@ -327,4 +327,26 @@ Aucune ligne sans test.
 - modification **hors du plan initial**, autorisée explicitement par l'équipe ; un commit séparé des étapes de la feature ;
 - **pas de test pytest** : c'est de l'infrastructure pure, prouvée par commande réelle (CLAUDE.md). L'agent propose de rejouer le contrôle « frontend → db injoignable » à l'étape 9 ;
 - à l'étape 7, `doc/architecture/` et `doc/runbook.md` devront décrire les deux réseaux, ainsi que le réseau `gearshare_default` resté inutilisé sur le poste de travail ;
-- la **pile de travail** n'a pas été recréée : ses conteneurs tournent encore sur l'ancien réseau, en attendant l'accord de l'équipe.
+- la **pile de travail** n'a pas été recréée : ses conteneurs tournent encore sur l'ancien réseau, en attendant l'accord de l'équipe. **Suite :** recréée le 2026-12-17 avec l'accord de l'équipe (`up --build -d --wait`, sans `down` ni suppression de volume). Données identiques avant et après ; trois `healthy` ; frontend → `db` injoignable.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 5 — pages d'inscription et de connexion | `187ea87` (code et tests), puis commit de documentation | rouge `35 failed, 94 passed`, puis `129 passed`, couverture 99 % (`pages_comptes.py` 100 %) ; 14 mutations sur 16 détectées une par une ; les 2 autres, équivalentes isolément, sont détectées combinées (4 failed) ; `pip check` sans erreur ; **clone `gearshare-verif` de `187ea87`** : parcours complet par `curl` (201 → 303, 409, 422, 400, 303 et cookies, jeton anti-CSRF renouvelé, 403 ×3, 503), journaux sans mot de passe ni e-mail |
+
+**Écarts à l'étape 5 :**
+- **routes dans un module `frontend/app/pages_comptes.py`** (un `APIRouter` inclus par `main.py`), et non directement dans `main.py` : les routes de compte restent regroupées, et l'étape 6 y ajoutera le profil et la déconnexion ;
+- **fichiers ajoutés** :
+  - `test_formulaires.py` : règles communes aux deux formulaires (403 CSRF, 503, absence de validation HTML, échappement, journaux) ;
+  - `tests/aides_formulaires.py` : aides de test ;
+  - `pytest.ini` : `pythonpath = . tests`, pour importer ces aides ;
+  - gabarits `interdit.html` (403) et `_champs_compte.html` (champs communs) ;
+- **tests ajoutés**, non prévus :
+  - `test_page_connexion_contient_un_jeton_csrf`, `test_inscription_erreur_interne_de_l_api` ;
+  - `test_connexion_securisee_pose_un_cookie_secure` (client en `https`) ;
+  - `test_formulaires_sans_validation_html`, `test_email_reaffiche_est_echappe` (XSS) et `test_mot_de_passe_jamais_journalise` ;
+  - cas `cookie_absent` du 403 (requête venue d'un autre site) ;
+  - cas `valeur_html` et `parametre_repete` de la confirmation ;
+- **champ du mot de passe nommé `mot_de_passe`** dans les formulaires. Le client d'API l'envoie sous le nom `password`, attendu par l'API ;
+- le champ e-mail est en `type="text"` : `type="email"` déclencherait une validation par le navigateur, contraire à T10 ;
+- **la connexion réussie redirige vers `/profil`, qui répond 404 jusqu'à l'étape 6** : c'est conforme au plan, mais le parcours n'est complet dans le navigateur qu'après l'étape 6 ;
+- l'attribut `Secure` n'a pas été observé sur la pile, qui tourne avec `COOKIE_SECURE=false` du `.env` de démonstration. Il est couvert par les tests (client `https`).

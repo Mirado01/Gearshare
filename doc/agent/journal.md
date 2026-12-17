@@ -1574,3 +1574,56 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Pile de travail :** non recréée. Ses conteneurs tournent encore sur `gearshare_default` ; la recréer sur les nouveaux réseaux (volume conservé) attend l'accord de l'équipe.
 - **Documentation :** `doc/adr/ADR-008-isolation-reseau-de-la-base.md` (contexte, options, décision, vérification, conséquences, limites) ; plan § 9.
 - **Non fait :** étape 5 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Pile de travail recréée sur les deux réseaux (ADR-008)
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** la modification réseau et ADR-008 sont validées. Recréation autorisée avec `docker compose up --build -d --wait`, **sans `down -v`**, sans supprimer ni réinitialiser de volume, en préservant les données. Contrôles demandés : trois `healthy`, backend → base, frontend → backend, `/health` des deux services, accueil, intégrité du volume et des données.
+- **État avant et après, relevé en lecture seule :** volume `gearshare_pgdata` créé le `2026-12-16T09:59:50+01:00` ; `alembic_version` `0002` ; tables `alembic_version` et `users` ; `users` vide, sans empreinte. `diff` de l'avant et de l'après : **identiques**.
+- **Après la recréation :**
+  - trois `healthy` ; `gearshare_donnees` (`internal=true` : backend, db) et `gearshare_application` (`internal=false` : backend, frontend) ;
+  - backend → `db:5432` joignable ; frontend → backend : `verifier_api` OK ;
+  - frontend → `db` : nom non résolu (`gaierror`), adresse IP injoignable (`TimeoutError`) ;
+  - `/health` du backend → 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend → 200 ; accueil → 200 ; `0002 (head)`.
+- L'ancien réseau `gearshare_default` reste présent et inutilisé (aucune suppression faite).
+
+## 2026-12-17 — FEATURE-001 : étape 5 (pages d'inscription et de connexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** démarrer l'étape 5 avec les tests avant le code, en réutilisant le cookie de session et la protection CSRF. Vérifier les parcours nominaux et les erreurs. Vérifications avec données uniquement sur `gearshare-verif`. Mettre à jour le plan et le journal. STOP avant l'étape 6 ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_inscription.py` : 5 cas ;
+  - `test_connexion.py` : 13 cas, dont la confirmation, le cookie, le `Secure` en `https`, les statuts 400, 422 et 502, et l'absence du jeton dans les pages ;
+  - `test_formulaires.py` : 403 CSRF sur les deux routes × 4 cas, 503 × 2 causes, absence de validation HTML, échappement, journaux ;
+  - aides de test dans `tests/aides_formulaires.py`.
+- **Erreur de l'agent :** premier lancement interrompu à la collecte (`ModuleNotFoundError: aides_formulaires`). Corrigé par `pythonpath = . tests` dans `pytest.ini`.
+- **Rouge :** `35 failed, 94 passed`.
+- **Code :**
+  - `requirements.txt` : `python-multipart==0.0.36`. `pip show` : `Requires` vide. Le message de commit l'affirmait **avant** que l'agent l'ait vérifié ; la vérification, faite juste après, l'a confirmé ;
+  - `app/pages_comptes.py` (nouveau) ;
+  - `app/main.py` : gestionnaire `ReponseInattendue` → 502, inclusion du router ;
+  - gabarits `inscription.html`, `connexion.html`, `_champs_compte.html`, `interdit.html`, `erreur_interne.html` ; liens dans `base.html`.
+- **Premier vert partiel :** `2 failed, 127 passed`, deux **hypothèses fausses de l'agent dans ses propres tests** :
+  1. `?inscrit=1&inscrit=2` : le test attendait la confirmation, mais FastAPI retient la dernière valeur (`2`). L'attente a été corrigée, puisque n'afficher le message que pour la valeur exacte `1` est le comportement sûr ; le code n'a pas changé ;
+  2. `test_connexion_securisee_pose_un_cookie_secure` : avec `Secure`, le client de test en `http` ne renvoyait pas le cookie anti-CSRF, d'où un 403. Le test utilise maintenant un client en `https`.
+- **Vert :** `129 passed`, couverture 99 % (`pages_comptes.py` et `main.py` à 100 %) ; `pip check` sans erreur.
+- **Mutations** (copies jetables de `app/`) :
+  - CSRF non vérifié à l'inscription : 4 failed ; à la connexion : 4 ;
+  - `Form(...)` obligatoires : 2 ; e-mail non échappé (`|safe`) : 2 ;
+  - jeton anti-CSRF non renouvelé : 2 ; 401 au lieu de 400 : 1 ; 302 au lieu de 303 : 2 ;
+  - valeur de `inscrit` réaffichée : 3 ; sans gestionnaire 502 : 4 ; attribut `required` : 2 ;
+  - message de l'API recopié : 1 ; cookie anti-CSRF non posé sur la page : 18 ;
+  - « mot de passe dans le gabarit » et « mot de passe dans le contexte » : 0 chacune, car **équivalentes isolément**. **Combinées** (la vraie fuite) : 4 failed.
+- **Commit du code :** `187ea87`.
+- **Vérification sur le clone `gearshare-verif`** (`187ea87` ; `.env` de démonstration ; ports 18000/18080 ; `curl` avec un fichier de cookies) :
+  - trois `healthy` ; backend `153 passed`, frontend `129 passed` ; `pip check` sans erreur ;
+  - inscription : `GET /inscription`, jeton de 43 caractères ; `POST` → 303 vers `/connexion?inscrit=1` ; page de connexion : « Compte créé. Vous pouvez vous connecter. » ;
+  - même adresse en majuscules → 409 « Cette adresse est déjà utilisée. », mot de passe absent de la page ; mot de passe de 7 caractères → 422 ;
+  - mauvais mot de passe → 400 « Adresse e-mail ou mot de passe incorrect. », aucun cookie de session ;
+  - connexion réussie → 303 vers `/profil` ; `gearshare_session=…; HttpOnly; Path=/; SameSite=lax` (sans `Secure`, `.env` de démonstration) ; `gearshare_csrf` **renouvelé** ;
+  - 403 dans trois cas : ancien jeton anti-CSRF réutilisé après la connexion ; POST sans cookie avec le champ recopié (autre site) ; POST sans aucun champ ;
+  - `/profil` → 404 (étape 6) ;
+  - base arrêtée : `POST /connexion` → 503 ;
+  - journaux du frontend : 0 occurrence du mot de passe ou de l'e-mail ;
+  - `down -v --rmi local` du seul clone ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy` ; `/`, `/inscription` et `/connexion` → 200.
+- **Écarts au plan :** notés au § 9.
+- **Non fait :** étape 6 non commencée ; aucun push ni merge. STOP.
