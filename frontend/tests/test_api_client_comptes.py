@@ -125,3 +125,17 @@ def test_lire_profil_jeton_mal_forme_sans_appel(api, backend_simule, cookie):
     # Then session refusée (None), sans requête au backend : aucun en-tête construit avec la saisie
     assert api_client.lire_profil(api, cookie) is None
     assert backend_simule.requetes == []
+
+
+@pytest.mark.parametrize(
+    "jeton",
+    ["pas un jeton", "", "a.b", "a.b.c\r\nX-Injecte: 1", 42],
+    ids=["texte", "vide", "deux_segments", "retour_ligne", "nombre"],
+)
+def test_connexion_jeton_mal_forme_est_inattendu(api, backend_simule, jeton):
+    # Given une API qui répond 200 avec un access_token qui n'a pas la forme d'un JWT compact
+    backend_simule.repondre(_reponse(200, {"access_token": jeton, "token_type": "bearer"}))
+    # When / Then réponse hors contrat → ReponseInattendue (page 502, T12) : la valeur n'est
+    # jamais rendue au frontend, donc jamais posée en cookie (revue de la PR, m1)
+    with pytest.raises(ReponseInattendue):
+        api_client.se_connecter(api, EMAIL, MOT_DE_PASSE)
