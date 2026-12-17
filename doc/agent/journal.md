@@ -1898,3 +1898,29 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - Il l'a déclaré lui-même ; le recontrôle confirme qu'aucune donnée n'a changé.
 - **Rapport :** recopié tel quel dans `doc/reviews/PR-FEATURE-001-review.md`, suivi des recontrôles et d'un tableau de corrections **proposées** (I1, m1 à m7 ; pour m4, options a ou b au choix de l'équipe).
 - **Non fait :** aucune correction (en attente de la décision de l'équipe) ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : corrections après la revue de la PR, STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** revue validée ; corrections ciblées de I1, m1, m2, m4 (option a), m5, m6 et m7 ; **m3 reporté**, car le comportement a été vérifié à la main et le coût n'est pas justifié pour cette fusion.
+  - Consignes : tests avant le code ; prouver que la mutation I1 échoue avec la modification fautive et passe avec le code correct ; relancer les deux suites ; ne pas changer de comportement sans nécessité ; ne pas toucher à la base de travail ; commits séparés.
+  - STOP ensuite ; aucun push ni merge.
+- **Tests écrits d'abord**, puis phase rouge réelle :
+  - frontend `151 passed` : I1 et m1 ne couvrent que du code déjà correct, donc rien n'échoue tant qu'on ne le casse pas ;
+  - backend `11 failed, 154 passed` : 10 pour m4 et 1 pour m2.
+- **Mutations rejouées** dans des copies jetables du scratchpad, montées sur `/app/app` puis supprimées :
+  - M1 (`secure=False` en dur dans `effacer_session`) : `1 failed, 150 passed` ;
+  - M2 (contrôle `_FORME_JETON` retiré dans `se_connecter`) : `4 failed, 147 passed`. Le cas « nombre » reste vert sous M2, car `isinstance` le refuse déjà ; il reste utile comme cas du contrat.
+- **Corrections et commits :**
+  - `4c7ba09` I1 : test et ADR-007 ;
+  - `459b906` m1 : test ;
+  - `3402b45` m2 : `base_vide` vide avant et après, test ;
+  - `386ca0f` m4 : message fixe « Adresse e-mail invalide », test ;
+  - `f97ebff` m5 : documentation et commentaire. J'ai d'abord vérifié dans l'image quelles exceptions sont des `OperationalError`, pour décrire le comportement réel et non une hypothèse ;
+  - `57aa4c8` m6 et m7 : documents.
+- **Vérifications finales réelles :**
+  - backend `165 passed in 30.65s` ; frontend `151 passed in 3.89s` ;
+  - couverture 99 % des deux côtés ;
+  - `pip check` : `No broken requirements found` ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2.
+- **Rapport de revue :** section « Suites données » ajoutée à `doc/reviews/PR-FEATURE-001-review.md`.
+- **Point ouvert :** m3 (pas de test automatique des inscriptions simultanées), reporté par l'équipe. Aucun push ni merge. STOP.

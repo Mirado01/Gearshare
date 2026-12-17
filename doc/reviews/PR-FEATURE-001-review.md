@@ -257,3 +257,31 @@ Aucune correction n'a été faite. Ce qui suit est une proposition.
 - puis relancer les deux suites et rejouer les mutations M1 et M2.
 
 Si l'équipe préfère limiter la passe avant le merge, le minimum recommandé par le reviewer est **I1**.
+
+## Suites données (2026-12-17)
+
+**Décision de l'équipe :**
+- la revue est validée ;
+- correction de I1, m1, m2, m4 (option a), m5, m6 et m7 ;
+- **m3 reporté** : les inscriptions simultanées ont été vérifiées à la main par le reviewer, et le coût d'un test avec un thread n'est pas justifié pour cette fusion.
+
+Les tests ont été écrits avant le code. Un commit par point, sauf m6 et m7, qui sont regroupés dans un seul commit de documentation.
+
+| Point | Commit | Ce qui a été fait | Preuve réelle |
+|---|---|---|---|
+| I1 | `4c7ba09` | `test_effacer_le_cookie_de_session` paramétré sur `COOKIE_SECURE` vrai et faux (`assert ("secure" in drapeaux) is secure`). Phrase d'ADR-007 corrigée, avec une mention de correction. Code inchangé (il était correct) | Avec le code correct : 2 cas passent. Mutation M1 (`secure=False` en dur dans `effacer_session`) : `1 failed, 150 passed`, sur le cas `secure_vrai` |
+| m1 | `459b906` | `test_connexion_jeton_mal_forme_est_inattendu`, 5 cas : texte, vide, deux segments, retour à la ligne, nombre → `ReponseInattendue`. Code inchangé | Mutation M2 (contrôle `_FORME_JETON` retiré) : `4 failed, 147 passed`. Le cas « nombre » reste vert sous M2, car il est déjà refusé par `isinstance` |
+| m2 | `3402b45` | `base_vide` vide les tables **avant et après** chaque test, avec la même fonction `_vider_les_tables`. Ordre des fixtures inchangé. Test qui insère une ligne avant `base_vide` | Avant correction : `1 failed`. Après : suite verte |
+| m4 | `386ca0f` | Option a : le `msg` d'une erreur sur `email` devient « Adresse e-mail invalide » ; « champ manquant » garde son message. `loc` et `type` sont inchangés | Avant correction : `10 failed`, 5 adresses × 2 routes. Après : suite verte. Le frontend n'affiche jamais ce `msg` : il montre ses propres messages fixes |
+| m5 | `f97ebff` | Commentaire d'`errors.py`, `backend-donnees.md`, ligne ajoutée au runbook. Le 503 couvre toute `OperationalError` ; l'épuisement du pool donne 500. Comportement et ligne de journal inchangés | Sous-classes vérifiées dans l'image : `QueryCanceled`, `DeadlockDetected`, `SerializationFailure`, `AdminShutdown` et `LockNotAvailable` sont des `OperationalError` ; `sqlalchemy.exc.TimeoutError` n'en est pas une |
+| m6 | `57aa4c8` | Journal : « 13 cas » corrigé en « 12 cas », deux fois, avec mention | `--collect-only` : 12 et 12 |
+| m7 | `57aa4c8` | ADR-008, option (c) : « étape 9 » corrigé en « étape 8 », avec mention | `grep` : plus aucune « étape 9 » dans les options |
+| m3 | — | **Reporté** (décision de l'équipe) | Vérification manuelle du reviewer, décrite plus haut |
+
+**Suites complètes après les corrections :**
+- backend `165 passed` (153 + 12) ;
+- frontend `151 passed` (145 + 6) ;
+- couverture : backend 99 %, frontend 99 % (indicateur, sans seuil) ;
+- `pip check` : aucune dépendance cassée ; aucune nouvelle dépendance.
+
+**Base de travail :** jamais utilisée pour ces tests. Contrôle en lecture seule après la passe : `0002`, 0 compte, séquence à 2.
