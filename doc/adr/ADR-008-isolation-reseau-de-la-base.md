@@ -19,7 +19,7 @@ Le cahier des charges (§ 3) et ADR-001 imposent que seul le backend accède à 
 
 - **(a) Garder tel quel**, en documentant la limite. Aucun coût ; l'isolation repose seulement sur le code et l'image.
 - **(b) Deux réseaux** : un réseau interne entre la base et le backend, un autre entre le backend et le frontend. Petite modification de Compose ; la base devient injoignable depuis le frontend.
-- **(c) Reporter** la décision à l'étape 9 (vérification de bout en bout).
+- **(c) Reporter** la décision à l'étape 8 (vérification de bout en bout). *Correction du 2026-12-17 (revue de la PR, m7) : la première version disait « étape 9 », qui est la revue de la PR ; la correction faite à l'étape 7 n'avait touché que la fin de cet ADR.*
 
 ## Décision
 

@@ -1418,7 +1418,7 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 
 - **Demande (prompt de l'équipe, résumé fidèle) :** étape 1 validée ; démarrer l'étape 2 en respectant le plan, avec les tests avant le code. Le repository traduit les erreurs de base ; le service porte la logique métier sans SQL. Vérifier les e-mails déjà utilisés et les erreurs de persistance. STOP après l'étape ; ne pas commencer l'étape 3 ; aucun push ni merge.
 - **Tests écrits d'abord :**
-  - `tests/test_accounts_service.py` : 13 cas, dont inscription, doublon sans casse avec session encore utilisable et `commit()`, autres erreurs de persistance (NOT NULL, e-mail trop long), recherche sans casse, authentification refusée ou haché illisible, compte absent ;
+  - `tests/test_accounts_service.py` : 12 cas *(corrigé le 2026-12-17 après la revue de la PR, m6 : « 13 » à l'origine ; `--collect-only` en donne 12)*, dont inscription, doublon sans casse avec session encore utilisable et `commit()`, autres erreurs de persistance (NOT NULL, e-mail trop long), recherche sans casse, authentification refusée ou haché illisible, compte absent ;
   - `tests/test_architecture.py` : détecteur d'imports interdits, plus la règle « aucun `sqlalchemy`, `fastapi`, `starlette` ni `psycopg` dans `app/services/` » ;
   - `conftest.py` : fixture `session`.
 - **Rouge global :** `ERROR tests/test_accounts_service.py`, collecte interrompue (modules `app.services` et `app.repositories.users` absents). Le test d'architecture sur `app/services` passait trivialement, puisque le dossier était absent.
@@ -1591,7 +1591,7 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Demande (prompt de l'équipe, résumé fidèle) :** démarrer l'étape 5 avec les tests avant le code, en réutilisant le cookie de session et la protection CSRF. Vérifier les parcours nominaux et les erreurs. Vérifications avec données uniquement sur `gearshare-verif`. Mettre à jour le plan et le journal. STOP avant l'étape 6 ; aucun push ni merge.
 - **Tests écrits d'abord :**
   - `test_inscription.py` : 5 cas ;
-  - `test_connexion.py` : 13 cas, dont la confirmation, le cookie, le `Secure` en `https`, les statuts 400, 422 et 502, et l'absence du jeton dans les pages ;
+  - `test_connexion.py` : 12 cas *(corrigé le 2026-12-17 après la revue de la PR, m6 : « 13 » à l'origine ; `--collect-only` en donne 12)*, dont la confirmation, le cookie, le `Secure` en `https`, les statuts 400, 422 et 502, et l'absence du jeton dans les pages ;
   - `test_formulaires.py` : 403 CSRF sur les deux routes × 4 cas, 503 × 2 causes, absence de validation HTML, échappement, journaux ;
   - aides de test dans `tests/aides_formulaires.py`.
 - **Erreur de l'agent :** premier lancement interrompu à la collecte (`ModuleNotFoundError: aides_formulaires`). Corrigé par `pythonpath = . tests` dans `pytest.ini`.
