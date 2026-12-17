@@ -57,6 +57,8 @@ services:
     environment:
       # Adresse interne du backend, par son nom DNS Compose (cours p. 3) ; obligatoire (S4-D5).
       BACKEND_URL: "http://backend:8000"
+      # FEATURE-001, T8 : attribut Secure des cookies ; vrai si la variable manque dans .env.
+      COOKIE_SECURE: "${COOKIE_SECURE:-true}"
     # S4-D1 : le conteneur backend est démarré avant le frontend, sans attendre qu'il soit sain.
     # « service_healthy » est exclu (S3b-D6) : base en panne -> backend unhealthy -> frontend jamais
     # démarré, et la page 503 (AC-12) ne pourrait pas s'afficher.

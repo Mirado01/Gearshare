@@ -6,7 +6,10 @@ pour les tests (T1) : le client lui-même est toujours construit ici.
 """
 
 import logging
+import re
 from collections.abc import Iterator
+from dataclasses import dataclass
+from enum import Enum
 
 import httpx2
 from fastapi import Depends
@@ -72,3 +75,104 @@ def verifier_api(client: httpx2.Client) -> None:
         raise _indisponible("réponse non JSON") from exc
     if not isinstance(corps, dict) or corps.get("status") != "ok":
         raise _indisponible("réponse inattendue")
+
+
+# --- FEATURE-001 : comptes (étape 4 ; plan T12) ---
+# Le frontend relaie les réponses de l'API : il ne vérifie aucune règle métier (taille du mot de
+# passe, format de l'e-mail, doublon) ; c'est l'API qui décide (CLAUDE.md, architecture).
+
+
+class ReponseInattendue(Exception):
+    """Réponse que le contrat de l'API ne prévoit pas (500, statut inconnu, corps illisible) :
+    le frontend affichera une page d'erreur générique en 502 (T12)."""
+
+
+class Refus(Enum):
+    """Refus prévus par le contrat de l'API, que les pages traduiront en messages fixes (étape 5)."""
+
+    EMAIL_DEJA_UTILISE = "email_deja_utilise"  # 409
+    DONNEES_INVALIDES = "donnees_invalides"  # 422
+    IDENTIFIANTS_REFUSES = "identifiants_refuses"  # 401 à la connexion
+
+
+@dataclass(frozen=True)
+class Profil:
+    id: int
+    email: str
+
+
+# Forme d'un JWT compact (trois segments base64url). Le cookie vient du navigateur : une autre forme
+# n'est jamais placée dans un en-tête HTTP, elle vaut « pas de session ».
+_FORME_JETON = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+def _inattendue(cause: str) -> ReponseInattendue:
+    # Une ligne fixe : jamais le corps reçu, le mot de passe ou le jeton.
+    journal.warning("réponse inattendue de l'API : %s", cause)
+    return ReponseInattendue()
+
+
+def _envoyer(client: httpx2.Client, methode: str, chemin: str, **options) -> httpx2.Response:
+    """Envoie la requête ; erreur de transport ou 503 de l'API → BackendIndisponible (AC-16, T12)."""
+    try:
+        reponse = client.request(methode, chemin, **options)
+    except httpx2.RequestError as exc:
+        raise _indisponible(type(exc).__name__) from exc
+    if reponse.status_code == 503:
+        raise _indisponible("statut 503")
+    return reponse
+
+
+def _corps_json(reponse: httpx2.Response) -> dict:
+    try:
+        corps = reponse.json()
+    except ValueError as exc:
+        raise _inattendue(f"corps non JSON (statut {reponse.status_code})") from exc
+    if not isinstance(corps, dict):
+        raise _inattendue(f"corps inattendu (statut {reponse.status_code})")
+    return corps
+
+
+def inscrire(client: httpx2.Client, email: str, mot_de_passe: str) -> Refus | None:
+    """POST /users. None si le compte est créé (201) ; sinon le refus prévu (409, 422)."""
+    reponse = _envoyer(client, "POST", "/users", json={"email": email, "password": mot_de_passe})
+    if reponse.status_code == 201:
+        return None
+    if reponse.status_code == 409:
+        return Refus.EMAIL_DEJA_UTILISE
+    if reponse.status_code == 422:
+        return Refus.DONNEES_INVALIDES
+    raise _inattendue(f"statut {reponse.status_code}")
+
+
+def se_connecter(client: httpx2.Client, email: str, mot_de_passe: str) -> str | Refus:
+    """POST /auth/login. Le jeton d'accès (200) ; sinon le refus prévu (401, 422)."""
+    reponse = _envoyer(client, "POST", "/auth/login", json={"email": email, "password": mot_de_passe})
+    if reponse.status_code == 401:
+        return Refus.IDENTIFIANTS_REFUSES
+    if reponse.status_code == 422:
+        return Refus.DONNEES_INVALIDES
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    corps = _corps_json(reponse)
+    jeton = corps.get("access_token")
+    if corps.get("token_type") != "bearer" or not isinstance(jeton, str) or not _FORME_JETON.fullmatch(jeton):
+        raise _inattendue("corps inattendu (statut 200)")
+    return jeton
+
+
+def lire_profil(client: httpx2.Client, jeton: str) -> Profil | None:
+    """GET /users/me avec Authorization: Bearer. Le profil (200) ; None si la session ne vaut rien :
+    jeton refusé par l'API (401) ou cookie qui n'a pas la forme d'un jeton (sans appel)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return None
+    reponse = _envoyer(client, "GET", "/users/me", headers={"Authorization": f"Bearer {jeton}"})
+    if reponse.status_code == 401:
+        return None
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    corps = _corps_json(reponse)
+    identifiant, email = corps.get("id"), corps.get("email")
+    if type(identifiant) is not int or not isinstance(email, str):
+        raise _inattendue("corps inattendu (statut 200)")
+    return Profil(id=identifiant, email=email)

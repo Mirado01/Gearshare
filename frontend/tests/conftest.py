@@ -23,6 +23,10 @@ BACKEND_URL_TEST = "http://backend-simule.test:8000"
 def pytest_configure(config):
     """Avant toute collecte : l'application testée vise le backend simulé."""
     os.environ["BACKEND_URL"] = BACKEND_URL_TEST
+    # FEATURE-001 (plan T8 ; revue du plan, m7) : valeur connue, indépendante du .env du poste.
+    # « false » : le client de test parle en http://testserver et ne renverrait pas un cookie Secure.
+    # Les tests de l'attribut Secure fixent eux-mêmes la valeur.
+    os.environ["COOKIE_SECURE"] = "false"
 
 
 class BackendSimule:

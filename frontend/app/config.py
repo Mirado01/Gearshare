@@ -14,6 +14,9 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # HttpUrl : schéma http ou https et hôte obligatoires.
     backend_url: HttpUrl = Field(alias="BACKEND_URL")
+    # FEATURE-001, T8 : attribut Secure des cookies. Vrai par défaut : un oubli en production reste sûr.
+    # « false » seulement sur un poste de développement en HTTP (.env.example).
+    cookie_secure: bool = Field(default=True, alias="COOKIE_SECURE")
 
     @field_validator("backend_url")
     @classmethod
