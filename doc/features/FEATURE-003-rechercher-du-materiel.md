@@ -1,6 +1,6 @@
 # FEATURE-003 — Rechercher du matériel disponible
 
-- **Statut :** implémentée sur `feature/rechercher-materiel`, **en attente de validation de l'équipe** (Q1 décision métier, Q2). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour (« décisions techniques courantes et réversibles » déléguées). Les décisions marquées *(agent)* n'ont **pas** été validées individuellement par l'équipe ; elles sont à relire à la validation finale (§ 9).
+- **Statut :** implémentée sur `feature/rechercher-materiel`, **validée par l'équipe le 2026-12-17** (Q1 et Q2 : voir § 10). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout donnée par l'équipe le même jour (« décisions techniques courantes et réversibles » déléguées). Les décisions marquées *(agent)* n'ont **pas** été validées individuellement par l'équipe ; elles sont à relire à la validation finale (§ 9).
 - **Fonctionnalité officielle :** n° 3 du cahier des charges (§ 2), « Rechercher du matériel disponible ».
 - **Dépend de :** FEATURE-001 (comptes, jeton, session du frontend) et FEATURE-002 (table `items`, `ItemRead`, page de l'annonce).
 
@@ -84,3 +84,9 @@ Non renseignées par l'équipe.
 
 - **Q1 (décision métier) :** l'interprétation D1 de « disponible » (toute annonce publiée, en attendant les réservations) convient-elle ?
 - **Q2 :** la recherche par sous-chaîne sans casse, mais **sensible aux accents** (« velo » ne trouve pas « vélo »), suffit-elle ?
+
+## 10. Validation de l'équipe (2026-12-17)
+
+- **Q1 (décision métier) :** D1 confirmée. Dans FEATURE-003, toute annonce publiée est considérée comme disponible ; la vérification réelle de disponibilité sera traitée dans FEATURE-004, au moment du choix du créneau.
+- **Q2 :** la recherche reste sensible aux accents. Limite acceptée pour le MVP ; aucune modification du code.
+- Bilan technique et tests acceptés ; pas de nouvelle revue complète ni de correction secondaire.

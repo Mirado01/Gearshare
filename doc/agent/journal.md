@@ -2135,3 +2135,11 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - journal, statut de la fiche et § 7 du plan. Le `reviewer` avait relu la branche avant ces mises à jour.
 - **Vérification finale :** frontend `230 passed`. Backend inchangé depuis `242 passed`.
 - **À valider par l'équipe :** Q1 (D1, sens de « disponible » : **décision métier**) et Q2 (recherche sensible aux accents). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-003 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - **Q1 :** D1 confirmée. Toute annonce publiée est considérée comme disponible dans FEATURE-003 ; la vérification réelle de disponibilité ira dans FEATURE-004, au choix du créneau.
+  - **Q2 :** recherche sensible aux accents, limite acceptée pour le MVP, sans modification du code.
+  - Bilan technique et tests acceptés ; ni nouvelle revue complète ni correction secondaire.
+- **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, statut mis à jour ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
