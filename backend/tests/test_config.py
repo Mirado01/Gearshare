@@ -158,6 +158,22 @@ def test_settings_jwt_secret_de_longueur_minimale_est_accepte(monkeypatch):
     assert CLE_VALIDE not in repr(settings)
 
 
+def test_settings_jwt_secret_fait_d_espaces_est_refusee(monkeypatch, capsys):
+    """Revue PR S5, m4 (décision de l'équipe du 2026-12-17) : une clé faite uniquement d'espaces."""
+    # Given une clé de 68 espaces, assez longue mais vide de sens
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_SECRET", " " * 68)
+
+    # When la vérification de démarrage s'exécute
+    code = check_config.main()
+
+    # Then code 1, une ligne qui nomme la variable et le motif
+    assert code == 1
+    assert capsys.readouterr().err.strip().splitlines() == [
+        "Configuration invalide : JWT_SECRET — composée uniquement d'espaces"
+    ]
+
+
 def test_controle_des_32_octets_utf8():
     """S5-D2 : seuil de PyJWT en octets. Avec 64 caractères minimum, il ne peut pas échouer
     par la configuration : sa fonction est donc testée directement."""
@@ -214,7 +230,19 @@ def test_settings_jwt_expire_minutes_par_defaut(monkeypatch):
     assert Settings().jwt_expire_minutes == 30
 
 
-@pytest.mark.parametrize("valeur", ["0", "-5", "abc"], ids=["zero", "negatif", "pas_un_entier"])
+def test_settings_jwt_expire_minutes_maximale_est_acceptee(monkeypatch):
+    # Given la durée maximale, 1440 minutes (24 h, décision de l'équipe du 2026-12-17, revue PR S5, m1)
+    monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
+    monkeypatch.setenv("JWT_EXPIRE_MINUTES", "1440")
+    # When / Then elle est acceptée (cas limite)
+    assert Settings().jwt_expire_minutes == 1440
+
+
+@pytest.mark.parametrize(
+    "valeur",
+    ["0", "-5", "abc", "1441", "999999999999"],
+    ids=["zero", "negatif", "pas_un_entier", "maximum_plus_un", "depassement_de_date"],
+)
 def test_settings_jwt_expire_minutes_invalide_est_signalee(monkeypatch, valeur):
     # Given une durée qui n'est pas un entier strictement positif
     monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
@@ -225,7 +253,7 @@ def test_settings_jwt_expire_minutes_invalide_est_signalee(monkeypatch, valeur):
     assert _variables_en_erreur(erreur.value) == {"JWT_EXPIRE_MINUTES"}
 
 
-@pytest.mark.parametrize("valeur", ["0", "abc"], ids=["zero", "pas_un_entier"])
+@pytest.mark.parametrize("valeur", ["0", "abc", "1441"], ids=["zero", "pas_un_entier", "trop_grande"])
 def test_check_config_signale_jwt_expire_minutes(monkeypatch, capsys, valeur):
     # Given une durée invalide
     monkeypatch.setenv("DATABASE_URL", URL_VALIDE)
@@ -235,5 +263,5 @@ def test_check_config_signale_jwt_expire_minutes(monkeypatch, capsys, valeur):
     # Then un motif propre à la variable, sans parler d'URL
     assert code == 1
     assert capsys.readouterr().err.strip().splitlines() == [
-        "Configuration invalide : JWT_EXPIRE_MINUTES — entier strictement positif attendu"
+        "Configuration invalide : JWT_EXPIRE_MINUTES — entier entre 1 et 1440 attendu (minutes)"
     ]

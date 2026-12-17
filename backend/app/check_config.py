@@ -10,13 +10,13 @@ import sys
 
 from pydantic import ValidationError
 
-from app.config import JWT_SECRET_LONGUEUR_MIN, Settings
+from app.config import JWT_EXPIRE_MINUTES_MAX, JWT_SECRET_LONGUEUR_MIN, Settings
 
 # Motif propre à chaque variable, quand l'erreur ne vient pas de nos validateurs (S5, T2).
 _MOTIFS = {
     "DATABASE_URL": "valeur mal formée (URL PostgreSQL attendue)",
     "JWT_SECRET": f"trop courte (au moins {JWT_SECRET_LONGUEUR_MIN} caractères)",
-    "JWT_EXPIRE_MINUTES": "entier strictement positif attendu",
+    "JWT_EXPIRE_MINUTES": f"entier entre 1 et {JWT_EXPIRE_MINUTES_MAX} attendu (minutes)",
 }
 
 

@@ -17,6 +17,9 @@ SCHEMA_ATTENDU = "postgresql+psycopg"
 JWT_SECRET_LONGUEUR_MIN = 64
 # Seuil de PyJWT pour HS256 (RFC 7518, § 3.2), compté en octets : vérifié en plus (S5-D2).
 JWT_SECRET_OCTETS_MIN = 32
+# Durée maximale d'un jeton : 1440 minutes, soit 24 h (décision de l'équipe du 2026-12-17, revue PR S5, m1).
+# Sans borne, une durée énorme passait check_config puis faisait échouer create_access_token (OverflowError).
+JWT_EXPIRE_MINUTES_MAX = 1440
 
 
 def exiger_32_octets(cle: str) -> str:
@@ -33,8 +36,10 @@ class Settings(BaseSettings):
     database_url: PostgresDsn = Field(alias="DATABASE_URL")
     # SecretStr : masquée dans repr ; lue en clair seulement par app/security/tokens.py.
     jwt_secret: SecretStr = Field(alias="JWT_SECRET", min_length=JWT_SECRET_LONGUEUR_MIN)
-    # S5-D3 : durée de validité des jetons, 30 minutes par défaut.
-    jwt_expire_minutes: int = Field(default=30, alias="JWT_EXPIRE_MINUTES", gt=0)
+    # S5-D3 : durée de validité des jetons, 30 minutes par défaut, 24 h au plus.
+    jwt_expire_minutes: int = Field(
+        default=30, alias="JWT_EXPIRE_MINUTES", gt=0, le=JWT_EXPIRE_MINUTES_MAX
+    )
 
     @field_validator("database_url")
     @classmethod
@@ -48,8 +53,14 @@ class Settings(BaseSettings):
 
     @field_validator("jwt_secret")
     @classmethod
-    def cle_assez_longue_en_octets(cls, valeur: SecretStr) -> SecretStr:
-        exiger_32_octets(valeur.get_secret_value())
+    def cle_utilisable(cls, valeur: SecretStr) -> SecretStr:
+        cle = valeur.get_secret_value()
+        # Revue PR S5, m4 (décision de l'équipe du 2026-12-17) : 64 espaces ne sont pas une clé.
+        if not cle.strip():
+            raise ValueError("composée uniquement d'espaces")
+        # Ne peut pas échouer tant que le minimum est de 64 caractères : garde-fou si ce minimum
+        # baisse un jour (S5-D2 ; revue PR S5, m3).
+        exiger_32_octets(cle)
         return valeur
 
 
