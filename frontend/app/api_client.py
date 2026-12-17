@@ -335,3 +335,77 @@ def lire_periodes(client: httpx2.Client, jeton: str, item_id: int) -> list[Perio
         return [Periode(debut=date.fromisoformat(e["start_date"]), fin=date.fromisoformat(e["end_date"])) for e in corps]
     except (KeyError, TypeError, ValueError) as exc:
         raise _inattendue("corps inattendu (statut 200)") from exc
+
+
+# --- FEATURE-005 : historique (étape 3) ---
+# Le statut vient de l'API (AC-12) : le frontend ne compare aucune date. Un statut inconnu est une
+# réponse hors contrat (502), jamais un libellé deviné.
+
+STATUTS = ("a_venir", "en_cours", "terminee")
+
+
+@dataclass(frozen=True)
+class EntreeHistorique:
+    id: int
+    item_id: int
+    titre: str
+    debut: date
+    fin: date
+    statut: str
+    contact: str  # e-mail de l'autre partie (D3)
+
+
+def _entier(valeur: object) -> int:
+    if not isinstance(valeur, int) or isinstance(valeur, bool):
+        raise TypeError("entier attendu")
+    return valeur
+
+
+def _texte(valeur: object) -> str:
+    if not isinstance(valeur, str):
+        raise TypeError("texte attendu")
+    return valeur
+
+
+def _entree(element: object, champ_contact: str) -> EntreeHistorique:
+    if not isinstance(element, dict) or element.get("status") not in STATUTS:
+        raise ValueError("entrée hors contrat")
+    return EntreeHistorique(
+        id=_entier(element["id"]),
+        item_id=_entier(element["item_id"]),
+        titre=_texte(element["item_title"]),
+        debut=date.fromisoformat(_texte(element["start_date"])),
+        fin=date.fromisoformat(_texte(element["end_date"])),
+        statut=element["status"],
+        contact=_texte(element[champ_contact]),
+    )
+
+
+def _lire_historique(client: httpx2.Client, jeton: str, chemin: str, champ_contact: str) -> list[EntreeHistorique] | Refus:
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "GET", chemin, headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    try:
+        corps = reponse.json()
+    except ValueError as exc:
+        raise _inattendue("corps non JSON (statut 200)") from exc
+    if not isinstance(corps, list):
+        raise _inattendue("corps inattendu (statut 200)")
+    try:
+        return [_entree(element, champ_contact) for element in corps]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _inattendue("corps inattendu (statut 200)") from exc
+
+
+def lire_emprunts(client: httpx2.Client, jeton: str) -> list[EntreeHistorique] | Refus:
+    """GET /users/me/borrowings : mes emprunts, contact = propriétaire ; SESSION_REFUSEE (401)."""
+    return _lire_historique(client, jeton, "/users/me/borrowings", "owner_email")
+
+
+def lire_prets(client: httpx2.Client, jeton: str) -> list[EntreeHistorique] | Refus:
+    """GET /users/me/loans : réservations sur mes objets, contact = emprunteur ; SESSION_REFUSEE (401)."""
+    return _lire_historique(client, jeton, "/users/me/loans", "borrower_email")
