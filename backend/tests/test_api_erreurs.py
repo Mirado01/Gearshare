@@ -79,3 +79,34 @@ def test_erreur_de_programmation_reste_une_500(monkeypatch, engine, base_vide, e
 
     # Then 500 : ni 409 (doublon), ni 422, ni 503 (seule OperationalError signifie « base indisponible »)
     assert reponse.status_code == 500
+
+
+MESSAGE_EMAIL_INVALIDE = "Adresse e-mail invalide"
+
+
+@pytest.mark.parametrize("route", ["/users", "/auth/login"])
+@pytest.mark.parametrize(
+    "email",
+    ["a,b@exemple.org", "a@exem_ple.org", "a b@exemple.org", "Nom <a@exemple.org>", "sans-arobase"],
+    ids=["virgule", "souligne_dans_le_domaine", "espace", "nom_affiche", "sans_arobase"],
+)
+def test_422_email_invalide_message_fixe(client, route, email):
+    # Given une adresse refusée par la validation (email-validator recopie parfois le caractère fautif)
+    # When elle est envoyée
+    reponse = client.post(route, json={"email": email, "password": "Mot-de-passe-valide-42"})
+    # Then 422 ; l'erreur sur l'e-mail a un message FIXE, qui ne cite rien de la saisie
+    # (AC-3 ; revue de la PR, m4) ; loc et type restent ceux de la validation
+    assert reponse.status_code == 422
+    [erreur] = [e for e in reponse.json()["detail"] if e["loc"][-1] == "email"]
+    assert erreur["msg"] == MESSAGE_EMAIL_INVALIDE
+    assert erreur["loc"] == ["body", "email"]
+    assert email not in reponse.text
+
+
+def test_422_email_absent_garde_le_message_de_validation(client):
+    # Given un corps sans e-mail
+    # When / Then le message reste celui de pydantic (« Field required »), qui ne contient aucune
+    # saisie : seul le cas « adresse invalide » est remplacé
+    reponse = client.post("/users", json={"password": "Mot-de-passe-valide-42"})
+    [erreur] = reponse.json()["detail"]
+    assert (erreur["type"], erreur["msg"]) == ("missing", "Field required")

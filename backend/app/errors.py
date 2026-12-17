@@ -32,9 +32,23 @@ async def base_indisponible(request: Request, exc: OperationalError) -> JSONResp
     return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
+# Message fixe d'une adresse refusée : email-validator recopie parfois le caractère fautif dans
+# son message (« … invalid characters before the @-sign: ','. ») (revue de la PR, m4).
+MESSAGE_EMAIL_INVALIDE = "Adresse e-mail invalide"
+
+
+def _message(erreur: dict) -> str:
+    """Message renvoyé pour une erreur : fixe pour une adresse refusée ; sinon celui de pydantic,
+    qui ne cite pas la saisie pour nos champs (longueur, champ manquant, JSON invalide)."""
+    if erreur["loc"] and erreur["loc"][-1] == "email" and erreur["type"] != "missing":
+        return MESSAGE_EMAIL_INVALIDE
+    return erreur["msg"]
+
+
 async def donnees_invalides(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422 sans la saisie : seulement loc, type et msg ; jamais input ni ctx (AC-3 ; revue du plan, I1)."""
-    erreurs = [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exc.errors()]
+    """422 sans la saisie : seulement loc, type et msg ; jamais input ni ctx (AC-3 ; revue du plan, I1).
+    Le msg d'une adresse refusée est remplacé par un texte fixe (revue de la PR, m4)."""
+    erreurs = [{"loc": e["loc"], "type": e["type"], "msg": _message(e)} for e in exc.errors()]
     return JSONResponse(
         {"detail": jsonable_encoder(erreurs)}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
     )
