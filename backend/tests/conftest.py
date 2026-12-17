@@ -138,6 +138,27 @@ def session(engine, base_vide):
         ouverte.close()
 
 
+# Compte de test créé par le service, puis VALIDÉ : les requêtes du client HTTP ouvrent leurs propres
+# sessions et doivent le voir (FEATURE-001, étape 3a).
+EMAIL_COMPTE = "etudiant@exemple.org"
+MOT_DE_PASSE_COMPTE = "Mot-de-passe-du-compte-42"
+
+
+@pytest.fixture
+def compte(engine, base_vide):
+    """Un compte existant ; renvoie (identifiant, e-mail, mot de passe en clair)."""
+    from app.db import get_session_factory
+    from app.services import accounts
+
+    ouverte = get_session_factory()()
+    try:
+        cree = accounts.inscrire(ouverte, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE)
+        ouverte.commit()
+        return cree.id, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE
+    finally:
+        ouverte.close()
+
+
 @pytest.fixture
 def client(engine, base_vide):
     """Client HTTP de test : appelle l'application sans serveur réel.

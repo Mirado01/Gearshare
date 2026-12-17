@@ -1437,3 +1437,34 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   4. Mineur : une commande de création de fichier mal écrite (`cat > services/__init__.py || mkdir`) a affiché une erreur `bash`, sans conséquence ; le fichier a été créé par la commande suivante.
 - **Écarts au plan :** notés au § 9 du plan (fixture `session` sans commit automatique, alias `SessionBD`, tests renommés ou ajoutés, règle d'architecture élargie).
 - **Non fait :** étape 3 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 3a (inscription et connexion), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 2 validée ; démarrer l'étape 3a (`POST /users`, `POST /auth/login`) avec les tests avant le code. Respecter les statuts de la fiche ; aucun 422 ne doit exposer la saisie ; AC-16 (503 sans détail) ; ne pas transformer une erreur de programmation en erreur métier. STOP après l'étape ; ne pas commencer l'étape 3b ni le frontend ; aucun push ni merge.
+- **Sonde préalable** (conteneur jetable, image backend, `pip install email-validator`) : version 2.4.0, avec `dnspython` 2.9.2 et `idna` 3.22 ; `pip check` sans erreur.
+  - `.test` et `localhost` refusés ; plus de 254 caractères refusés ; domaine mis en minuscules ;
+  - **« Nom <a@exemple.org> » accepté** par `EmailStr`, qui n'en garde que l'adresse : un validateur est donc nécessaire (m14 de la revue du plan, « lu, non exécuté » par le reviewer, maintenant constaté).
+- **Tests écrits d'abord :**
+  - `test_api_inscription.py` (AC-1 à AC-3, avec comptage en base) ;
+  - `test_api_connexion.py` (AC-4 à AC-6 ; jeton limité à `sub`, `iat`, `exp` ; `caplog` sans haché ni e-mail) ;
+  - `test_api_erreurs.py` (422 sans la saisie sur les deux routes ; 503 avec `get_db` remplacé par une session sur `engine_injoignable` ; erreurs de programmation → 500) ;
+  - fixture `compte` dans `conftest.py`.
+- **Erreur de l'agent corrigée avant la première exécution :** le premier jet de `test_422_ne_renvoie_jamais_la_saisie` contenait un `pytest.skip` pour un cas qui n'était pas une erreur à la connexion. C'était désactiver un cas, ce que CLAUDE.md interdit. Remplacé par un mot de passe de 129 caractères, refusé par les deux routes.
+- **Rouge :** `29 failed, 107 passed` (routes absentes, 404).
+- **Code :**
+  - `requirements.txt` : `email-validator==2.4.0` ;
+  - `app/schemas/users.py` (`UserCreate`, `UserRead`, `AdresseEmail`) et `app/schemas/auth.py` (`LoginRequest`, `TokenRead`) ;
+  - `app/routers/users.py` et `app/routers/auth.py`, qui lèvent des `HTTPException` (409 ; 401 + `WWW-Authenticate`) ;
+  - `app/errors.py` : `HacheIllisible` → 500, `OperationalError` → 503, `RequestValidationError` → 422 limité à `loc`, `type` et `msg`, avec des journaux d'une ligne fixe sans `exc_info` ;
+  - `app/main.py`.
+- **Vert :** `136 passed in 24.64s`, sans avertissement.
+- **Mutations** (copies jetables de `app/`) : dix sur dix détectées.
+  - Sans gestionnaire 422 : 6 failed. 422 avec `input` : 6. Sans gestionnaire 503 : 2. 503 pour toute `SQLAlchemyError` : 1. Sans gestionnaire du haché illisible : 1. Sans `WWW-Authenticate` : 1. Doublon non traduit : 2. « Nom <…> » accepté : 1. Haché exposé dans `UserRead` : 1. Minimum de 8 retiré : 1.
+- **Vérification sur la pile de travail** (`docker compose up --build -d --wait` : trois `healthy`, `0002 (head)`) :
+  - `POST /users` → 201 `{"id":1,"email":"verif-3a@exemple.org"}` ; même adresse en majuscules → 409 ;
+  - mot de passe de 7 caractères → 422 `{"detail":[{"loc":["body","password"],"type":"string_too_short","msg":"String should have at least 8 characters"}]}`, sans la saisie ;
+  - connexion → 200 (`access_token`, `token_type: bearer`) ; mauvais mot de passe → 401, `www-authenticate: Bearer`, `{"detail":"Adresse e-mail ou mot de passe incorrect"}` ;
+  - **compte de vérification supprimé de la base de travail** (`DELETE 1`, cette seule ligne, créée par l'agent pour la vérification) ; `users` vide ensuite. Signalé à l'équipe, puisque la consigne de l'étape 1 était de ne jamais supprimer de données de travail ; proposition : utiliser le clone `gearshare-verif` pour les prochaines vérifications.
+  - Le 503 n'a pas été provoqué sur la pile (il faudrait arrêter la base de travail) : il est couvert par les tests.
+- **Écarts au plan :** notés au § 9 du plan.
+- **Non fait :** étape 3b non commencée ; aucun push ni merge. STOP.

@@ -265,7 +265,7 @@ Aucune ligne sans test.
 
 | Étape | Commit | Vérification réelle |
 |---|---|---|
-| 2 — repository et service des comptes | commit de cette étape (voir `git log`) | rouge global (modules absents, collecte interrompue), puis `107 passed`, couverture 99 % (`repositories/users.py` et `services/accounts.py` à 100 %) ; 6 mutations détectées ; frontend `35 passed` |
+| 2 — repository et service des comptes | `baf0f24` | rouge global (modules absents, collecte interrompue), puis `107 passed`, couverture 99 % (`repositories/users.py` et `services/accounts.py` à 100 %) ; 6 mutations détectées ; frontend `35 passed` |
 
 **Écarts à l'étape 2 :**
 - **fixture `session`** : le plan prévoyait une validation au démontage si le test réussit. Elle ne valide jamais d'elle-même ; un test qui veut prouver que la transaction reste valide appelle `session.commit()` (cas du doublon et des autres erreurs de persistance). Au démontage, `close()` seul : un `rollback()` explicite faisait fuir une connexion après un test en échec (constaté par mutation, voir le journal) ;
@@ -274,3 +274,15 @@ Aucune ligne sans test.
   - `test_creer_autre_integrity_error_n_est_pas_un_doublon` est devenu `test_creer_autre_erreur_de_persistance_n_est_pas_un_doublon`. Il couvre aussi une `DataError` (e-mail de plus de 254 caractères) et vérifie que la session reste utilisable ;
   - tests ajoutés : `test_par_email_ignore_la_casse`, `test_obtenir_compte_existant` et `test_le_detecteur_trouve_les_imports_interdits` (le détecteur est lui-même testé, comme celui de `get_db`) ;
 - la règle d'architecture interdit aussi `starlette` et `psycopg` dans `app/services/`.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 3a — inscription et connexion | commit de cette étape (voir `git log`) | rouge `29 failed, 107 passed`, puis `136 passed` ; 10 mutations détectées ; `pip check` sans erreur ; `curl` sur la pile : 201, 409, 422 sans la saisie, 200, 401 + `WWW-Authenticate` |
+
+**Écarts à l'étape 3a :**
+- **gestionnaires d'erreurs** dans un module `app/errors.py` (fonction `installer(app)`, appelée par `app/main.py`), et non directement dans `main.py` ;
+- **fichier de tests `test_api_erreurs.py`**, non prévu : il regroupe `test_422_ne_renvoie_jamais_la_saisie`, `test_base_injoignable_renvoie_503` et un test ajouté, `test_erreur_de_programmation_reste_une_500` (une `RuntimeError` ou une `ProgrammingError` donne 500, ni 409, ni 422, ni 503), pour la consigne « ne pas transformer les erreurs de programmation en erreurs métier » ;
+- **adresse « Nom <a@exemple.org> »** : `EmailStr` l'accepte (constaté avec email-validator 2.4.0). Le validateur prévu sous condition par T6 est donc ajouté (`AdresseEmail`, partagé par l'inscription et la connexion) ;
+- **cas de 422 commun aux deux routes** : un mot de passe de 129 caractères, et non un mot de passe trop court. Un mot de passe de 7 caractères est valide à la connexion (T6) ;
+- **vérification par `curl` sur la pile de travail** : un compte de test (`verif-3a@exemple.org`) a été créé dans la base de travail, puis supprimé (cette seule ligne). Pour les étapes suivantes, l'agent propose de faire ces vérifications sur le clone `gearshare-verif` ;
+- le cas « base injoignable » n'a pas été vérifié sur la pile, pour ne pas arrêter la base de travail : il est couvert par les tests.
