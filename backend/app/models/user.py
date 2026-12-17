@@ -1,0 +1,34 @@
+"""Compte d'un étudiant (FEATURE-001, AC-15 ; cours, séance 4, p. 9).
+
+Les invariants sont garantis par la base, pas seulement par Python (CLAUDE.md) :
+- toutes les colonnes sont NOT NULL ; le haché est obligatoire (m7 de la revue PR S5) ;
+- l'e-mail est unique SANS tenir compte de la casse (Q3) : index unique sur lower(email),
+  pour que PostgreSQL compare seul, au même endroit pour l'unicité et la recherche (plan, T1) ;
+- 254 caractères au plus pour l'e-mail, la limite d'email-validator (plan, T1 ; revue du plan, m14).
+Le mot de passe en clair n'est jamais stocké : seulement son haché argon2 (ADR-005).
+"""
+
+from datetime import datetime
+
+from sqlalchemy import BigInteger, DateTime, Identity, Index, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models import Base
+
+# Nom de l'index d'unicité : le repository le compare à diag.constraint_name (plan, T2).
+INDEX_EMAIL_UNIQUE = "uq_users_email_lower"
+EMAIL_LONGUEUR_MAX = 254
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_LONGUEUR_MAX), nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+Index(INDEX_EMAIL_UNIQUE, func.lower(User.email), unique=True)

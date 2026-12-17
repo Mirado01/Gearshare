@@ -1387,3 +1387,29 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `COOKIE_SECURE=false` ajouté au `.env` local, sans afficher le fichier ; `git check-ignore .env` confirme que `.env` est ignoré ;
   - commit de l'étape 0 sur `feature/comptes` : fiche, plan, revue du plan et journal. Celui-ci contient aussi l'entrée post-fusion de S5, restée non commitée sur `main`.
 - **Non fait :** étape 1 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 1 (table `users`, migration `0002`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** démarrer l'étape 1, avec les tests avant le code. Ne remettre à zéro que la base de test, ne tester le `downgrade` que sur elle, relire la migration avant de l'appliquer à la base de travail, ne jamais supprimer le volume ni les données de travail. STOP après l'étape ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `test_users_table.py` : colonnes non nulles, unicité sans casse en base, haché obligatoire, `created_at` par défaut, remise à zéro entre tests ;
+  - `test_migrations.py` : `test_migration_0002_aller_retour` (retour à `0001`) et `test_modele_et_migration_concordent` ;
+  - `conftest.py` : fixture `base_vide`, dont `client` dépend désormais.
+- **Rouge :** `7 failed, 86 passed` (`relation "users" does not exist`). Le test de concordance passait déjà, ce qui est trivial avec un modèle vide ; il est noté comme tel.
+- **Code :**
+  - modèle `app/models/user.py` (et son import dans `app/models/__init__.py`) ;
+  - migration générée par la commande du runbook (`alembic revision --rev-id 0002 -m "users"`), qui a produit un squelette vide, puis **écrite à la main**.
+- **Vert :** `93 passed in 18.30s`. Aucun avertissement sous `filterwarnings = error`, y compris pour `compare_metadata` sur l'index d'expression.
+- **Mutations** (copies jetables montées dans `docker compose run --rm`) : six sur six détectées.
+  - Modèle `String(255)` : 1 failed. Modèle sans index : 1 failed. Index non unique dans la migration : 2. `created_at` nullable dans la migration : 2. Index sur `email` brut au lieu de `lower(email)` : 2. `TRUNCATE` neutralisé : 3.
+  - **Constat :** une migration mutée laisse son schéma dans la base de test, puisque le test d'aller-retour la réapplique. Une suite réelle relancée ensuite la remet d'aplomb, car l'aller-retour réel passe avant les autres tests. Vérifié par `psql` sur la base `_test` : index `uq_users_email_lower` sur `lower((email)::text)`, table vide.
+- **Relecture de la migration avant application (agent) :**
+  - `upgrade` ne fait que des créations (table, clé primaire `pk_users`, index unique) ;
+  - `downgrade` supprime l'index puis la table : destructif, testé sur la base de test seulement ;
+  - noms conformes à la convention ; concordance avec le modèle vérifiée par test.
+- **Application à la base de travail :** avant, `alembic current` → `0001 (head)`, une seule table (`alembic_version`). Commande : `docker compose up --build -d --wait`, dont l'entrypoint migre au démarrage. Après :
+  - `0002 (head)`, index `pk_users` et `uq_users_email_lower`, `users` vide ;
+  - trois `healthy` ; `/health` 200 ; `/` 200 ;
+  - volume `gearshare_pgdata` intact (créé le 2026-12-16). Le `downgrade` n'a jamais visé la base de travail.
+- **Écarts au plan :** notés au § 9 du plan (un test ajouté ; test de concordance gardé ; paramétrage de la remise à zéro ; `client` dépend de `base_vide`).
+- **Non fait :** étape 2 non commencée ; aucun push ni merge. STOP.

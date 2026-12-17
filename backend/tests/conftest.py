@@ -5,7 +5,7 @@ import os
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import make_url, text
+from sqlalchemy import inspect, make_url, text
 from sqlalchemy.exc import OperationalError
 
 from app.main import app
@@ -94,11 +94,34 @@ def table_temoin(engine):
 
 
 @pytest.fixture
-def client(engine):
+def base_vide(engine):
+    """Vide les tables de l'application à la fin du test (FEATURE-001, T7 ; revue du plan, m6).
+
+    Pas « autouse » : seuls les tests qui touchent la base en dépendent (directement, ou par
+    ``client`` et ``session``, qui sont donc démontées AVANT elle). Seules les tables de
+    Base.metadata présentes en base sont vidées : si un test de migration a échoué sans revenir
+    à la tête, l'erreur d'origine n'est pas masquée par un TRUNCATE sur une table absente.
+    Les noms viennent du modèle (jamais d'une entrée utilisateur) et sont quotés par le dialecte.
+    """
+    from app.models import Base
+
+    yield
+    presentes = set(inspect(engine).get_table_names())
+    tables = [table.name for table in Base.metadata.sorted_tables if table.name in presentes]
+    if tables:
+        quoter = engine.dialect.identifier_preparer.quote
+        noms = ", ".join(quoter(nom) for nom in tables)
+        with engine.begin() as connexion:
+            connexion.execute(text(f"TRUNCATE {noms} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def client(engine, base_vide):
     """Client HTTP de test : appelle l'application sans serveur réel.
 
     Dépend de ``engine`` : l'engine de l'application est repassé au garde-fou avant toute requête
-    qui touche la base (S3b ; principe de la revue S3a, C2).
+    qui touche la base (S3b ; principe de la revue S3a, C2). Dépend de ``base_vide`` : les tables
+    sont vidées après le test (FEATURE-001, T7).
     Le bloc ``with`` déclenche les événements de démarrage et d'arrêt de l'application.
     """
     with TestClient(app) as test_client:

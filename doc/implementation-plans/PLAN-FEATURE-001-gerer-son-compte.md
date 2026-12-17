@@ -254,4 +254,11 @@ Aucune ligne sans test.
 
 | Étape | Commit | Vérification réelle |
 |---|---|---|
-| 0 — fiche, plan, revue | voir `git log` (commit de cette étape) | — |
+| 0 — fiche, plan, revue | `9d6691f` | — |
+| 1 — table `users`, migration `0002` | commit de cette étape (voir `git log`) | rouge `7 failed, 86 passed`, puis `93 passed` ; 6 mutations détectées ; base de travail `0001` → `0002 (head)`, table vide, trois `healthy`, volume intact |
+
+**Écarts à l'étape 1 :**
+- test ajouté, non prévu : `test_created_at_renseignee_par_la_base` (valeur par défaut fournie par la base) ;
+- `test_modele_et_migration_concordent` était prévu « à essayer » : il ne produit aucun avertissement et il détecte les divergences (mutations), donc il est gardé ;
+- `test_base_remise_a_zero_entre_tests` est paramétré sur deux passages (`premier`, `second`) : c'est le second qui prouve la remise à zéro ;
+- `client` dépend désormais de `base_vide` (prévu par T7 pour `client` et `session` ; `session` arrive à l'étape 2).
