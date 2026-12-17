@@ -255,10 +255,22 @@ Aucune ligne sans test.
 | Étape | Commit | Vérification réelle |
 |---|---|---|
 | 0 — fiche, plan, revue | `9d6691f` | — |
-| 1 — table `users`, migration `0002` | commit de cette étape (voir `git log`) | rouge `7 failed, 86 passed`, puis `93 passed` ; 6 mutations détectées ; base de travail `0001` → `0002 (head)`, table vide, trois `healthy`, volume intact |
+| 1 — table `users`, migration `0002` | `6b10560` | rouge `7 failed, 86 passed`, puis `93 passed` ; 6 mutations détectées ; base de travail `0001` → `0002 (head)`, table vide, trois `healthy`, volume intact |
 
 **Écarts à l'étape 1 :**
 - test ajouté, non prévu : `test_created_at_renseignee_par_la_base` (valeur par défaut fournie par la base) ;
 - `test_modele_et_migration_concordent` était prévu « à essayer » : il ne produit aucun avertissement et il détecte les divergences (mutations), donc il est gardé ;
 - `test_base_remise_a_zero_entre_tests` est paramétré sur deux passages (`premier`, `second`) : c'est le second qui prouve la remise à zéro ;
 - `client` dépend désormais de `base_vide` (prévu par T7 pour `client` et `session` ; `session` arrive à l'étape 2).
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 2 — repository et service des comptes | commit de cette étape (voir `git log`) | rouge global (modules absents, collecte interrompue), puis `107 passed`, couverture 99 % (`repositories/users.py` et `services/accounts.py` à 100 %) ; 6 mutations détectées ; frontend `35 passed` |
+
+**Écarts à l'étape 2 :**
+- **fixture `session`** : le plan prévoyait une validation au démontage si le test réussit. Elle ne valide jamais d'elle-même ; un test qui veut prouver que la transaction reste valide appelle `session.commit()` (cas du doublon et des autres erreurs de persistance). Au démontage, `close()` seul : un `rollback()` explicite faisait fuir une connexion après un test en échec (constaté par mutation, voir le journal) ;
+- **type `SessionBD`** (`app/repositories/__init__.py`), non prévu : un alias de `sqlalchemy.orm.Session`, qui permet aux services d'annoter la session qu'ils transmettent sans importer SQLAlchemy ;
+- **tests** :
+  - `test_creer_autre_integrity_error_n_est_pas_un_doublon` est devenu `test_creer_autre_erreur_de_persistance_n_est_pas_un_doublon`. Il couvre aussi une `DataError` (e-mail de plus de 254 caractères) et vérifie que la session reste utilisable ;
+  - tests ajoutés : `test_par_email_ignore_la_casse`, `test_obtenir_compte_existant` et `test_le_detecteur_trouve_les_imports_interdits` (le détecteur est lui-même testé, comme celui de `get_db`) ;
+- la règle d'architecture interdit aussi `starlette` et `psycopg` dans `app/services/`.

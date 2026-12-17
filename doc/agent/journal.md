@@ -1413,3 +1413,27 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - volume `gearshare_pgdata` intact (créé le 2026-12-16). Le `downgrade` n'a jamais visé la base de travail.
 - **Écarts au plan :** notés au § 9 du plan (un test ajouté ; test de concordance gardé ; paramétrage de la remise à zéro ; `client` dépend de `base_vide`).
 - **Non fait :** étape 2 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 2 (repository et service des comptes), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 1 validée ; démarrer l'étape 2 en respectant le plan, avec les tests avant le code. Le repository traduit les erreurs de base ; le service porte la logique métier sans SQL. Vérifier les e-mails déjà utilisés et les erreurs de persistance. STOP après l'étape ; ne pas commencer l'étape 3 ; aucun push ni merge.
+- **Tests écrits d'abord :**
+  - `tests/test_accounts_service.py` : 13 cas, dont inscription, doublon sans casse avec session encore utilisable et `commit()`, autres erreurs de persistance (NOT NULL, e-mail trop long), recherche sans casse, authentification refusée ou haché illisible, compte absent ;
+  - `tests/test_architecture.py` : détecteur d'imports interdits, plus la règle « aucun `sqlalchemy`, `fastapi`, `starlette` ni `psycopg` dans `app/services/` » ;
+  - `conftest.py` : fixture `session`.
+- **Rouge global :** `ERROR tests/test_accounts_service.py`, collecte interrompue (modules `app.services` et `app.repositories.users` absents). Le test d'architecture sur `app/services` passait trivialement, puisque le dossier était absent.
+- **Code :**
+  - `app/repositories/exceptions.py` (`EmailDejaPris`) ;
+  - `app/repositories/users.py` (`creer` dans `begin_nested()` + `flush()`, seule la violation de `uq_users_email_lower` est traduite ; `par_email` en `lower = lower` ; `par_id`) ;
+  - `app/repositories/__init__.py` (alias `SessionBD`) ;
+  - `app/services/__init__.py`, `exceptions.py` (`EmailDejaUtilise`, `IdentifiantsInvalides`), `accounts.py` (`inscrire`, `authentifier`, `obtenir_compte`), avec les primitives de S5 sans modification et sans haché factice (T3 retiré, I6).
+- **Vert :** `107 passed`, couverture 99 % ; `repositories/users.py` et `services/accounts.py` à 100 %. Frontend `35 passed`.
+- **Mutations** (copies jetables de `app/`) : six sur six détectées.
+  - Sans point de sauvegarde : 4 failed. Toute `IntegrityError` traitée comme un doublon : 1. Recherche sensible à la casse : 2. Mot de passe non vérifié : 2. Mot de passe stocké en clair : 3. Service qui importe `sqlalchemy` : 1.
+- **Erreurs de l'agent, détectées et corrigées :**
+  1. **Fixture `session` défectueuse**, révélée par la mutation « sans point de sauvegarde » : des tests sans rapport de `test_db.py` échouaient aussi (`checkedout() == 1`), et il y avait 2 erreurs au démontage. Cause : après un test déjà en échec, le `rollback()` du démontage émettait un `SAWarning`, érigé en erreur par `filterwarnings = error`. Le `close()` qui suivait n'était pas atteint et la connexion restait prise. Un vrai test en échec aurait déclenché la même cascade.
+  2. **Diagnostic faussé par un oubli de `--build`** : deux corrections successives (« `close()` seul », puis « exception ciblée à l'avertissement autour de `close()` ») ont semblé sans effet. Les exécutions de mutation montaient seulement `app/` et utilisaient une image dont les tests dataient d'**avant** ces corrections. Le traceback (encore `ouverte.rollback()`) l'a montré. Après reconstruction, la cascade a disparu.
+  3. **Exception aux avertissements retirée :** une exécution dédiée (mutation + `close()` seul, sans exception) donne seulement les 4 échecs attendus. `close()` seul suffit, et la règle `filterwarnings = error` reste sans exception.
+  4. Mineur : une commande de création de fichier mal écrite (`cat > services/__init__.py || mkdir`) a affiché une erreur `bash`, sans conséquence ; le fichier a été créé par la commande suivante.
+- **Écarts au plan :** notés au § 9 du plan (fixture `session` sans commit automatique, alias `SessionBD`, tests renommés ou ajoutés, règle d'architecture élargie).
+- **Non fait :** étape 3 non commencée ; aucun push ni merge. STOP.

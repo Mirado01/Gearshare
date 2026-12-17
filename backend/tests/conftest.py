@@ -116,6 +116,29 @@ def base_vide(engine):
 
 
 @pytest.fixture
+def session(engine, base_vide):
+    """Session de la fabrique de l'application, pour tester repositories et services sans HTTP.
+
+    Rien n'est validé automatiquement : un test qui veut prouver que la transaction reste valide
+    appelle lui-même session.commit(). Au démontage : close() SEUL, qui annule la transaction en
+    cours et rend toujours la connexion au pool ; base_vide, démontée après, vide les tables.
+
+    Pas de rollback() explicite avant close() : après un test DÉJÀ en échec qui a continué d'écrire
+    dans une transaction annulée, rollback() émet un SAWarning, érigé en erreur par
+    filterwarnings = error ; close() n'était alors pas atteint, la connexion restait prise et
+    d'autres tests échouaient (test_db.py, checkedout() != 0). close() seul n'émet pas cet
+    avertissement. Constaté par mutation à l'étape 2 de FEATURE-001.
+    """
+    from app.db import get_session_factory
+
+    ouverte = get_session_factory()()
+    try:
+        yield ouverte
+    finally:
+        ouverte.close()
+
+
+@pytest.fixture
 def client(engine, base_vide):
     """Client HTTP de test : appelle l'application sans serveur réel.
 
