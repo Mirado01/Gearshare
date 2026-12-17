@@ -274,7 +274,7 @@ Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
 
 **Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
 
-## Matériel : publier et consulter une annonce (FEATURE-002)
+## Matériel : publier, consulter et rechercher des annonces (FEATURE-002, FEATURE-003)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).
 
@@ -283,6 +283,7 @@ Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md
 | `/materiel/nouveau` (formulaire) | `GET /users/me` (vérification de la session) |
 | `POST /materiel` | `POST /items` avec `Authorization: Bearer` |
 | `/materiel/{id}` | `GET /items/{id}` avec `Authorization: Bearer` |
+| `/materiel?q=…&page=N` (recherche, FEATURE-003) | `GET /items?q=…&limit=21&offset=…` avec `Authorization: Bearer` |
 
 **Essayer l'API sans le frontend** (avec le `$JETON` obtenu comme ci-dessus ; l'annonce reste dans la base de l'application) :
 
@@ -290,6 +291,8 @@ Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md
 curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" -H 'content-type: application/json' \
   -d '{"title":"Perceuse","description":"Avec deux batteries."}' 127.0.0.1:8000/items          # 201
 curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" 127.0.0.1:8000/items/1          # 200 (ou 404)
+curl -s -w ' %{http_code}\n' -G -H "Authorization: Bearer $JETON" --data-urlencode 'q=perceuse' \
+  127.0.0.1:8000/items                                                                       # 200, liste
 ```
 
 ## Choix techniques de S1 (décisions de l'agent)
