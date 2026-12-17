@@ -1286,3 +1286,15 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 
   **Le volume du projet de travail n'a jamais été visé** (décision S5-D4).
 - **Limite :** le cache de construction de Docker est partagé avec le poste : il s'agit d'un clone propre, pas d'une construction sans cache. Si la revue de PR entraîne des corrections, la vérification sera refaite sur le nouveau hash.
+- **Étape 6 commitée :** `d6d3694`.
+
+## 2026-12-16 — S5 : étape 7 (revue de la PR), STOP
+
+- **Revue :** le sous-agent `reviewer` a relu `main...HEAD` en lecture seule. Sa revue est recopiée telle quelle dans `doc/reviews/PR-SOCLE-S5-review.md`.
+  - Bilan : 0 critique, 2 importants, 9 mineurs. Verdict : « prête à fusion sous réserve de I1 ».
+- **Erreurs de l'agent relevées par le reviewer :**
+  - **I1 :** la durée configurable du jeton n'est vérifiée par aucun test. Le test compare à 30 min, qui est aussi la valeur par défaut, et la mutation `minutes=30` passe.
+  - **I2 :** l'isolation T7 a été faite par `pytest_configure` au lieu de la fixture prévue, sans que l'écart soit déclaré au § 11.
+  - **m5 :** des textes du plan et de la fiche ne sont pas à jour.
+  - **m8 :** deux appels inutiles à `_temoin()` rendent inexact le commentaire « chaque cas part d'un témoin ».
+- **Non fait :** aucune correction ni aucun commit de la revue. Nous attendons notre décision. Aucun push ni merge.
