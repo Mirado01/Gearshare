@@ -7,6 +7,7 @@ pour les tests (T1) : le client lui-même est toujours construit ici.
 
 import logging
 import re
+from datetime import date
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
@@ -95,6 +96,8 @@ class Refus(Enum):
     IDENTIFIANTS_REFUSES = "identifiants_refuses"  # 401 à la connexion
     SESSION_REFUSEE = "session_refusee"  # 401 sur une route protégée (FEATURE-002)
     INTROUVABLE = "introuvable"  # 404, ou 422 sur un identifiant que l'API refuse (FEATURE-002)
+    PROPRE_OBJET = "propre_objet"  # 403 à la réservation de son propre objet (FEATURE-004)
+    CRENEAU_PRIS = "creneau_pris"  # 409 à la réservation (FEATURE-004)
 
 
 @dataclass(frozen=True)
@@ -276,3 +279,59 @@ def rechercher(client: httpx2.Client, jeton: str, texte: str, page: int) -> Resu
         raise _inattendue("corps inattendu (statut 200)")
     materiels = [_materiel(element) for element in corps]
     return Resultats(materiels=materiels[:PAR_PAGE], suivants=len(materiels) > PAR_PAGE)
+
+
+# --- FEATURE-004 : réservations (étape 4) ---
+# Les dates saisies sont transmises TELLES QUELLES : le frontend ne les convertit ni ne les juge (AC-13).
+
+
+@dataclass(frozen=True)
+class Periode:
+    debut: date
+    fin: date
+
+
+_REFUS_RESERVATION = {
+    401: Refus.SESSION_REFUSEE,
+    403: Refus.PROPRE_OBJET,
+    404: Refus.INTROUVABLE,
+    409: Refus.CRENEAU_PRIS,
+    422: Refus.DONNEES_INVALIDES,
+}
+
+
+def reserver(client: httpx2.Client, jeton: str, item_id: int, debut: str, fin: str) -> Refus | None:
+    """POST /reservations. None si la réservation est confirmée (201) ; sinon le refus prévu."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    corps = {"item_id": item_id, "start_date": debut, "end_date": fin}
+    reponse = _envoyer(client, "POST", "/reservations", json=corps, headers=_entetes(jeton))
+    if reponse.status_code in _REFUS_RESERVATION:
+        return _REFUS_RESERVATION[reponse.status_code]
+    if reponse.status_code != 201:
+        raise _inattendue(f"statut {reponse.status_code}")
+    return None
+
+
+def lire_periodes(client: httpx2.Client, jeton: str, item_id: int) -> list[Periode] | Refus:
+    """GET /items/{id}/reservations. Périodes réservées à venir ; SESSION_REFUSEE (401) ;
+    INTROUVABLE (404, ou 422 : identifiant que l'API refuse)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "GET", f"/items/{item_id}/reservations", headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code in (404, 422):
+        return Refus.INTROUVABLE
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    try:
+        corps = reponse.json()
+    except ValueError as exc:
+        raise _inattendue("corps non JSON (statut 200)") from exc
+    if not isinstance(corps, list):
+        raise _inattendue("corps inattendu (statut 200)")
+    try:
+        return [Periode(debut=date.fromisoformat(e["start_date"]), fin=date.fromisoformat(e["end_date"])) for e in corps]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _inattendue("corps inattendu (statut 200)") from exc
