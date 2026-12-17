@@ -25,5 +25,6 @@ class Base(DeclarativeBase):
 # Import placé après Base : user.py importe Base depuis ce module.
 from app.models.user import User  # noqa: E402
 from app.models.item import Item  # noqa: E402
+from app.models.reservation import Reservation  # noqa: E402
 
-__all__ = ["Base", "Item", "User"]
+__all__ = ["Base", "Item", "Reservation", "User"]

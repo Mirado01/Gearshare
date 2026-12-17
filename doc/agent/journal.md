@@ -2143,3 +2143,52 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **Q2 :** recherche sensible aux accents, limite acceptée pour le MVP, sans modification du code.
   - Bilan technique et tests acceptés ; ni nouvelle revue complète ni correction secondaire.
 - **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, statut mis à jour ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
+
+## 2026-12-17 — FEATURE-004 « Réserver du matériel sur un créneau » : questions métier, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-004 de bout en bout : analyse, fiche, plan examiné, implémentation sur une branche dédiée, tests des règles de réservation et de disponibilité, documentation, vérification finale proportionnée.
+  - Réutiliser les annonces, la recherche et l'authentification ; éviter conflits de créneaux et doubles réservations ; rien hors périmètre.
+  - S'arrêter seulement pour une décision métier bloquante, risquée, destructive, structurante ou de périmètre ; ni push ni merge.
+- **Branche :** `feature/reserver-materiel`, créée depuis `main` `b70831b` (fusion de FEATURE-003 par l'équipe).
+- **Questions métier posées à l'équipe avant la fiche** (le cadrage initial, § 5, les lui réservait), avec trois options chacune. **Réponses de l'équipe :** créneaux à la journée ; confirmation immédiate ; pas d'annulation (D1 à D3 de la fiche).
+- **Sondes de l'agent :** `zoneinfo` `Europe/Paris` disponible dans l'image ; DDL de `ExcludeConstraint` avec `daterange(..., '[]')` correct.
+- **Fiche et plan :** rédigés par l'agent ; D4 à D9 par délégation. Une page du cours mal citée (§ 2.4 « p. 4 »), corrigée en p. 5 avant le commit.
+- **Critique du `reviewer`** (recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-004-review.md`) : 0 critique, 2 importants, 6 mineurs. Le `reviewer` a sondé la contrainte d'exclusion sur la base de test, dans une transaction annulée.
+  - **I1 :** les tests de l'API auraient dépendu de l'horloge réelle (dates en dur périmées en 2027, échecs vers minuit) ;
+  - **I2 :** la concurrence n'avait pas de test pytest.
+- **Suites :** toutes retenues et intégrées, avec la mention [rF4, …] ; m2 sous forme documentaire.
+
+## 2026-12-17 — FEATURE-004 : implémentation, vérification sur clone, revue de la PR
+
+- **Étapes 1 à 6, tests écrits d'abord** (hashes et résultats : plan, § 7) : backend `258`, `267`, puis `298 passed` ; frontend `250`, puis `265 passed`. Mutations détectées : toute `IntegrityError` traduite en conflit, aujourd'hui refusé, CSRF de la réservation retiré.
+- **Erreurs et écarts de l'agent :**
+  - jeu de données d'un test de service : deux périodes qui se chevauchaient, refusées à juste titre par la contrainte. Test corrigé ;
+  - **étape 4 :** le code du client a été écrit dans la même commande que ses tests, contrairement au « test d'abord ». Phase rouge rejouée ensuite contre le client du commit précédent (erreur de collecte), et écart signalé dans le message de commit ;
+  - oubli de l'import de `date` dans le client, vu avant toute exécution ;
+  - test frontend qui cherchait l'apostrophe non échappée : corrigé avec `markupsafe.escape`.
+- **Vérification sur un clone `gearshare-verif`** (clone local de `85a70d3` ; `.env` de démonstration ; ports 18000 et 18080 ; images reconstruites avec le cache) :
+  - **migrations :** base montée à `0003`, un compte et une annonce insérés ; au démarrage → `0004 (head)`, données présentes, extension `btree_gist` présente. `downgrade 0003` → table absente, annonce intacte ; `upgrade head` → OK ;
+  - **suites dans le clone :** backend `298 passed`, frontend `265 passed` ;
+  - **parcours réel par le frontend :**
+    - recherche « perceuse » → lien vers l'annonce ; réservation J+10..J+12 → 303, puis confirmation et période affichée ;
+    - conflit J+12..J+14 → 409 ; adjacent J+13..J+14 → 303 ;
+    - fin avant début → 422 ; hier → 422 ; sans CSRF → 403 ;
+  - **API :** propre objet → 403 ; sans jeton → 401 ;
+  - **deux réservations simultanées** de deux étudiants sur des jours qui se chevauchent → `201` et `409`, une seule ligne en base ;
+  - frontend → `db` : `gaierror` ; journaux du backend : 0 occurrence des jetons ;
+  - démontage du seul clone après le garde-fou ; `gearshare running(3)` et `gearshare_pgdata` intacts. La pile de travail n'a pas été recréée.
+- **Revue de la PR par le `reviewer`** (une passe, recopiée dans `doc/reviews/PR-FEATURE-004-review.md`) : 0 critique, 0 important, 2 mineurs. Il confirme que les suites de la critique du plan sont traitées.
+  - **m1 :** le test de concurrence ne prouvait pas l'attente de B. Il observe maintenant l'attente de verrou ; relancé 3 fois, 3 succès ;
+  - **m2 :** le statut 404 n'était pas vérifié. Corrigé.
+- **À valider par l'équipe :** décisions D4 à D9 de la fiche (Q1). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-004 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - D4 (pas avant aujourd'hui, date de Paris), D5 (ni durée maximale ni date limite) et D6 (propre objet → 403) validées ;
+  - recherche inchangée, sans filtre par disponibilité ; périodes réservées consultables sur l'annonce, disponibilité vérifiée à la réservation ;
+  - D9 (confirmation par `reservation=confirmee`) validée ;
+  - limites mineures acceptées, dont le message de confirmation sans réservation réelle ;
+  - bilan et tests acceptés, sans nouvelle revue ni correction secondaire.
+- **Écart de numérotation constaté par l'agent :** le « D7 » de l'équipe correspond à D8 de la fiche, et son « D8 » à D7 (avec D8). La correspondance est notée dans le § 10 de la fiche, sans modifier le texte de l'équipe.
+- **Fait par l'agent :** § 10 de la fiche et statut ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.

@@ -82,6 +82,24 @@ def test_migration_0003_aller_retour(engine, base_vide):
     assert "ix_items_owner_id" in {i["name"] for i in inspect(engine).get_indexes("items")}
 
 
+def test_migration_0004_aller_retour(engine, base_vide):
+    """AC-8 (FEATURE-004) : 0004 crée la table reservations ; sa descente la supprime sans toucher items."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "reservations" in inspect(engine).get_table_names()
+    try:
+        # When retour à 0003 (destructif : base de TEST uniquement)
+        command.downgrade(config, "0003")
+        tables = set(inspect(engine).get_table_names())
+        assert "reservations" not in tables and {"items", "users"} <= tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0003"
+            # L'extension reste (la descente ne la supprime pas) : la remontée la retrouve.
+            assert connexion.execute(text("SELECT count(*) FROM pg_extension WHERE extname = 'btree_gist'")).scalar_one() == 1
+    finally:
+        command.upgrade(config, "head")
+    assert "reservations" in inspect(engine).get_table_names()
+
+
 def test_modele_et_migration_concordent(engine):
     """Le modèle (Base.metadata) et le schéma créé par les migrations décrivent la même chose
     (revue du plan, m5) : une migration écrite à la main ne peut pas diverger du modèle."""

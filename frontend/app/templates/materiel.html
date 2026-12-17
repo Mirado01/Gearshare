@@ -4,5 +4,30 @@
   <h2>{{ materiel.titre }}</h2>
   {# Sauts de ligne conservés par CSS : jamais |safe, Markup ni nl2br (revue du plan, m8). #}
   <p style="white-space: pre-line">{{ materiel.description }}</p>
-  <p><a href="/materiel/nouveau">Publier un autre objet</a></p>
+
+  <h3>Périodes déjà réservées</h3>
+  {% if periodes %}
+    <ul>
+    {% for periode in periodes %}
+      <li>du {{ periode.debut.strftime("%d/%m/%Y") }} au {{ periode.fin.strftime("%d/%m/%Y") }}</li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p>Aucune réservation à venir.</p>
+  {% endif %}
+
+  <h3>Réserver</h3>
+  {% if message %}<p role="alert">{{ message }}</p>{% endif %}
+  {# Jours de début et de fin inclus. Aucun min, max ni required : l'API juge les dates (AC-13). #}
+  <form method="post" action="/materiel/{{ materiel.id }}/reservations">
+    <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+    <p>
+      <label for="debut">Du</label>
+      <input type="date" id="debut" name="debut" value="{{ saisie.debut }}">
+      <label for="fin">au (inclus)</label>
+      <input type="date" id="fin" name="fin" value="{{ saisie.fin }}">
+      <button type="submit">Réserver</button>
+    </p>
+  </form>
+  <p><a href="/materiel">Retour à la recherche</a> · <a href="/materiel/nouveau">Publier un autre objet</a></p>
 {% endblock %}

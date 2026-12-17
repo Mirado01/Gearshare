@@ -108,12 +108,28 @@ Les tests du tri insèrent des `created_at` explicites : `now()` vaut l'heure de
 
 Les bornes 100 et 2 000 sont définies une seule fois (`TITRE_LONGUEUR_MAX`, `DESCRIPTION_LONGUEUR_MAX` dans `app/models/item.py`) et reprises par le schéma ; la migration 0003 les recopie en dur, comme toute migration figée.
 
+## Réservations (FEATURE-004)
+
+Parcours et statuts : [user-flows/reserver-du-materiel.md](../user-flows/reserver-du-materiel.md).
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/reservation.py` | table `reservations` : `id`, `item_id` (FK `items`), `borrower_id` (FK `users`, indexé), `start_date`, `end_date` (DATE, jours **inclus**), `created_at` ; tout `NOT NULL`. CHECK `ck_reservations_periode_ordonnee` ; contrainte d'exclusion `excl_reservations_creneau` `(item_id WITH =, daterange(start_date, end_date, '[]') WITH &&)` USING gist, qui exige l'extension `btree_gist` et dont l'index sert aussi la lecture des périodes d'un objet |
+| Repository | `app/repositories/reservations.py` | `creer` dans un point de sauvegarde ; seule la violation de `excl_reservations_creneau` (23P01) devient `CreneauDejaPris` ; `periodes_non_terminees` (`end_date >= jour`, tri par début) |
+| Service | `app/services/reservations.py` | `reserver` : objet absent → `ObjetIntrouvable` ; propriétaire → `PropreObjet` ; début avant aujourd'hui → `DateDansLePasse` ; conflit → `CreneauIndisponible`. `aujourd_hui()` : date à `Europe/Paris` |
+| Dépendance | `app/dependencies.py` | `Aujourdhui` (`get_aujourd_hui`) : la date du jour, fixée par `dependency_overrides` dans les tests de l'API |
+| Router | `app/routers/reservations.py` | `POST /reservations` (201, 403, 404, 409, 422) ; `GET /items/{item_id}/reservations` (`list[PeriodeRead]`, sans emprunteur) |
+| Schémas | `app/schemas/reservations.py` | `ReservationCreate` (`extra="forbid"`, `item_id` 1..2⁶³−1, fin ≥ début) ; `ReservationRead` ; `PeriodeRead` |
+
+**Concurrence :** la contrainte n'est pas différée ; une seconde transaction qui demande un jour déjà pris par une transaction en cours attend sa fin, puis reçoit 23P01 → 409. Vérifié par `test_reservations_simultanees_une_seule_reussit`.
+
 ## Modèles et migrations
 
 - `app/models/__init__.py` : `Base`, avec une convention de nommage des contraintes (`uq_<table>_<colonne>`, `fk_…`, `ck_…`, `pk_<table>`). Les `downgrade()` peuvent ainsi supprimer une contrainte par son nom.
 - `backend/alembic/` : `env.py` cible `Base.metadata` et lit l'URL de la configuration. La migration `0001_baseline` est vide.
 - **`0002_users`** (FEATURE-001, écrite à la main) : crée `users` puis l'index `uq_users_email_lower`. **Son `downgrade()` supprime la table et tous les comptes** : il est destructif. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`. `test_modele_et_migration_concordent` vérifie que le modèle et les migrations décrivent le même schéma.
 - **`0003_items`** (FEATURE-002, écrite à la main) : crée `items`, sa clé étrangère, ses trois CHECK et l'index `ix_items_owner_id`. Elle ne modifie pas `users`. **Son `downgrade()` supprime la table et toutes les annonces** : il n'est exécuté que sur la base de test (`test_migration_0003_aller_retour`) et sur le clone de vérification. `compare_metadata` ne compare pas les CHECK : leurs noms sont vérifiés par `test_noms_des_contraintes_check`.
+- **`0004_reservations`** (FEATURE-004, écrite à la main) : `CREATE EXTENSION IF NOT EXISTS btree_gist`, puis la table `reservations`, ses contraintes et l'index `ix_reservations_borrower_id`. **Son `downgrade()` supprime la table et toutes les réservations** ; il laisse l'extension. Exécuté seulement sur la base de test (`test_migration_0004_aller_retour`) et sur un clone. La définition réelle de la contrainte d'exclusion est vérifiée par `test_definition_de_la_contrainte_d_exclusion`.
 - Les migrations sont appliquées **uniquement au démarrage du serveur** (ADR-004, D7). La procédure de création est dans le runbook.
 
 ## Tests et base de test

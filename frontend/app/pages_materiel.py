@@ -117,19 +117,79 @@ def publier(
 # --- Page de l'annonce (AC-11) ---
 
 
+# --- Page de l'annonce (FEATURE-002, AC-11) et réservation (FEATURE-004, AC-10 à AC-13) ---
+
+MESSAGES_RESERVATION = {
+    Refus.CRENEAU_PRIS: (status.HTTP_409_CONFLICT, "Ce créneau est déjà réservé : choisissez d'autres dates."),
+    Refus.DONNEES_INVALIDES: (status.HTTP_422_UNPROCESSABLE_CONTENT, "Dates invalides : vérifiez-les puis réessayez."),
+    Refus.PROPRE_OBJET: (status.HTTP_403_FORBIDDEN, "Vous ne pouvez pas réserver votre propre objet."),
+}
+CONFIRMATION = "Votre réservation est confirmée."
+
+
+def _afficher_annonce(
+    request: Request, api: httpx2.Client, jeton: str, identifiant: int,
+    statut: int = status.HTTP_200_OK, message: str | None = None, saisie: dict | None = None,
+) -> Response:
+    """Lit l'annonce puis ses périodes réservées et rend la page, formulaire de réservation compris.
+    Utilisée par l'affichage ET après un refus de réservation : une relecture « introuvable » donne la
+    page 404, « session refusée » la connexion ; 503 et 502 suivent le chemin commun (revue du plan, m4)."""
+    materiel = api_client.lire_materiel(api, jeton, identifiant)
+    if materiel is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if materiel is Refus.INTROUVABLE:
+        return _introuvable(request)
+    periodes = api_client.lire_periodes(api, jeton, identifiant)
+    if periodes is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if periodes is Refus.INTROUVABLE:
+        return _introuvable(request)
+    contexte = {"materiel": materiel, "periodes": periodes, "message": message, "saisie": saisie or {"debut": "", "fin": ""}}
+    reponse = _formulaire(request, "materiel.html", contexte, statut)
+    # Annonce réservée aux étudiants connectés : pas de cache (bouton Précédent après déconnexion ; m9).
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
+
+
 @router.get("/materiel/{identifiant}", response_class=HTMLResponse)
-def page_annonce(request: Request, identifiant: str, api: httpx2.Client = Depends(get_api_client)) -> Response:
+def page_annonce(
+    request: Request, identifiant: str, reservation: str = "", api: httpx2.Client = Depends(get_api_client)
+) -> Response:
     if not _IDENTIFIANT.fullmatch(identifiant):
         return _introuvable(request)
     jeton = session.lire_session(request)
     if jeton is None:
         return _vers_la_connexion(effacer=False)
-    resultat = api_client.lire_materiel(api, jeton, int(identifiant))
+    # Message fixe après la redirection d'une réservation réussie (D9 ; limite : il s'affiche aussi
+    # pour qui ouvre ce lien sans avoir réservé, sans rien exposer).
+    message = CONFIRMATION if reservation == "confirmee" else None
+    return _afficher_annonce(request, api, jeton, int(identifiant), message=message)
+
+
+@router.post("/materiel/{identifiant}/reservations", response_class=HTMLResponse)
+def reserver(
+    request: Request,
+    identifiant: str,
+    csrf: str = Form(""),
+    debut: str = Form(""),
+    fin: str = Form(""),
+    api: httpx2.Client = Depends(get_api_client),
+) -> Response:
+    """Réservation (AC-11, AC-12) : CSRF d'abord ; les dates saisies vont telles quelles à l'API, qui
+    juge seule leur validité et la disponibilité (AC-13)."""
+    if not session.csrf_valide(request, csrf):
+        return _refuse_csrf(request)
+    if not _IDENTIFIANT.fullmatch(identifiant):
+        return _introuvable(request)
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    resultat = api_client.reserver(api, jeton, int(identifiant), debut, fin)
+    if resultat is None:
+        return RedirectResponse(f"/materiel/{identifiant}?reservation=confirmee", status_code=status.HTTP_303_SEE_OTHER)
     if resultat is Refus.SESSION_REFUSEE:
         return _vers_la_connexion(effacer=True)
     if resultat is Refus.INTROUVABLE:
         return _introuvable(request)
-    reponse = _templates().TemplateResponse(request, "materiel.html", {"materiel": resultat})
-    # Annonce réservée aux étudiants connectés : pas de cache (bouton Précédent après déconnexion ; m9).
-    reponse.headers["Cache-Control"] = "no-store"
-    return reponse
+    statut, message = MESSAGES_RESERVATION[resultat]
+    return _afficher_annonce(request, api, jeton, int(identifiant), statut, message, {"debut": debut, "fin": fin})
