@@ -33,6 +33,15 @@ Description = Annotated[
     AfterValidator(_sans_nul),
 ]
 
+# Mot-clé de recherche (FEATURE-003) : espaces de bord retirés AVANT la mesure, comme le titre ;
+# 100 caractères au plus (longueur d'un titre) ; NUL refusé, sinon 500 (revue du plan F3, m1 et m2).
+# Vide après retrait des espaces : accepté, et le service n'applique alors aucun filtre (AC-2).
+MotCle = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=TITRE_LONGUEUR_MAX),
+    AfterValidator(_sans_nul),
+]
+
 
 class ItemCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")

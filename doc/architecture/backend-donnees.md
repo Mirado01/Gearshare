@@ -95,6 +95,17 @@ Parcours et statuts : [user-flows/publier-du-materiel.md](../user-flows/publier-
 | Router | `app/routers/items.py` | `POST /items` (201) et `GET /items/{item_id}` (200, 404 `{"detail":"Objet introuvable"}`), tous deux derrière `CompteCourant` (401 sinon). Identifiant de chemin borné à 1..2⁶³−1 (422 au-delà, jamais 500) |
 | Schémas | `app/schemas/items.py` | `ItemCreate` en `extra="forbid"` (un `owner_id` envoyé donne 422) ; titre 1-100 et description 1-2000 caractères **après retrait des espaces de bord**, caractère NUL refusé (sinon `DataError` de psycopg → 500 : revue du plan C1). `ItemRead` : `id`, `owner_id`, `title`, `description`, `created_at` (pas l'e-mail du propriétaire, D4) |
 
+**Recherche (FEATURE-003)** — parcours : [user-flows/rechercher-du-materiel.md](../user-flows/rechercher-du-materiel.md). Aucune migration.
+
+| Couche | Contenu |
+|---|---|
+| Repository `rechercher` | une seule requête : `title` ou `description` `icontains(texte, autoescape=True)` (`ILIKE` avec paramètre lié ; `%` et `_` échappés, donc littéraux), tri `created_at DESC, id DESC` (l'`id` départage deux dates égales : ordre stable entre deux pages), `LIMIT`/`OFFSET` |
+| Service `rechercher` | texte absent ou vide → aucun filtre. Porte la règle D1 : « disponible » = toute annonce publiée, tant que les réservations n'existent pas |
+| Router `GET /items` | `q` (type `MotCle`), `limit` 1-50 (20 par défaut), `offset` 0-10 000 ; `response_model=list[ItemRead]` ; derrière `CompteCourant` ; 200 même pour une liste vide |
+| Schéma `MotCle` | espaces de bord retirés **avant** la mesure, 100 caractères au plus, NUL refusé (sinon 500) |
+
+Les tests du tri insèrent des `created_at` explicites : `now()` vaut l'heure de **début de transaction**, et des objets créés dans une même transaction auraient la même date (revue du plan F3, I1).
+
 Les bornes 100 et 2 000 sont définies une seule fois (`TITRE_LONGUEUR_MAX`, `DESCRIPTION_LONGUEUR_MAX` dans `app/models/item.py`) et reprises par le schéma ; la migration 0003 les recopie en dur, comme toute migration figée.
 
 ## Modèles et migrations

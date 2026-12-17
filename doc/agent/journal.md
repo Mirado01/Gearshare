@@ -2089,3 +2089,57 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Décisions de l'équipe (prompt du 2026-12-17) :** FEATURE-002 validée. D1 confirmée (titre 1-100, description 1-2000, sans catégorie) ; D2 confirmée (annonces réservées aux étudiants connectés) ; D3, D4 et D5 acceptées. Conversion CRLF (m3) reportée, sans correction maintenant. Espaces invisibles et autres limites mineures acceptés et documentés. m5 reporté. Vérifications et revue jugées suffisantes : pas de nouvelle revue complète.
 - **Consigne :** vérifier la consignation dans la fiche et le journal, puis s'arrêter ; pas de modification de code, pas de push ni de merge.
 - **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, avec un renvoi depuis son statut ; cette entrée de journal. Un commit documentaire, puisque la validation de l'équipe doit être tracée dans le dépôt. Aucun code modifié.
+
+## 2026-12-17 — FEATURE-003 « Rechercher du matériel disponible » : démarrage, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-003 de bout en bout : analyse, fiche, plan examiné, implémentation sur une branche dédiée, tests, documentation et journal, vérification finale proportionnée.
+  - Solution simple, réutilisant les annonces de FEATURE-002 et l'authentification existante ; rien hors périmètre.
+  - Décisions courantes et réversibles déléguées ; sollicitation de l'équipe seulement pour une décision bloquante, risquée, destructive, structurante ou de périmètre.
+  - Pas de perfectionnisme, pas de revue complète répétée ; bilan concis à la fin ; ni push ni merge.
+- **État constaté :** `main` = `680aa25` (fusion de `feature/publier-materiel` par l'équipe). Branche `feature/rechercher-materiel` créée depuis ce commit.
+- **Sources :** synthèse du cours p. 5 (§ 2.5 : `/items?disponible=true&limit=20`), p. 7 (`LIMIT/OFFSET`), p. 17 (parcours « Trouver et réserver » : la vérification de disponibilité vient après le choix du créneau), p. 18 (cas limites). Pages vérifiées par `pdftotext` page par page : l'agent avait d'abord écrit « p. 4 » et « p. 17 », corrigés en p. 5 et p. 18.
+- **Sondes de l'agent** (conteneur jetable, sans base) : un validateur sur un paramètre `Query` refuse le NUL en 422 ; `icontains(..., autoescape=True)` échappe `%` et `_`.
+- **Fiche et plan :** rédigés par l'agent. D1 (« disponible » = toute annonce publiée, tant que les réservations n'existent pas) est une **décision métier** prise par délégation, à valider (Q1).
+- **Critique du `reviewer`** : 0 critique, 4 importants, 7 mineurs, recopiés tels quels dans `doc/reviews/PLAN-FEATURE-003-review.md`. Points principaux :
+  - **I1 :** le test d'ordre ne distinguait pas `created_at` de `id`, car `now()` est l'heure de début de transaction ;
+  - **I2 :** la pagination était trop vaguement testée ;
+  - **I3 :** le mot-clé n'était pas encodé dans les liens de pagination (injection de paramètres) ;
+  - **I4 :** D1 est une décision métier, à présenter comme telle.
+- **Suites :** toutes retenues et intégrées dans la fiche et le plan, avec la mention [rF3, …].
+
+## 2026-12-17 — FEATURE-003 : implémentation, vérification sur clone, revue de la PR
+
+- **Étapes 1 à 5, tests écrits d'abord** (hashes et résultats : plan, § 7) :
+  - backend : `221` puis `242 passed` ;
+  - frontend : `208` puis `229 passed` ;
+  - mutations détectées : tri sur `id` seul, tri sur date seule, sans `autoescape`, `MotCle` sans refus du NUL, `MotCle` sans retrait des espaces, lien de pagination sans `urlencode`.
+- **Erreurs de l'agent :**
+  - pages du cours d'abord mal citées (corrigées avant le commit de la fiche, entrée précédente) ;
+  - à l'étape 4, deux tests comptaient aussi le lien `/materiel/nouveau` de la navigation : test corrigé (expression régulière sur `/materiel/<nombre>`), le code n'était pas en cause ;
+  - une commande `SHOW lc_ctype` invalide sur le clone, remplacée par une lecture de `pg_database.datctype`.
+- **Vérification sur un clone `gearshare-verif`** (clone local de `8be61a4` ; `.env` de démonstration ; ports 18000 et 18080) :
+  - trois `healthy`, `0003 (head)` ; locale de la base `en_US.utf8` (fournisseur `c`) ;
+  - suites dans le clone : backend `242 passed`, frontend `229 passed` ;
+  - parcours réel avec 23 annonces :
+    - recherche sans session → 303 `/connexion` ;
+    - page 1 : 20 annonces et le lien `q=&page=2` ; page 2 : 3 annonces et « Résultats précédents » ;
+    - `q=VÉLO` trouve « Vélo de ville » ; `q=velo` → 0 (sensible aux accents, documenté) ;
+    - `q=%` → la seule annonce « Remise 50% » ;
+    - mot-clé sans résultat → message fixe ; mot-clé de 101 caractères → 422 ; `page=abc` → 200 ;
+  - API : sans jeton 401 ; `q` avec NUL 422 ; `limit=51` 422 ; `offset=10000` → `[]` ;
+  - journaux du backend : 0 occurrence du jeton ;
+  - démontage du seul clone, après le même garde-fou ; `gearshare running(3)` et `gearshare_pgdata` intacts. La pile de travail n'a pas été recréée.
+- **Revue de la PR par le `reviewer`** (une seule passe, recopiée dans `doc/reviews/PR-FEATURE-003-review.md`) : 0 critique, 0 important, 3 mineurs. Il confirme dans le code que I1 à I4 et m1 à m7 de la critique du plan sont traitées. Les trois remarques sont corrigées :
+  - traçabilité AC-3 ;
+  - test de la description tronquée ;
+  - journal, statut de la fiche et § 7 du plan. Le `reviewer` avait relu la branche avant ces mises à jour.
+- **Vérification finale :** frontend `230 passed`. Backend inchangé depuis `242 passed`.
+- **À valider par l'équipe :** Q1 (D1, sens de « disponible » : **décision métier**) et Q2 (recherche sensible aux accents). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-003 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - **Q1 :** D1 confirmée. Toute annonce publiée est considérée comme disponible dans FEATURE-003 ; la vérification réelle de disponibilité ira dans FEATURE-004, au choix du créneau.
+  - **Q2 :** recherche sensible aux accents, limite acceptée pour le MVP, sans modification du code.
+  - Bilan technique et tests acceptés ; ni nouvelle revue complète ni correction secondaire.
+- **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, statut mis à jour ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
