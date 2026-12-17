@@ -227,8 +227,52 @@ def lire_materiel(client: httpx2.Client, jeton: str, identifiant: int) -> Materi
         return Refus.INTROUVABLE
     if reponse.status_code != 200:
         raise _inattendue(f"statut {reponse.status_code}")
-    corps = _corps_json(reponse)
+    return _materiel(_corps_json(reponse))
+
+
+def _materiel(corps: object) -> Materiel:
+    """Un ItemRead reçu de l'API → Materiel ; tout autre forme → ReponseInattendue."""
+    if not isinstance(corps, dict):
+        raise _inattendue("corps inattendu (statut 200)")
     ident, titre, description = corps.get("id"), corps.get("title"), corps.get("description")
     if type(ident) is not int or not isinstance(titre, str) or not isinstance(description, str):
         raise _inattendue("corps inattendu (statut 200)")
     return Materiel(id=ident, titre=titre, description=description)
+
+
+# --- FEATURE-003 : recherche d'annonces (étape 3) ---
+
+PAR_PAGE = 20  # annonces affichées par page (présentation, pas une règle métier)
+
+
+@dataclass(frozen=True)
+class Resultats:
+    materiels: list[Materiel]
+    suivants: bool  # au moins une annonce de plus après cette page
+
+
+def rechercher(client: httpx2.Client, jeton: str, texte: str, page: int) -> Resultats | Refus:
+    """GET /items. Demande PAR_PAGE + 1 annonces pour savoir s'il existe une page suivante, sans
+    changer le contrat de l'API (revue du plan, m6). Paramètres passés par `params=` : httpx les
+    encode, un mot-clé contenant & ou # ne peut pas ajouter de paramètre (revue du plan, I3).
+    SESSION_REFUSEE (401, ou cookie mal formé sans appel) ; DONNEES_INVALIDES (422)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    params: dict[str, str | int] = {"limit": PAR_PAGE + 1, "offset": (page - 1) * PAR_PAGE}
+    if texte:
+        params = {"q": texte, **params}
+    reponse = _envoyer(client, "GET", "/items", params=params, headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code == 422:
+        return Refus.DONNEES_INVALIDES
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    try:
+        corps = reponse.json()
+    except ValueError as exc:
+        raise _inattendue("corps non JSON (statut 200)") from exc
+    if not isinstance(corps, list) or len(corps) > PAR_PAGE + 1:
+        raise _inattendue("corps inattendu (statut 200)")
+    materiels = [_materiel(element) for element in corps]
+    return Resultats(materiels=materiels[:PAR_PAGE], suivants=len(materiels) > PAR_PAGE)
