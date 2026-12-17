@@ -2192,3 +2192,26 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - bilan et tests acceptés, sans nouvelle revue ni correction secondaire.
 - **Écart de numérotation constaté par l'agent :** le « D7 » de l'équipe correspond à D8 de la fiche, et son « D8 » à D7 (avec D8). La correspondance est notée dans le § 10 de la fiche, sans modifier le texte de l'équipe.
 - **Fait par l'agent :** § 10 de la fiche et statut ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
+
+## 2026-12-17 — Échecs du backend après la fusion de FEATURE-004 : analyse et correctif `fix/tests-execution-unique`
+
+- **Signalement de l'équipe :** après la fusion et la reconstruction, backend `12 failed, 275 passed, 11 errors` (dont `EmailDejaUtilise`, 401 inattendus, résultats faux) ; frontend `265 passed`.
+- **Analyse, en lecture seule** :
+  - `gearshare_test` vide, à la révision `0004`, sans connexion ouverte ; configuration et garde-fou corrects ;
+  - `conftest.py`, Compose et le code de connexion inchangés par FEATURE-004 ;
+  - suite seule sur `main` : `298 passed` ;
+  - le journal du serveur PostgreSQL montre deux exécutions de la suite qui se chevauchent sur `gearshare_test`, démarrées à 18:31:14 et 18:31:31 (heure de Paris). Leur origine reste inconnue : l'historique des événements Docker de ce moment n'était plus disponible.
+- **Reproduction** (deux suites à 15 s d'intervalle, base de test uniquement) : `19 failed, 268 passed, 11 errors` et `8 failed, 278 passed, 12 errors`, avec les mêmes symptômes ; exécution seule ensuite : `298 passed`.
+- **Cause :** absence d'exclusion entre exécutions. Chaque test vide la base (TRUNCATE … RESTART IDENTITY), donc deux sessions simultanées se détruisent leurs données. Ce n'est ni un état résiduel ni une régression de FEATURE-004 : la limite existe depuis le socle.
+- **Décision de l'équipe :** option B (verrou consultatif PostgreSQL), plutôt que l'option A (consigne seule dans le runbook).
+- **Correctif :**
+  - `backend/tests/execution_unique.py` : `pg_try_advisory_lock` sur une connexion dédiée (NullPool, AUTOCOMMIT) ;
+  - fixture de session `execution_unique`, dont dépend la migration de la base de test : le verrou est pris avant la migration et la connexion est fermée à la fin ;
+  - consigne et ligne de dépannage dans le runbook.
+- **Vérifications réelles, sur la base de test seulement** :
+  - test ciblé `test_une_seconde_connexion_n_obtient_pas_le_verrou` : rouge d'abord (module absent, erreur de collecte) ;
+  - suite seule : `299 passed` ;
+  - seconde exécution lancée pendant la première : arrêt avant tout test (code 4, message affiché), la première termine à `299 passed` ;
+  - exécution tuée par `docker kill` : 0 verrou consultatif restant ; nouvelle exécution : `299 passed` ;
+  - frontend non concerné.
+- **Non fait :** aucune modification de la logique métier, des migrations ni de la configuration de la base de travail ; ni push ni merge.

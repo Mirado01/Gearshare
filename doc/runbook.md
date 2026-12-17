@@ -127,6 +127,7 @@ docker compose run --build --rm backend pytest -v
 - **Un `.env` doit exister** : Compose lit toute la configuration avant de lancer le service.
 - **Ce que fait la suite :** elle remplace `DATABASE_URL` par l'URL de test dans son propre processus, puis migre la base de test jusqu'à `head` avant le premier test. Elle ne touche jamais la base de l'application.
 - **Attendre que la pile soit `healthy`** avant un `run` lancé pendant un `up` : cela évite deux démarrages concurrents.
+- **Une seule exécution des tests du backend à la fois.** Toutes les exécutions partagent la base de test et la vident à chaque test. Deux exécutions simultanées produisaient de faux échecs (`EmailDejaUtilise`, 401 inattendus) : constaté le 2026-12-17. La suite prend donc un verrou PostgreSQL au démarrage (`pg_try_advisory_lock`) et le garde jusqu'à la fin. Une seconde exécution s'arrête aussitôt avec le message `Une autre exécution des tests utilise déjà la base de test…` (code 4) : attendez la fin de la première, puis relancez. PostgreSQL libère le verrou même si l'exécution est interrompue ou tuée.
 - **Réglage de pytest :** `backend/pytest.ini` contient `filterwarnings = error`, donc **tout avertissement fait échouer la suite**. C'est volontaire, pour repérer tôt une dépréciation. En cas de blocage par une bibliothèque tierce, ajoutez une exception ciblée et commentée, jamais une désactivation globale.
 
 ### Tests du frontend (S4)
@@ -354,6 +355,7 @@ curl -s -w ' %{http_code}\n' -G -H "Authorization: Bearer $JETON" --data-urlenco
 | `unknown command: docker compose` | Compose v2 absent | Installer le paquet `docker-compose-v2` (Ubuntu) ou Docker Desktop. |
 | `required variable POSTGRES_USER is missing` | `.env` absent | `cp .env.example .env` |
 | `port is already allocated` | 8000 ou 8080 déjà pris | Changer `BACKEND_PORT` ou `FRONTEND_PORT` dans `.env`. |
+| `Une autre exécution des tests utilise déjà la base de test` | Une autre suite backend tourne (autre terminal, éditeur) | Attendre sa fin, puis relancer : jamais deux exécutions à la fois. |
 | Le backend reste en `Created` | La base n'est pas encore saine | Attendre, ou lire `docker compose logs db`. |
 | Le backend reste en `starting` ou passe `unhealthy` | `/health` ne répond pas | `docker compose logs backend`, puis `docker inspect ... .State.Health` (voir ci-dessus). |
 | `/health` répond 503 `{"status":"degraded","database":"unavailable"}` et le backend est `unhealthy` | La base est arrêtée ou injoignable (comportement voulu, S3b-D6) | `docker compose ps db`, `docker compose logs db`, puis `docker compose start db`. Le backend redevient sain sans redémarrage. |

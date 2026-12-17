@@ -15,6 +15,7 @@ from tests.db_guard import (
     memoriser_url_application,
     url_application_originale,
 )
+from tests.execution_unique import MESSAGE_VERROU_PRIS, prendre_le_verrou
 
 # Nom fixe, choisi par nous (jamais une entrée utilisateur) : la concaténation SQL ci-dessous est sûre.
 TABLE_TEMOIN = "temoin_transaction"
@@ -50,9 +51,33 @@ def pytest_configure(config):
     os.environ.pop("JWT_EXPIRE_MINUTES", None)
 
 
+@pytest.fixture(scope="session")
+def execution_unique():
+    """Une seule exécution des tests à la fois sur la base de test (fix/tests-execution-unique).
+
+    Verrou consultatif PostgreSQL pris AVANT la migration et gardé jusqu'à la fin de la session ;
+    si une autre exécution le détient, celle-ci s'arrête aussitôt avec un message explicite.
+    """
+    url_test = os.environ["TEST_DATABASE_URL"]
+    try:
+        connexion = prendre_le_verrou(url_test)
+    except OperationalError:
+        pytest.exit(
+            f"Base de test « {make_url(url_test).database} » injoignable ou absente. "
+            "Elle est créée au premier démarrage d'un volume neuf : voir doc/runbook.md.",
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
+    if connexion is None:
+        pytest.exit(MESSAGE_VERROU_PRIS, returncode=pytest.ExitCode.USAGE_ERROR)
+    try:
+        yield connexion
+    finally:
+        connexion.close()  # libère le verrou (session PostgreSQL fermée)
+
+
 @pytest.fixture(scope="session", autouse=True)
-def base_de_test_migree():
-    """Migre la base de test jusqu'à la tête avant le premier test (AC-10)."""
+def base_de_test_migree(execution_unique):
+    """Migre la base de test jusqu'à la tête avant le premier test (AC-10), verrou déjà pris."""
     from tests.alembic_helpers import alembic_config_pour
 
     url_test = os.environ["TEST_DATABASE_URL"]
