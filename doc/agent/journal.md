@@ -1468,3 +1468,32 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - Le 503 n'a pas été provoqué sur la pile (il faudrait arrêter la base de travail) : il est couvert par les tests.
 - **Écarts au plan :** notés au § 9 du plan.
 - **Non fait :** étape 3b non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 3b (`get_current_user` et `GET /users/me`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 3a validée ; démarrer l'étape 3b avec les tests avant le code. Couvrir l'absence de jeton, le jeton invalide ou expiré, l'utilisateur inexistant et AC-16 ; ne jamais révéler le haché. STOP après l'étape ; pas de frontend ; aucun push ni merge.
+- **Décision de l'équipe :** la proposition de l'agent est validée. Toute vérification réelle qui crée, modifie ou supprime des données se fait sur le clone `gearshare-verif`, jamais sur la base de travail.
+- **Tests écrits d'abord :**
+  - `tests/test_api_profil.py`, 17 cas : profils de A et de B ; quatre en-têtes sans jeton valide ; dix jetons refusés ou sujets invalides (expiré, altéré, autre clé, malformé, compte inexistant, `abc`, `+1`, `１`, `0`, 2^63) ; compte supprimé ; base injoignable → 503 ;
+  - `conftest.py` : fixtures `jeton` et `base_injoignable`, cette dernière déplacée depuis `test_api_erreurs.py`.
+- **Rouge :** `17 failed, 136 passed` (route absente) ; les tests existants restent verts après le déplacement de la fixture.
+- **Code :**
+  - `app/dependencies.py` : `get_current_user` (`HTTPBearer(auto_error=False)` ; `decode_access_token` de S5 ; sujet `[1-9][0-9]{0,18}` borné à BIGINT ; compte lu par le service) et l'alias `CompteCourant`. Tous les refus donnent le même 401 avec `WWW-Authenticate: Bearer` ;
+  - `app/routers/users.py` : `GET /users/me`, qui renvoie `UserRead` (`id`, `email`).
+- **Vert :** `153 passed in 18.17s`, couverture 99 % (`dependencies.py` et `routers/users.py` à 100 %) ; frontend `35 passed`.
+- **Mutations** (copies jetables de `app/`) :
+  - `int()` permissif au lieu de l'expression régulière : 3 failed (`+1`, `１`, 2^63, qui donne un `DataError` « bigint out of range », donc 500) ;
+  - sans borne BIGINT : 1 ; compte absent non vérifié : 2 ; sans `WWW-Authenticate` : 15 ; `InvalidAccessToken` non interceptée : 4 ;
+  - « renvoyer l'objet du modèle » : 0 failed. Variante **équivalente**, puisque `response_model` filtre la réponse ; notée comme telle.
+- **Commit du code :** `aa4e8d5`.
+- **Vérification sur le clone `gearshare-verif`** (hash `aa4e8d5` ; `.env` copié de `.env.example` ; ports 18000/18080 ; toutes les commandes en `-p gearshare-verif`) :
+  - trois `healthy`, `0002 (head)` ; backend `153 passed`, frontend `35 passed` ;
+  - `POST /users` → 201 ; `GET /users/me` avec le jeton → 200 `{"id":1,"email":"verif-3b@exemple.org"}` ;
+  - sans jeton → 401 avec `www-authenticate: Bearer` ; jeton altéré → 401 ;
+  - jeton expiré (fabriqué dans le conteneur de vérification avec la clé de démonstration) → 401 ;
+  - compte supprimé dans la base **de vérification** → 401 ;
+  - base de vérification arrêtée (`stop db`) : `GET /users/me`, `POST /users` et `POST /auth/login` → 503 `{"detail":"Service indisponible"}`. Journaux du backend : seulement les trois lignes fixes `base_indisponible : … (GET /users/me)`, etc., sans traceback ni adresse de base ;
+  - `down -v --rmi local` du seul projet `gearshare-verif` ; `docker compose ls` → `gearshare running(3)` ; `gearshare_pgdata` intact.
+- **Pile de travail :** conteneurs reconstruits par `up --build -d --wait`, sans aucune opération sur les données : trois `healthy`, `/health` 200, `GET /users/me` sans jeton → 401, `0002 (head)`.
+- **Écarts au plan :** notés au § 9 (tests ajoutés, fixture déplacée, mutation équivalente, deux commits pour l'étape).
+- **Non fait :** étapes frontend non commencées ; aucun push ni merge. STOP.

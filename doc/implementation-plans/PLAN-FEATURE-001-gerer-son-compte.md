@@ -277,7 +277,7 @@ Aucune ligne sans test.
 
 | Étape | Commit | Vérification réelle |
 |---|---|---|
-| 3a — inscription et connexion | commit de cette étape (voir `git log`) | rouge `29 failed, 107 passed`, puis `136 passed` ; 10 mutations détectées ; `pip check` sans erreur ; `curl` sur la pile : 201, 409, 422 sans la saisie, 200, 401 + `WWW-Authenticate` |
+| 3a — inscription et connexion | `661f2d7` | rouge `29 failed, 107 passed`, puis `136 passed` ; 10 mutations détectées ; `pip check` sans erreur ; `curl` sur la pile : 201, 409, 422 sans la saisie, 200, 401 + `WWW-Authenticate` |
 
 **Écarts à l'étape 3a :**
 - **gestionnaires d'erreurs** dans un module `app/errors.py` (fonction `installer(app)`, appelée par `app/main.py`), et non directement dans `main.py` ;
@@ -286,3 +286,15 @@ Aucune ligne sans test.
 - **cas de 422 commun aux deux routes** : un mot de passe de 129 caractères, et non un mot de passe trop court. Un mot de passe de 7 caractères est valide à la connexion (T6) ;
 - **vérification par `curl` sur la pile de travail** : un compte de test (`verif-3a@exemple.org`) a été créé dans la base de travail, puis supprimé (cette seule ligne). Pour les étapes suivantes, l'agent propose de faire ces vérifications sur le clone `gearshare-verif` ;
 - le cas « base injoignable » n'a pas été vérifié sur la pile, pour ne pas arrêter la base de travail : il est couvert par les tests.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 3b — `get_current_user` et profil | `aa4e8d5` (code et tests), puis commit de documentation | rouge `17 failed, 136 passed`, puis `153 passed`, couverture 99 % (`dependencies.py` 100 %) ; 5 mutations sur 6 détectées (la 6ᵉ est équivalente) ; frontend `35 passed` ; **clone `gearshare-verif` de `aa4e8d5`** : trois `healthy`, `0002 (head)`, suites 153 et 35, `curl` 201 / 200 / 401 ×4 / 503 ×3, projet supprimé, projet de travail intact |
+
+**Décision de l'équipe du 2026-12-17 (après l'étape 3a) :** toute vérification réelle qui crée, modifie ou supprime des données se fait sur le clone `gearshare-verif`, jamais sur la base de travail.
+
+**Écarts à l'étape 3b :**
+- **tests ajoutés**, non prévus : cas `sub_zero` et `bearer_sans_espace`, et `test_profil_compte_supprime_renvoie_401` (le plan rangeait « compte supprimé » dans le test paramétré ; il est séparé, car il supprime une ligne existante) ;
+- la fixture `base_injoignable` est déplacée de `test_api_erreurs.py` vers `conftest.py`, pour servir aussi au test du profil ;
+- **mutation équivalente** : renvoyer l'objet du modèle au lieu de `UserRead.model_validate(...)` ne change rien, puisque `response_model=UserRead` filtre la réponse. Aucun test ne peut la détecter, et ce n'est pas un défaut. L'exposition du haché par le schéma reste détectée (étape 3a) ;
+- **deux commits pour l'étape** : le code et les tests (`aa4e8d5`), puis la documentation. La vérification sur un clone exige un code déjà commité.
