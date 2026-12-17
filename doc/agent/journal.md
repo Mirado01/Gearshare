@@ -1997,3 +1997,33 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - base de test : 0 compte, 0 connexion restante.
 - **Limites consignées dans ADR-004 :** erreur de configuration → 503 ; dépendance à la version de psycopg ; 25P03 → 500 ; verrou mortel et sérialisation → 500.
 - Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : revue ciblée des trois derniers commits, puis corrections I1 et I2, STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** revue ciblée de `3794954`, `33fb2c7` et `47890a2`, comparée à la revue de la PR. Aucune modification ; avis final.
+  - **Revue faite par l'agent lui-même**, en lecture seule, présentée comme telle (pas le sous-agent `reviewer`).
+  - **Résultat :** aucun bloquant ; I1 (affirmation fausse : « les tests de base injoignable signaleraient une évolution de psycopg ») ; I2 (`hide_parameters=False` : la trace d'une 500 relancée peut contenir l'e-mail et le haché, vérifié sur le texte d'une erreur SQLAlchemy) ; 3 suggestions mineures.
+  - **Avis :** prête après I1, et I2 corrigé ou accepté.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** I1 et I2 autorisés.
+  - Tests d'abord, sur la base de test uniquement.
+  - Pour I1 : vérifier d'abord le SQLSTATE réellement exposé, et s'arrêter si le cas n'est pas reproduit.
+  - Corriger les affirmations ; commits séparés ; mineurs non traités ; STOP.
+- **Vérification préalable d'I1,** sur le serveur de test : une base absente donne `OperationalError`, `sqlstate=None`, `diag=None`, `invalidated=False`, `est_indisponibilite=True`, avec un vrai message `FATAL` du serveur. Le cas est reproduit.
+  - `pgconn` est présent aussi pour le port fermé : il ne permet pas de distinguer les deux cas. Le test prouve donc l'origine serveur autrement : la vraie base répond à la même adresse.
+- **Tests d'abord.**
+  - **Erreur de l'agent :** la première version du test I2 a bloqué la suite plus de 6 min. `pg_stat_activity` était lue dans une seule transaction, dont l'instantané est figé, si bien que l'`INSERT` en attente n'était jamais vu (constaté en lecture seule sur la base de test : `Lock`/`transactionid`).
+  - Seul le conteneur de test lancé par l'agent a été arrêté (`docker stop`). Il restait ensuite 0 connexion et 0 compte sur la base de test.
+  - Correction : `rollback()` du thread entre deux lectures, et un garde-fou qui coupe la transaction concurrente au bout de 5 s.
+  - **Phase rouge réelle :** `1 failed, 174 passed`. La trace contenait l'e-mail et le haché argon2 complet d'un compte de test. Le test I1 passait déjà, ce qui est normal pour un témoin.
+- **Corrections :** `eb05275` (code et tests) ; `876d0a7` (ADR-004, `backend-donnees.md`, rapport).
+  - L'affirmation fausse figurait dans `db.py`, ADR-004 et le rapport de revue. Le journal ne la contenait pas : l'entrée précédente dit seulement « dépendance à la version de psycopg » (vérifié par `grep`).
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - sans `hide_parameters` : `1 failed` ;
+  - refus sans SQLSTATE non reconnu, restreint au test témoin : `1 failed`, avec la sortie `FATAL: database "gearshare_absente_test" does not exist`.
+- **Vérifications finales réelles :**
+  - backend `175 passed in 16.09s`, frontend `151 passed in 0.96s` ;
+  - `db.py` et `errors.py` couverts à 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion, aucune base `*_absente_test` ;
+  - aucun conteneur `-run-` restant.
+- Les suggestions mineures ne sont pas traitées, conformément à la consigne. Aucun push ni merge. STOP : validation finale par l'équipe.

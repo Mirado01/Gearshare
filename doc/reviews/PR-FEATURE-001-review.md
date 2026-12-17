@@ -382,3 +382,49 @@ Les tests du pool épuisé et de la `TimeoutError` de Python sont conservés. La
 - la règle dépend de la version de psycopg. *Corrigé le 2026-12-17 (revue ciblée, I1) : il était écrit « les tests de base injoignable le signaleraient », ce qui était faux, puisqu'ils visent un port fermé. Le test témoin `test_refus_du_serveur_a_la_connexion_renvoie_503` le signale désormais (voir le complément ci-dessous) ;*
 - `idle_in_transaction_session_timeout` (non utilisé) donnerait 500 ;
 - verrou mortel et sérialisation → 500, à revoir avec les réservations.
+
+## Revue ciblée des commits `3794954`, `33fb2c7` et `47890a2`, puis corrections (2026-12-17)
+
+**Nature :**
+- revue faite par l'agent principal lui-même, en lecture seule. Ce n'est **ni** une critique indépendante du sous-agent `reviewer`, **ni** une revue par un pair ;
+- résultat : aucun problème bloquant, deux problèmes importants (I1, I2) et trois suggestions mineures, que l'équipe a choisi de ne pas traiter ;
+- l'équipe a autorisé la correction d'I1 et d'I2.
+
+**I1 — Filet de sécurité annoncé mais inexistant.**
+- **Constat :** `db.py`, ADR-004 et ce rapport affirmaient que « les tests de base injoignable » signaleraient une évolution de psycopg qui exposerait le SQLSTATE du serveur à la connexion. C'était faux, puisque ces tests visent un port fermé, où il n'y a pas de serveur.
+- **Correction :** test témoin `test_refus_du_serveur_a_la_connexion_renvoie_503`.
+  - Il se connecte à une base absente sur le serveur de **test**. Le cas reproduit est bien celui du diagnostic : refus envoyé par le serveur (FATAL 3D000), exposé sans SQLSTATE et sans invalidation par psycopg 3.3.10.
+  - Pour prouver que l'erreur vient du serveur sans analyser de message, le test vérifie que la vraie base répond au même hôte, au même port et avec les mêmes identifiants.
+  - Il ne fait aucune écriture et ne crée aucune base.
+- **Affirmations corrigées**, avec une mention : docstring de `db.py`, ADR-004 et ce rapport. Le journal ne contenait pas cette affirmation (vérifié par `grep`).
+- **Pas de phase rouge possible.** Le comportement actuel est correct, et le test sert de témoin. Sa sensibilité est prouvée par une mutation : un refus sans SQLSTATE qui n'est plus reconnu donne `1 failed`.
+
+**I2 — Paramètres SQL dans la trace d'une 500.**
+- **Constat :**
+  - depuis `3794954`, les `OperationalError` qui ne sont pas des indisponibilités donnent des 500, dont la trace est journalisée par le serveur ;
+  - `hide_parameters` valait `False` ;
+  - **phase rouge réelle :** la trace d'un vrai `INSERT` d'inscription annulé contenait l'e-mail et le haché argon2 complet.
+- **Correction :** `hide_parameters=True` dans `creer_engine`.
+  - Le test utilise le service et le dépôt réels. Une transaction concurrente insère la même adresse sans valider, ce qui met l'`INSERT` en attente, puis un thread l'annule avec `pg_cancel_backend`.
+  - Le test vérifie que la trace ne contient ni l'e-mail, ni `$argon2`, ni le mot de passe, et qu'elle porte la mention « SQL parameters hidden ».
+- **Mutation :** retrait de `hide_parameters` → `1 failed`.
+
+**Erreur de l'agent pendant la correction :**
+- **Symptôme :** la première version du test I2 a bloqué la suite pendant plus de 6 minutes. Le thread interrogeait `pg_stat_activity` toujours dans la même transaction, dont l'instantané est figé : il ne voyait jamais l'`INSERT` en attente.
+- **Diagnostic,** en lecture seule sur la base de test : l'`INSERT` était bien en attente (`Lock`/`transactionid`).
+- **Correction :**
+  - le seul conteneur de test lancé par l'agent a été arrêté ;
+  - le thread termine désormais sa transaction entre deux lectures ;
+  - un garde-fou a été ajouté : si l'`INSERT` n'est pas vu en 5 s, la transaction concurrente est coupée, et le test échoue au lieu de bloquer.
+
+| Commit | Contenu |
+|---|---|
+| `eb05275` | Code et tests : `hide_parameters=True`, test témoin du refus du serveur, docstring de `est_indisponibilite` |
+| `876d0a7` | Documentation : ADR-004 (affirmation corrigée, paramètres masqués), `backend-donnees.md`, correction dans ce rapport |
+
+**Résultats :**
+- backend `175 passed`, frontend `151 passed` ;
+- `db.py` et `errors.py` couverts à 100 % ;
+- base de travail inchangée : `0002`, 0 compte, séquence à 2 ;
+- base de test : 0 compte, 0 connexion restante, aucune base `*_absente_test` créée.
+- **Classification et réponses HTTP : inchangées.**
