@@ -2027,3 +2027,22 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - base de test : 0 compte, 0 connexion, aucune base `*_absente_test` ;
   - aucun conteneur `-run-` restant.
 - Les suggestions mineures ne sont pas traitées, conformément à la consigne. Aucun push ni merge. STOP : validation finale par l'équipe.
+
+## 2026-12-17 — FEATURE-002 « Publier du matériel » : démarrage, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-002 de bout en bout, en autonomie : analyse, fiche, plan, revue du plan par le `reviewer`, implémentation TDD, migrations, documentation, revue finale et vérifications.
+  - Limites : s'arrêter pour toute décision structurelle non couverte, toute opération destructive sur des données non jetables, tout hors-périmètre, ainsi qu'à la livraison.
+  - Ni push ni merge ; branche dédiée.
+- **État constaté :** `feature/comptes` a été fusionnée dans `main` par l'équipe (`6971c00`, « Merge branch 'feature/comptes' »). La branche `feature/publier-materiel` est créée depuis `6971c00`.
+- **Sources relues :**
+  - synthèse du cours : p. 5 (`/items`, `ItemCreate`, `ItemRead`), p. 8-9 (table `items`, `owner_id`), et p. 17 (parcours « Publier un objet » ; édition, photos et catégories présentées comme « pistes », pas comme exigences) ;
+  - code de FEATURE-001 (backend et frontend) ;
+  - fiche et plan de FEATURE-001.
+- **Fiche et plan :** rédigés par l'agent. Décisions D1 à D5 prises par délégation, réversibles et à relire (champs, visibilité réservée aux étudiants connectés, `extra="forbid"`, `owner_id` exposé sans l'e-mail, URL).
+- **Critique du `reviewer` :** « à corriger avant l'implémentation, sans refonte ». 1 critique, 3 importants, 10 mineurs, vérifiés par des sondes :
+  - **C1 :** un caractère NUL dans le titre donne une 500 (`DataError`) ;
+  - **I1 :** `btrim` ne retire que l'espace U+0020, donc un titre fait d'une tabulation et d'un saut de ligne passe la contrainte CHECK ;
+  - **I2 :** un identifiant de 19 chiffres au-delà de BIGINT donne la page 502 côté frontend ;
+  - **I3 :** la validation de la session sur le formulaire n'était pas prévue.
+  - **Erreur de l'agent relevée (m10) :** l'en-tête du plan annonçait déjà des remarques « intégrées » alors que la revue n'existait pas encore. C'est corrigé.
+- **Suites :** les 14 remarques sont retenues et intégrées dans la fiche et le plan, avec la mention [rF2, …]. La critique est recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-002-review.md`.
