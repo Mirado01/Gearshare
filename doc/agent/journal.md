@@ -1924,3 +1924,41 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - base de travail en lecture seule : `0002`, 0 compte, séquence à 2.
 - **Rapport de revue :** section « Suites données » ajoutée à `doc/reviews/PR-FEATURE-001-review.md`.
 - **Point ouvert :** m3 (pas de test automatique des inscriptions simultanées), reporté par l'équipe. Aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : pool de connexions épuisé (diagnostic puis correction), STOP
+
+- **Demande 1 (prompt de l'équipe, résumé fidèle) :** l'équipe valide les corrections de la revue, sauf un point à examiner : l'épuisement du pool, signalé par l'agent dans m5, donne 500, alors que `CLAUDE.md` prévoit 503.
+  - Travail demandé : identifier l'exception, vérifier qu'on peut la distinguer, proposer un traitement 503 sans masquer les erreurs de programmation.
+  - Consignes : ne pas toucher à la base de travail, ne rien modifier, aucun commit, STOP après la proposition.
+- **Diagnostic réel**, avec une sonde jetable du scratchpad passée par le garde-fou des tests, sur `gearshare_test`, avec un pool de 1 connexion occupée et 1 s d'attente :
+  - `POST /auth/login` → 500, `GET /health` → 500 ; après libération, 401 ;
+  - exception `sqlalchemy.exc.TimeoutError`, dont les classes parentes sont `SQLAlchemyError` et `Exception` (ni `OperationalError`, ni `DBAPIError`) ;
+  - dans SQLAlchemy 2.0.59, elle n'est levée que dans `pool/impl.py:167` ;
+  - réglages réels du moteur : ceux par défaut (5 connexions, plus 10 en dépassement, 30 s d'attente).
+- **Propositions de l'agent :**
+  - (a) un gestionnaire 503 dédié ;
+  - (b) le même traitement dans `database_is_reachable`, pour garder le contrat 503 de `/health` ;
+  - (c) documenter la limite sans rien changer, non recommandé.
+  - Pièges signalés : la `TimeoutError` homonyme de Python, et une interception globale de `SQLAlchemyError`, qui masquerait `ProgrammingError`.
+- **Demande 2 (prompt de l'équipe, résumé fidèle) :** (a) et (b) autorisés.
+  - Tests d'abord, avec un vrai pool épuisé sur la base de test uniquement.
+  - Vérifier : le 503 et son corps, l'absence de détails internes, la ligne de journal dédiée, le contrat de `/health`, qu'une `TimeoutError` Python reste une 500, et la mutation qui supprime le gestionnaire.
+  - Mettre à jour la documentation, le runbook, le rapport et le journal. Commits séparés. STOP.
+- **Tests d'abord :** fixture `pool_epuise` (`conftest.py`), deux tests et un cas ajouté (`timeout_python_ordinaire`). Phase rouge réelle : `3 failed, 166 passed`. Le cas Python passait déjà, ce qui est attendu.
+- **Correction** (`8d20b14`) : gestionnaire `pool_epuise` dans `errors.py`, et `except (OperationalError, PoolEpuise)` dans `repositories/health.py`. Les autres gestionnaires sont inchangés.
+- **Mutations**, dans des copies jetables supprimées ensuite :
+  - gestionnaire retiré : `2 failed` ;
+  - `TimeoutError` de Python interceptée : `3 failed` ;
+  - `/health` sans (b) : `1 failed` ;
+  - toutes détectées.
+- **Documentation** (`5126fab`) : `backend-donnees.md`, runbook (nouveau symptôme), note de suite dans ADR-004.
+- **Erreur de l'agent découverte :**
+  - ADR-004 portait depuis S3b une réserve explicite, « à trancher dans le plan de F1 », sur ce point et sur l'étendue d'`OperationalError` ;
+  - le plan de F1 ne l'a pas reprise, et l'agent ne l'a pas relevée avant que la revue m5 ne conduise au même constat ;
+  - l'étendue d'`OperationalError` reste une décision ouverte pour l'équipe ; l'agent ne l'a pas tranchée.
+- **Vérifications finales réelles :**
+  - backend `169 passed in 42.11s`, frontend `151 passed in 3.00s` ;
+  - couverture d'`errors.py` et de `repositories/health.py` : 100 % ;
+  - base de travail en lecture seule : `0002`, 0 compte, séquence à 2 ;
+  - base de test : 0 compte, 0 connexion restée ouverte.
+- Aucun push ni merge. STOP.

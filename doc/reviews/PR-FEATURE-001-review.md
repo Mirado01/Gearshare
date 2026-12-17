@@ -285,3 +285,50 @@ Les tests ont été écrits avant le code. Un commit par point, sauf m6 et m7, q
 - `pip check` : aucune dépendance cassée ; aucune nouvelle dépendance.
 
 **Base de travail :** jamais utilisée pour ces tests. Contrôle en lecture seule après la passe : `0002`, 0 compte, séquence à 2.
+
+## Complément : pool de connexions épuisé (2026-12-17)
+
+**Origine :**
+- en corrigeant m5, l'agent a constaté que l'épuisement du pool donnait 500, ce que `CLAUDE.md` interdit pour une dépendance indisponible ;
+- l'équipe a demandé un diagnostic, puis autorisé la correction (a), un gestionnaire 503, et le complément (b), le contrat de `/health`.
+
+**Diagnostic réel**, sur `gearshare_test` uniquement, avec un pool réduit à 1 connexion occupée et 1 s d'attente :
+- `POST /auth/login` → 500 et `GET /health` → 500 ; après libération de la connexion, `POST /auth/login` → 401 ;
+- exception : `sqlalchemy.exc.TimeoutError`, « QueuePool limit … connection timed out » ;
+- ses classes parentes sont `SQLAlchemyError` et `Exception` : ce n'est ni une `OperationalError`, ni une `DBAPIError` ;
+- dans SQLAlchemy 2.0.59, elle n'est levée qu'à un seul endroit : `pool/impl.py:167`.
+
+**Correction :**
+
+| Commit | Contenu |
+|---|---|
+| `8d20b14` | **Code et tests.** `errors.py` : gestionnaire `pool_epuise`, 503 `{"detail":"Service indisponible"}`, ligne de journal fixe `pool_epuise : …`. L'import est explicite (`sqlalchemy.exc.TimeoutError as PoolEpuise`) ; ni `SQLAlchemyError` ni la `TimeoutError` de Python ne sont interceptées. `repositories/health.py` : `except (OperationalError, PoolEpuise)`, si bien que `/health` garde son 503 `{"status":"degraded","database":"unavailable"}`. Fixture `pool_epuise` : vrai pool épuisé sur la base de test, URL reprise de l'`engine` déjà passé au garde-fou |
+| `5126fab` | `backend-donnees.md`, runbook, note de suite dans ADR-004 |
+
+**Tests écrits d'abord.** Phase rouge réelle : `3 failed, 166 passed`, toutes les erreurs étant de vraies `sqlalchemy.exc.TimeoutError`. Les tests ajoutés :
+- `test_pool_epuise_renvoie_503`, pour l'inscription et la connexion. Il vérifie :
+  - le statut 503 et le corps fixe ;
+  - qu'aucun de ces éléments n'apparaît dans la réponse ni dans le journal : « QueuePool », « timed out », URL, nom ou mot de passe de la base, mot de passe saisi, e-mail ;
+  - la présence de `pool_epuise` et l'absence de `base_indisponible` dans le journal ;
+- `test_health_pool_epuise_retourne_503_au_contrat` ;
+- un cas `timeout_python_ordinaire` ajouté à `test_erreur_de_programmation_reste_une_500`, qui reste une 500.
+
+**Mutations**, dans des copies jetables :
+
+| Mutation | Résultat |
+|---|---|
+| Gestionnaire retiré (demandée par l'équipe) | `2 failed, 167 passed`, détectée |
+| `PoolEpuise` remplacé par la `TimeoutError` de Python | `3 failed, 166 passed`, détectée, y compris par le cas `timeout_python_ordinaire` |
+| `/health` sans le complément (b) | `1 failed, 168 passed`, détectée : le corps générique `{"detail": …}` ne respecte pas le contrat |
+
+**Après la correction :**
+- backend `169 passed`, frontend `151 passed` ;
+- couverture : `errors.py` et `repositories/health.py` à 100 % ;
+- base de travail inchangée, en lecture seule : `0002`, 0 compte, séquence à 2 ;
+- aucune connexion restée ouverte sur la base de test.
+
+**Écart relevé :**
+- ADR-004 portait depuis S3b une réserve « à trancher dans le plan de F1 » sur ce point et sur l'étendue d'`OperationalError`. Le plan de F1 ne l'a pas reprise : c'est un oubli de l'agent.
+- Une note de suite est ajoutée à ADR-004 :
+  - le pool est tranché ;
+  - **l'étendue d'`OperationalError` (verrous mortels, annulations → 503) reste une décision ouverte pour l'équipe.**
