@@ -20,8 +20,8 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
-8. [`architecture/`](architecture/) : [les trois services, leurs responsabilités et leurs réseaux](architecture/architecture.md) ; [backend : couches, comptes, accès aux données et migrations](architecture/backend-donnees.md).
-9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, connexion, profil, déconnexion, erreurs, matrice d'autorisation).
+8. [`architecture/`](architecture/) : [les trois services, leurs responsabilités et leurs réseaux](architecture/architecture.md) ; [backend : couches, comptes, objets, accès aux données et migrations](architecture/backend-donnees.md).
+9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, connexion, profil, déconnexion, erreurs, matrice d'autorisation) ; [publier du matériel](user-flows/publier-du-materiel.md) (publication, annonce, erreurs, matrice d'autorisation).
 10. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
 
 ## À venir

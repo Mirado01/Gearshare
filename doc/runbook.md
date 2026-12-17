@@ -107,7 +107,7 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "sel
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
 docker port $(docker compose ps -q db)                                # sortie vide : base non publiée
 docker compose logs -f backend                                        # journaux d'un service
-docker compose exec backend alembic current                           # révision appliquée : 0002 (head)
+docker compose exec backend alembic current                           # révision appliquée : 0003 (head)
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -l'            # bases : gearshare et gearshare_test
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'   # tables de l'application
 ```
@@ -218,6 +218,7 @@ docker compose exec backend alembic current
 - **Retour arrière :** chaque migration a un `downgrade()` réel. `test_migrations_aller_retour` défait toutes les migrations sur la base de test, vérifie qu'il ne reste aucune table, puis les réapplique.
 - **Relecture :** sur `main`, une migration est relue dans la PR avant le merge. Sur le poste, elle est appliquée à la base locale dès le prochain démarrage du serveur.
 - **`0002_users` (FEATURE-001) :** crée la table `users` et l'index unique `uq_users_email_lower` (e-mail sans casse). Elle s'applique toute seule au démarrage du backend. **Son `downgrade` (`alembic downgrade 0001`) supprime la table et tous les comptes** : ne jamais le lancer sur la base de l'application sans accord explicite. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`.
+- **`0003_items` (FEATURE-002) :** crée la table `items` (objets à prêter), sa clé étrangère vers `users`, ses contraintes CHECK et l'index `ix_items_owner_id`. Elle s'applique toute seule au prochain démarrage du backend (`docker compose up --build -d`) et ne touche pas aux comptes existants. **Son `downgrade` (`alembic downgrade 0002`) supprime la table et toutes les annonces** : jamais sur la base de l'application sans accord explicite. Il n'est exécuté que sur la base de test (`test_migration_0003_aller_retour`) et sur un clone de vérification.
 - **Propriétaire du fichier généré :** l'UID de `appuser` (1000). Vérifié le 2026-12-16 : il coïncide avec celui de notre poste. Sur un autre poste, un `chown` peut être nécessaire.
 
 ## Frontend : page d'accueil et page 503 (S4)
@@ -272,6 +273,24 @@ curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" 127.0.0.1:8000/us
 Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
 
 **Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
+
+## Matériel : publier et consulter une annonce (FEATURE-002)
+
+Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).
+
+| Page (frontend, 127.0.0.1:8080) | API appelée (backend) |
+|---|---|
+| `/materiel/nouveau` (formulaire) | `GET /users/me` (vérification de la session) |
+| `POST /materiel` | `POST /items` avec `Authorization: Bearer` |
+| `/materiel/{id}` | `GET /items/{id}` avec `Authorization: Bearer` |
+
+**Essayer l'API sans le frontend** (avec le `$JETON` obtenu comme ci-dessus ; l'annonce reste dans la base de l'application) :
+
+```bash
+curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" -H 'content-type: application/json' \
+  -d '{"title":"Perceuse","description":"Avec deux batteries."}' 127.0.0.1:8000/items          # 201
+curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $JETON" 127.0.0.1:8000/items/1          # 200 (ou 404)
+```
 
 ## Choix techniques de S1 (décisions de l'agent)
 

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titre %}{{ materiel.titre }} — GearShare{% endblock %}
+{% block contenu %}
+  <h2>{{ materiel.titre }}</h2>
+  {# Sauts de ligne conservés par CSS : jamais |safe, Markup ni nl2br (revue du plan, m8). #}
+  <p style="white-space: pre-line">{{ materiel.description }}</p>
+  <p><a href="/materiel/nouveau">Publier un autre objet</a></p>
+{% endblock %}

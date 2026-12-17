@@ -2027,3 +2027,65 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - base de test : 0 compte, 0 connexion, aucune base `*_absente_test` ;
   - aucun conteneur `-run-` restant.
 - Les suggestions mineures ne sont pas traitées, conformément à la consigne. Aucun push ni merge. STOP : validation finale par l'équipe.
+
+## 2026-12-17 — FEATURE-002 « Publier du matériel » : démarrage, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-002 de bout en bout, en autonomie : analyse, fiche, plan, revue du plan par le `reviewer`, implémentation TDD, migrations, documentation, revue finale et vérifications.
+  - Limites : s'arrêter pour toute décision structurelle non couverte, toute opération destructive sur des données non jetables, tout hors-périmètre, ainsi qu'à la livraison.
+  - Ni push ni merge ; branche dédiée.
+- **État constaté :** `feature/comptes` a été fusionnée dans `main` par l'équipe (`6971c00`, « Merge branch 'feature/comptes' »). La branche `feature/publier-materiel` est créée depuis `6971c00`.
+- **Sources relues :**
+  - synthèse du cours : p. 5 (`/items`, `ItemCreate`, `ItemRead`), p. 8-9 (table `items`, `owner_id`), et p. 17 (parcours « Publier un objet » ; édition, photos et catégories présentées comme « pistes », pas comme exigences) ;
+  - code de FEATURE-001 (backend et frontend) ;
+  - fiche et plan de FEATURE-001.
+- **Fiche et plan :** rédigés par l'agent. Décisions D1 à D5 prises par délégation, réversibles et à relire (champs, visibilité réservée aux étudiants connectés, `extra="forbid"`, `owner_id` exposé sans l'e-mail, URL).
+- **Critique du `reviewer` :** « à corriger avant l'implémentation, sans refonte ». 1 critique, 3 importants, 10 mineurs, vérifiés par des sondes :
+  - **C1 :** un caractère NUL dans le titre donne une 500 (`DataError`) ;
+  - **I1 :** `btrim` ne retire que l'espace U+0020, donc un titre fait d'une tabulation et d'un saut de ligne passe la contrainte CHECK ;
+  - **I2 :** un identifiant de 19 chiffres au-delà de BIGINT donne la page 502 côté frontend ;
+  - **I3 :** la validation de la session sur le formulaire n'était pas prévue.
+  - **Erreur de l'agent relevée (m10) :** l'en-tête du plan annonçait déjà des remarques « intégrées » alors que la revue n'existait pas encore. C'est corrigé.
+- **Suites :** les 14 remarques sont retenues et intégrées dans la fiche et le plan, avec la mention [rF2, …]. La critique est recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-002-review.md`.
+
+## 2026-12-17 — FEATURE-002 : implémentation (étapes 1 à 6), vérification sur clone (étape 7), revue de la PR (étape 8)
+
+- **Cadre :** même demande d'autonomie de bout en bout (entrée précédente). Branche `feature/publier-materiel` ; aucun push ni merge.
+- **Étapes 1 à 6, tests écrits d'abord à chaque fois** (détail et hashes : plan, § 7) :
+  - 1 `0cdc2c0` : table `items` et migration 0003 (11 tests rouges, puis backend `186 passed`) ;
+  - 2 `981b70e` : repository et service (`188 passed`) ;
+  - 3 `6ba0c34` : `POST /items` et `GET /items/{id}` (29 rouges, puis `217 passed`). Mutations : refus du NUL retiré → 2 échecs ; `extra="forbid"` retiré → 2 échecs ;
+  - 4 `8b81639` : client du frontend (`169 passed`) ;
+  - 5 `3a7a4d4` : pages (19 rouges, puis `195 passed`). Mutation : contrôle CSRF retiré → 3 échecs ;
+  - 6 `7580c79` : documentation (parcours, architecture, runbook, README, traçabilité alignée sur les noms réels des tests).
+- **Étape 7, clone `gearshare-verif`** (clone local de `7580c79` ; `.env` copié de `.env.example` ; ports 18000 et 18080 ; images construites avec `--no-cache`). Sorties réelles :
+  - base seule montée à `0002`, un compte préexistant inséré ; démarrage complet → trois `healthy`, `alembic current` = `0003 (head)`, compte préexistant toujours présent ;
+  - `downgrade 0002` sur la base du clone → `items` absente, 1 compte ; `upgrade head` → contraintes `ck_items_description_longueur`, `ck_items_description_non_vide`, `ck_items_title_non_vide`, `fk_items_owner_id_users`, `pk_items` ;
+  - suites dans le clone : backend `217 passed`, frontend `195 passed` ;
+  - parcours réel par le frontend (curl avec un fichier de cookies) :
+    - `/materiel/nouveau` sans session → 303 `/connexion` ; inscription → 303 ; connexion → 303 `/profil` ;
+    - publication sans CSRF → 403 ; titre blanc → 422 ;
+    - publication de `<b>Perceuse</b>` → 303 `/materiel/1`, puis annonce 200, titre échappé, aucune balise brute, `cache-control: no-store` ;
+    - annonces `999`, `9223372036854775808`, `abc` et `0` → 404 ;
+    - en base : l'objet appartient bien au compte connecté ;
+  - API : sans jeton 401 ; `owner_id` dans le corps 422 ; titre avec NUL 422 ; `GET /items/999` 404 ; `GET /items/2^63` 422 ; `GET` sans jeton 401 ;
+  - réseau : frontend → `db` `gaierror` ; backend → `db` ok ;
+  - journaux du backend : 0 occurrence de la saisie ou du jeton ;
+  - démontage : garde-fou (seuls les conteneurs `gearshare-verif-*`), puis `down -v --rmi local` du seul projet `gearshare-verif`. Ensuite, `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Refus de l'outil (contrôle de sécurité intégré, pas l'équipe) :** deux commandes de l'agent contenaient un `rm -rf "$V"` et un `rm -f "$J"` sur des variables du scratchpad ; elles n'ont **pas** été exécutées. Relancées sans aucune suppression. Restent dans le scratchpad, à supprimer par l'équipe si elle le souhaite : le dossier du clone (`verif-f2/`, avec son fichier de cookies), qui contient un jeton de vérification déjà expiré, et la copie de mutation `mutf2m1/`.
+- **Étape 8, revue de la PR par le `reviewer`** (recopiée telle quelle dans `doc/reviews/PR-FEATURE-002-review.md`) : 0 critique, 1 important, 7 mineurs.
+  - **I1 :** la revue a été lancée juste après l'étape 7, avant que l'agent ne l'ait consignée. Mais la phrase « Testé … sur le clone de vérification » avait été écrite dans la migration dès l'étape 1, **avant le fait** : c'est une **erreur de l'agent**, la même que m10 de la revue du plan. Elle est devenue exacte à l'étape 7 et nous l'avons laissée ; l'erreur est tracée ici.
+  - **Corrections :** m1 (assertion inopérante sur le NUL, remplacée par une comparaison de chaque `msg` à la saisie), m2 (503 aussi sur `GET`), m4 (espace insécable documenté), m6 (le propriétaire consulte son annonce), m7 (tests du client nommés).
+  - **Reports :** m3 (sauts de ligne `\r\n` comptés double : **à arbitrer par l'équipe**) ; m5 (module commun pour les pages, à la prochaine fonctionnalité).
+  - **Incident du `reviewer`, rapporté par lui :** une sonde a laissé une connexion ouverte sur `gearshare_test` ; il a arrêté son propre conteneur. La pile de travail n'a pas été touchée.
+- **Erreurs de l'agent pendant les corrections :**
+  - La première version du correctif m1 échouait à tort : le fragment « NUL » figure dans notre message fixe. Corrigé en ignorant les fragments de moins de 4 caractères. **Mutation** (`errors.py` qui ajoute la saisie au message) → 6 échecs, dont les deux cas NUL.
+  - Un premier filtre `grep` de l'agent masquait la sortie de cette mutation ; elle a été relancée sans filtre.
+  - La première copie du rapport de revue était **reformatée**, et non recopiée telle quelle (verdict réécrit). Détectée par l'agent avant le commit, puis remplacée par le texte exact, extrait de la sortie du sous-agent (seuls les niveaux de titre sont décalés, ce qui est signalé).
+- **Vérifications finales :** backend `218 passed`, frontend `195 passed`.
+- **Pile de travail :** non recréée (décision réservée à l'équipe) ; elle reste en `0002 (head)` jusqu'au prochain `docker compose up --build -d`, qui appliquera 0003, une migration créatrice.
+
+## 2026-12-17 — FEATURE-002 : validation de l'équipe
+
+- **Décisions de l'équipe (prompt du 2026-12-17) :** FEATURE-002 validée. D1 confirmée (titre 1-100, description 1-2000, sans catégorie) ; D2 confirmée (annonces réservées aux étudiants connectés) ; D3, D4 et D5 acceptées. Conversion CRLF (m3) reportée, sans correction maintenant. Espaces invisibles et autres limites mineures acceptés et documentés. m5 reporté. Vérifications et revue jugées suffisantes : pas de nouvelle revue complète.
+- **Consigne :** vérifier la consignation dans la fiche et le journal, puis s'arrêter ; pas de modification de code, pas de push ni de merge.
+- **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, avec un renvoi depuis son statut ; cette entrée de journal. Un commit documentaire, puisque la validation de l'équipe doit être tracée dans le dépôt. Aucun code modifié.

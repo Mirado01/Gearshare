@@ -93,6 +93,8 @@ class Refus(Enum):
     EMAIL_DEJA_UTILISE = "email_deja_utilise"  # 409
     DONNEES_INVALIDES = "donnees_invalides"  # 422
     IDENTIFIANTS_REFUSES = "identifiants_refuses"  # 401 à la connexion
+    SESSION_REFUSEE = "session_refusee"  # 401 sur une route protégée (FEATURE-002)
+    INTROUVABLE = "introuvable"  # 404, ou 422 sur un identifiant que l'API refuse (FEATURE-002)
 
 
 @dataclass(frozen=True)
@@ -176,3 +178,57 @@ def lire_profil(client: httpx2.Client, jeton: str) -> Profil | None:
     if type(identifiant) is not int or not isinstance(email, str):
         raise _inattendue("corps inattendu (statut 200)")
     return Profil(id=identifiant, email=email)
+
+
+# --- FEATURE-002 : objets à prêter (étape 4) ---
+# Même principe : le frontend relaie l'API, sans vérifier lui-même le titre ou la description.
+
+
+@dataclass(frozen=True)
+class Materiel:
+    id: int
+    titre: str
+    description: str
+
+
+def _entetes(jeton: str) -> dict:
+    return {"Authorization": f"Bearer {jeton}"}
+
+
+def publier(client: httpx2.Client, jeton: str, titre: str, description: str) -> int | Refus:
+    """POST /items. L'identifiant de l'objet créé (201) ; sinon le refus prévu (401, 422).
+    Un cookie qui n'a pas la forme d'un jeton vaut SESSION_REFUSEE, sans appel."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(
+        client, "POST", "/items", json={"title": titre, "description": description}, headers=_entetes(jeton)
+    )
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code == 422:
+        return Refus.DONNEES_INVALIDES
+    if reponse.status_code != 201:
+        raise _inattendue(f"statut {reponse.status_code}")
+    identifiant = _corps_json(reponse).get("id")
+    if type(identifiant) is not int:
+        raise _inattendue("corps inattendu (statut 201)")
+    return identifiant
+
+
+def lire_materiel(client: httpx2.Client, jeton: str, identifiant: int) -> Materiel | Refus:
+    """GET /items/{id}. L'annonce (200) ; SESSION_REFUSEE (401) ; INTROUVABLE (404, ou 422 : identifiant
+    que l'API refuse, par exemple au-delà de BIGINT ; revue du plan, I2)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "GET", f"/items/{identifiant}", headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code in (404, 422):
+        return Refus.INTROUVABLE
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    corps = _corps_json(reponse)
+    ident, titre, description = corps.get("id"), corps.get("title"), corps.get("description")
+    if type(ident) is not int or not isinstance(titre, str) or not isinstance(description, str):
+        raise _inattendue("corps inattendu (statut 200)")
+    return Materiel(id=ident, titre=titre, description=description)
