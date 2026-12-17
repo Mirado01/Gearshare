@@ -8,7 +8,9 @@ début est refusée plus tôt par le schéma, et aussi par un CHECK en base.
 une dépendance que les tests fixent : revue du plan, I1).
 """
 
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from app.models.reservation import Reservation
@@ -47,3 +49,56 @@ def periodes(session: SessionBD, item_id: int, jour: date) -> list[Reservation]:
     if depot_objets.par_id(session, item_id) is None:
         raise ObjetIntrouvable()
     return depot.periodes_non_terminees(session, item_id, jour)
+
+
+# --- FEATURE-005 : historique (étape 1) ---
+# Statut calculé par dates (D2), jours de début et de fin inclus ; « aujourd'hui » = date de Paris.
+
+Statut = Literal["a_venir", "en_cours", "terminee"]
+_RANG: dict[str, int] = {"en_cours": 0, "a_venir": 1, "terminee": 2}
+
+
+def statut(debut: date, fin: date, jour: date) -> Statut:
+    """À venir si elle commence après aujourd'hui, terminée si elle a fini avant, sinon en cours (AC-3)."""
+    if debut > jour:
+        return "a_venir"
+    if fin < jour:
+        return "terminee"
+    return "en_cours"
+
+
+@dataclass(frozen=True)
+class EntreeHistorique:
+    id: int
+    item_id: int
+    item_title: str
+    start_date: date
+    end_date: date
+    autre_email: str
+    statut: Statut
+
+
+def _historique(lignes: list[depot.LigneHistorique], jour: date) -> list[EntreeHistorique]:
+    """Ordre D5 : en cours, puis à venir (du plus proche), puis terminées (du plus récent) ;
+    à début égal, id décroissant (revue du plan, I1)."""
+    entrees = [
+        EntreeHistorique(l.id, l.item_id, l.item_title, l.start_date, l.end_date, l.autre_email,
+                         statut(l.start_date, l.end_date, jour))
+        for l in lignes
+    ]
+
+    def cle(e: EntreeHistorique) -> tuple[int, int, int]:
+        debut = e.start_date.toordinal()
+        return _RANG[e.statut], debut if e.statut == "a_venir" else -debut, -e.id
+
+    return sorted(entrees, key=cle)
+
+
+def emprunts(session: SessionBD, compte_id: int, jour: date) -> list[EntreeHistorique]:
+    """Emprunts du compte (AC-1), avec l'e-mail du propriétaire (D3)."""
+    return _historique(depot.emprunts_de(session, compte_id), jour)
+
+
+def prets(session: SessionBD, compte_id: int, jour: date) -> list[EntreeHistorique]:
+    """Réservations faites sur les objets du compte (AC-2), avec l'e-mail de l'emprunteur (D3)."""
+    return _historique(depot.prets_de(session, compte_id), jour)
