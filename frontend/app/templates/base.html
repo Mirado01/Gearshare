@@ -5,7 +5,10 @@
   <title>{% block titre %}GearShare{% endblock %}</title>
 </head>
 <body>
-  <header><h1>GearShare</h1></header>
+  <header>
+    <h1>GearShare</h1>
+    <nav><a href="/">Accueil</a> · <a href="/inscription">Créer un compte</a> · <a href="/connexion">Se connecter</a></nav>
+  </header>
   <main>
     {% block contenu %}{% endblock %}
   </main>

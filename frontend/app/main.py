@@ -2,6 +2,7 @@
 
 Le frontend présente les pages et appelle l'API REST ; il ne lit jamais la base
 (cours, séance 4, §5.1, p. 8). Rendu serveur avec Jinja2 (séance 4, §5.2, p. 8).
+FEATURE-001 : pages des comptes dans app/pages_comptes.py.
 """
 
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.api_client import BackendIndisponible, get_api_client, verifier_api
+from app.api_client import BackendIndisponible, ReponseInattendue, get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -45,3 +46,16 @@ async def page_indisponible(request: Request, exc: BackendIndisponible) -> HTMLR
     `async def` sans entrée-sortie : n'attend pas un thread libre si le pool est occupé (T9).
     """
     return templates.TemplateResponse(request, "erreur.html", {}, status_code=503)
+
+
+@app.exception_handler(ReponseInattendue)
+async def page_erreur_interne(request: Request, exc: ReponseInattendue) -> HTMLResponse:
+    """Réponse de l'API hors contrat (500, statut inconnu, corps illisible) : page générique, 502
+    (FEATURE-001, T12). La cause est déjà journalisée en une ligne fixe par le client d'API."""
+    return templates.TemplateResponse(request, "erreur_interne.html", {}, status_code=502)
+
+
+# Import en fin de module : pages_comptes utilise `templates`, défini ci-dessus.
+from app import pages_comptes  # noqa: E402
+
+app.include_router(pages_comptes.router)
