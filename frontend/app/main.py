@@ -56,6 +56,7 @@ async def page_erreur_interne(request: Request, exc: ReponseInattendue) -> HTMLR
 
 
 # Import en fin de module : pages_comptes utilise `templates`, défini ci-dessus.
-from app import pages_comptes  # noqa: E402
+from app import pages_comptes, pages_materiel  # noqa: E402
 
 app.include_router(pages_comptes.router)
+app.include_router(pages_materiel.router)
