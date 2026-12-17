@@ -13,6 +13,7 @@ Une base injoignable pendant la lecture du compte donne 503 (gestionnaire global
 """
 
 import re
+from datetime import date
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -21,7 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.db import SessionDep
 from app.models.user import User
 from app.security.tokens import InvalidAccessToken, decode_access_token
-from app.services import accounts
+from app.services import accounts, reservations
 
 _bearer = HTTPBearer(auto_error=False)
 _SUJET_VALIDE = re.compile(r"[1-9][0-9]{0,18}")  # classe explicite : chiffres ASCII seulement
@@ -57,3 +58,15 @@ def get_current_user(
 
 # À utiliser dans toute route protégée : `def route(compte: CompteCourant): ...`
 CompteCourant = Annotated[User, Depends(get_current_user)]
+
+
+# --- Date du jour (FEATURE-004, D4) ---
+
+
+def get_aujourd_hui() -> date:
+    """Date du jour à Paris. Dépendance distincte pour que les tests de l'API la fixent par
+    app.dependency_overrides : aucune date de test ne dépend de l'horloge réelle (revue du plan F4, I1)."""
+    return reservations.aujourd_hui()
+
+
+Aujourdhui = Annotated[date, Depends(get_aujourd_hui)]
