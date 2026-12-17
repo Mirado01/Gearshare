@@ -1298,3 +1298,19 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **m5 :** des textes du plan et de la fiche ne sont pas à jour.
   - **m8 :** deux appels inutiles à `_temoin()` rendent inexact le commentaire « chaque cas part d'un témoin ».
 - **Non fait :** aucune correction ni aucun commit de la revue. Nous attendons notre décision. Aucun push ni merge.
+
+## 2026-12-17 — S5 : corrections de la revue de la PR
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** valider les suites de la revue. I1 : test avec `JWT_EXPIRE_MINUTES=5` (300 s). I2 : à documenter. m1 : 1440 min au plus. m4 : refuser les clés d'espaces et la clé de démonstration. m2, m3, m5, m6, m8, m9 : comme proposé. m7 : rien en S5. Autorisés : corrections, tests, clone propre, commits, revue et journal. Interdits : push, merge, FEATURE-001.
+- **Commits :**
+  - `e86d9b1` : revue recopiée, avant toute correction ;
+  - `09ad441` : tests (I1, m2, m6, m8, m9) ;
+  - `574ceff` : configuration (m1, m4 partie espaces, m3) ;
+  - `82f8c5b` : documentation (I2, m1, m3, m4, m5).
+- **Tests avant le code :** `6 failed, 79 passed`. Les échecs portaient sur la borne 1440, la clé d'espaces et le nouveau motif. Les tests I1, m2, m6 et m9 étaient **verts dès le départ** : ils protègent un comportement qui existait déjà. Leur utilité a été prouvée par mutation (ci-dessous). Après le code : `85 passed`, couverture 99 %.
+- **Mutations** (copies jetables de `app/` montées dans `docker compose run --rm`) : six sur six détectées. `minutes=30` : 1 failed. argon2 `t=1, m=8, p=1` : 1. `leeway=1` : 1. Haché dans la cause : 2. Sans `le=1440` : 3. Contrôle des espaces neutralisé : 1.
+  - **Erreur de l'agent :** la première boucle de mutations filtrait la sortie par `tail -1`, qui ne renvoyait que des lignes vides. Le problème a été détecté en relançant un cas à la main, puis corrigé par un filtre `grep`.
+- **Décision demandée en cours de route (m4) :** refuser la clé de démonstration casserait AC-1 et le scénario du professeur (`cp .env.example .env`, PDF p. 18). L'agent l'a signalé avant d'implémenter et a proposé trois options. **Décision de l'équipe : ne pas refuser la clé de démonstration** ; la limite est documentée (ADR-005 § 2, plan § 9).
+- **Clone propre (a1), hash `82f8c5b` :** `.env` identique à `.env.example` ; trois `healthy` ; `0001 (head)` ; backend `85 passed` ; frontend `35 passed` ; `/health` 200 ; `/` 200 « API disponible ». Seul `gearshare-verif` a été supprimé (`down -v --rmi local`) ; `gearshare_pgdata` est intact.
+- **Constat :** dans le projet de travail `gearshare`, `backend` et `frontend` sont arrêtés (code 255 à 09:50:58Z), ainsi que `db` à la même seconde. C'est 15 s avant le démarrage de la machine WSL (09:51:13Z), donc avant cette session. `db` a été relancé à 09:54 par le premier `docker compose run` de l'agent. L'agent n'a relancé ni `backend` ni `frontend`.
+- **Non fait :** aucun push, aucun merge, FEATURE-001 non commencée. m7 reste à traiter dans FEATURE-001 (`password_hash NOT NULL`).

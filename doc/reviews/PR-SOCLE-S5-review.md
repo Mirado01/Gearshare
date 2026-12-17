@@ -177,3 +177,32 @@ La décision de fusionner reste à l'équipe.
 ## Suites données
 
 **En attente de notre décision** (2026-12-16) : aucune correction n'a été faite. L'agent a seulement recopié la revue ; les propositions de suites figurent dans le journal et dans le rapport présenté à l'équipe.
+
+**Décisions de l'équipe (2026-12-17)**, puis corrections de l'agent :
+
+| Point | Décision de l'équipe | Fait | Commit |
+|---|---|---|---|
+| I1 | Corriger : test avec `JWT_EXPIRE_MINUTES=5`, durée de 300 s | `test_duree_du_jeton_suit_jwt_expire_minutes` | `09ad441` |
+| I2 | Documenter l'écart dans le plan (§ 11) et le journal | Écart T7 déclaré ; `pytest_configure` conservé | `82f8c5b` |
+| m1 | Durée maximale 1440 min (24 h) | `le=1440` ; motif `entier entre 1 et 1440 attendu (minutes)` ; tests 1440 accepté, 1441 et 999999999999 refusés | `574ceff` |
+| m2 | Corriger comme proposé | Paramètres du haché comparés au profil `RFC_9106_LOW_MEMORY` | `09ad441` |
+| m3 | Corriger comme proposé | Phrase « garde-fou » dans ADR-005 et commentaire dans `config.py` | `574ceff`, `82f8c5b` |
+| m4 | Refuser les clés faites uniquement d'espaces **et** la clé de démonstration | Espaces : refusés (motif `composée uniquement d'espaces`). **Clé de démonstration : non refusée**, voir ci-dessous | `574ceff` |
+| m5 | Corriger comme proposé | Lignes du plan et de la fiche annotées « remplacé par » | `82f8c5b` |
+| m6 | Corriger comme proposé | Trace complète vérifiée dans le test paramétré | `09ad441` |
+| m7 | Rien en S5 ; report à FEATURE-001 | Rien modifié | — |
+| m8 | Corriger comme proposé | Appels à `_temoin()` retirés, commentaire corrigé | `09ad441` |
+| m9 | Corriger comme proposé | Cas `expire_a_l_instant_present` (`exp = int(time.time())`) | `09ad441` |
+
+**Clé de démonstration (m4) :** avant de l'implémenter, l'agent a signalé un conflit. Refuser la clé de `.env.example` empêcherait le scénario `cp .env.example .env` puis `docker compose up` (AC-1, et le cahier de cadrage du professeur, p. 18). Trois options ont été présentées : ne pas la refuser, avertir sans refuser, ou refuser et modifier AC-1. **Notre décision du 2026-12-17 : ne pas la refuser.** La limite est notée dans ADR-005 et dans le plan § 9.
+
+**Vérifications réelles après correction :**
+- suite du backend : `85 passed`, couverture `TOTAL 158 1 99%` ;
+- mutations sur des copies jetables de `app/` : les six sont détectées. `minutes=30` en dur : 1 échec. argon2 affaibli : 1. `leeway=1` : 1. Haché dans la trace : 2. Sans borne haute : 3. Clé d'espaces acceptée : 1 ;
+- clone propre (variante a1) du hash `82f8c5b`, `.env` identique à `.env.example` :
+  - trois services `healthy`, migration `0001 (head)` ;
+  - backend `85 passed`, frontend `35 passed` ;
+  - `/health` 200 `{"status":"ok","database":"ok"}`, `/` 200 « API disponible » ;
+  - seul `gearshare-verif` a été supprimé ; le volume `gearshare_pgdata` est intact.
+
+La décision de fusionner reste à l'équipe.
