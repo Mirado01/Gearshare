@@ -2143,3 +2143,17 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **Q2 :** recherche sensible aux accents, limite acceptée pour le MVP, sans modification du code.
   - Bilan technique et tests acceptés ; ni nouvelle revue complète ni correction secondaire.
 - **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, statut mis à jour ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
+
+## 2026-12-17 — FEATURE-004 « Réserver du matériel sur un créneau » : questions métier, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-004 de bout en bout : analyse, fiche, plan examiné, implémentation sur une branche dédiée, tests des règles de réservation et de disponibilité, documentation, vérification finale proportionnée.
+  - Réutiliser les annonces, la recherche et l'authentification ; éviter conflits de créneaux et doubles réservations ; rien hors périmètre.
+  - S'arrêter seulement pour une décision métier bloquante, risquée, destructive, structurante ou de périmètre ; ni push ni merge.
+- **Branche :** `feature/reserver-materiel`, créée depuis `main` `b70831b` (fusion de FEATURE-003 par l'équipe).
+- **Questions métier posées à l'équipe avant la fiche** (le cadrage initial, § 5, les lui réservait), avec trois options chacune. **Réponses de l'équipe :** créneaux à la journée ; confirmation immédiate ; pas d'annulation (D1 à D3 de la fiche).
+- **Sondes de l'agent :** `zoneinfo` `Europe/Paris` disponible dans l'image ; DDL de `ExcludeConstraint` avec `daterange(..., '[]')` correct.
+- **Fiche et plan :** rédigés par l'agent ; D4 à D9 par délégation. Une page du cours mal citée (§ 2.4 « p. 4 »), corrigée en p. 5 avant le commit.
+- **Critique du `reviewer`** (recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-004-review.md`) : 0 critique, 2 importants, 6 mineurs. Le `reviewer` a sondé la contrainte d'exclusion sur la base de test, dans une transaction annulée.
+  - **I1 :** les tests de l'API auraient dépendu de l'horloge réelle (dates en dur périmées en 2027, échecs vers minuit) ;
+  - **I2 :** la concurrence n'avait pas de test pytest.
+- **Suites :** toutes retenues et intégrées, avec la mention [rF4, …] ; m2 sous forme documentaire.
