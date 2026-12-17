@@ -10,3 +10,10 @@ class EmailDejaPris(Exception):
 
     def __init__(self) -> None:
         super().__init__("adresse e-mail déjà enregistrée")
+
+
+class CreneauDejaPris(Exception):
+    """La contrainte d'exclusion des réservations a refusé l'écriture : jour commun (FEATURE-004)."""
+
+    def __init__(self) -> None:
+        super().__init__("créneau déjà réservé")
