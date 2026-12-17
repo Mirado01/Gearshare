@@ -2046,3 +2046,40 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **I3 :** la validation de la session sur le formulaire n'était pas prévue.
   - **Erreur de l'agent relevée (m10) :** l'en-tête du plan annonçait déjà des remarques « intégrées » alors que la revue n'existait pas encore. C'est corrigé.
 - **Suites :** les 14 remarques sont retenues et intégrées dans la fiche et le plan, avec la mention [rF2, …]. La critique est recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-002-review.md`.
+
+## 2026-12-17 — FEATURE-002 : implémentation (étapes 1 à 6), vérification sur clone (étape 7), revue de la PR (étape 8)
+
+- **Cadre :** même demande d'autonomie de bout en bout (entrée précédente). Branche `feature/publier-materiel` ; aucun push ni merge.
+- **Étapes 1 à 6, tests écrits d'abord à chaque fois** (détail et hashes : plan, § 7) :
+  - 1 `0cdc2c0` : table `items` et migration 0003 (11 tests rouges, puis backend `186 passed`) ;
+  - 2 `981b70e` : repository et service (`188 passed`) ;
+  - 3 `6ba0c34` : `POST /items` et `GET /items/{id}` (29 rouges, puis `217 passed`). Mutations : refus du NUL retiré → 2 échecs ; `extra="forbid"` retiré → 2 échecs ;
+  - 4 `8b81639` : client du frontend (`169 passed`) ;
+  - 5 `3a7a4d4` : pages (19 rouges, puis `195 passed`). Mutation : contrôle CSRF retiré → 3 échecs ;
+  - 6 `7580c79` : documentation (parcours, architecture, runbook, README, traçabilité alignée sur les noms réels des tests).
+- **Étape 7, clone `gearshare-verif`** (clone local de `7580c79` ; `.env` copié de `.env.example` ; ports 18000 et 18080 ; images construites avec `--no-cache`). Sorties réelles :
+  - base seule montée à `0002`, un compte préexistant inséré ; démarrage complet → trois `healthy`, `alembic current` = `0003 (head)`, compte préexistant toujours présent ;
+  - `downgrade 0002` sur la base du clone → `items` absente, 1 compte ; `upgrade head` → contraintes `ck_items_description_longueur`, `ck_items_description_non_vide`, `ck_items_title_non_vide`, `fk_items_owner_id_users`, `pk_items` ;
+  - suites dans le clone : backend `217 passed`, frontend `195 passed` ;
+  - parcours réel par le frontend (curl avec un fichier de cookies) :
+    - `/materiel/nouveau` sans session → 303 `/connexion` ; inscription → 303 ; connexion → 303 `/profil` ;
+    - publication sans CSRF → 403 ; titre blanc → 422 ;
+    - publication de `<b>Perceuse</b>` → 303 `/materiel/1`, puis annonce 200, titre échappé, aucune balise brute, `cache-control: no-store` ;
+    - annonces `999`, `9223372036854775808`, `abc` et `0` → 404 ;
+    - en base : l'objet appartient bien au compte connecté ;
+  - API : sans jeton 401 ; `owner_id` dans le corps 422 ; titre avec NUL 422 ; `GET /items/999` 404 ; `GET /items/2^63` 422 ; `GET` sans jeton 401 ;
+  - réseau : frontend → `db` `gaierror` ; backend → `db` ok ;
+  - journaux du backend : 0 occurrence de la saisie ou du jeton ;
+  - démontage : garde-fou (seuls les conteneurs `gearshare-verif-*`), puis `down -v --rmi local` du seul projet `gearshare-verif`. Ensuite, `gearshare running(3)` et `gearshare_pgdata` intacts.
+- **Refus de l'outil (contrôle de sécurité intégré, pas l'équipe) :** deux commandes de l'agent contenaient un `rm -rf "$V"` et un `rm -f "$J"` sur des variables du scratchpad ; elles n'ont **pas** été exécutées. Relancées sans aucune suppression. Restent dans le scratchpad, à supprimer par l'équipe si elle le souhaite : le dossier du clone (`verif-f2/`, avec son fichier de cookies), qui contient un jeton de vérification déjà expiré, et la copie de mutation `mutf2m1/`.
+- **Étape 8, revue de la PR par le `reviewer`** (recopiée telle quelle dans `doc/reviews/PR-FEATURE-002-review.md`) : 0 critique, 1 important, 7 mineurs.
+  - **I1 :** la revue a été lancée juste après l'étape 7, avant que l'agent ne l'ait consignée. Mais la phrase « Testé … sur le clone de vérification » avait été écrite dans la migration dès l'étape 1, **avant le fait** : c'est une **erreur de l'agent**, la même que m10 de la revue du plan. Elle est devenue exacte à l'étape 7 et nous l'avons laissée ; l'erreur est tracée ici.
+  - **Corrections :** m1 (assertion inopérante sur le NUL, remplacée par une comparaison de chaque `msg` à la saisie), m2 (503 aussi sur `GET`), m4 (espace insécable documenté), m6 (le propriétaire consulte son annonce), m7 (tests du client nommés).
+  - **Reports :** m3 (sauts de ligne `\r\n` comptés double : **à arbitrer par l'équipe**) ; m5 (module commun pour les pages, à la prochaine fonctionnalité).
+  - **Incident du `reviewer`, rapporté par lui :** une sonde a laissé une connexion ouverte sur `gearshare_test` ; il a arrêté son propre conteneur. La pile de travail n'a pas été touchée.
+- **Erreurs de l'agent pendant les corrections :**
+  - La première version du correctif m1 échouait à tort : le fragment « NUL » figure dans notre message fixe. Corrigé en ignorant les fragments de moins de 4 caractères. **Mutation** (`errors.py` qui ajoute la saisie au message) → 6 échecs, dont les deux cas NUL.
+  - Un premier filtre `grep` de l'agent masquait la sortie de cette mutation ; elle a été relancée sans filtre.
+  - La première copie du rapport de revue était **reformatée**, et non recopiée telle quelle (verdict réécrit). Détectée par l'agent avant le commit, puis remplacée par le texte exact, extrait de la sortie du sous-agent (seuls les niveaux de titre sont décalés, ce qui est signalé).
+- **Vérifications finales :** backend `218 passed`, frontend `195 passed`.
+- **Pile de travail :** non recréée (décision réservée à l'équipe) ; elle reste en `0002 (head)` jusqu'au prochain `docker compose up --build -d`, qui appliquera 0003, une migration créatrice.

@@ -149,9 +149,16 @@ def test_publier_donnees_invalides(client, compte, jeton, engine, corps):
     reponse = _publier(client, jeton, corps)
     # Then 422 sans la saisie (format de FEATURE-001), et rien n'est enregistré
     assert reponse.status_code == 422
+    # (un NUL est échappé en \\u0000 dans le JSON : on cherche des fragments de la saisie, pas la chaîne
+    # brute, qui ne pourrait jamais apparaître ; revue de la PR, m1)
     for erreur in reponse.json()["detail"]:
         assert set(erreur) == {"loc", "type", "msg"}
-    assert "Per\u0000ceuse" not in reponse.text and "t" * 101 not in reponse.text and "d" * 2001 not in reponse.text
+        for valeur in corps.values():
+            if isinstance(valeur, str) and valeur.strip():
+                for fragment in valeur.split("\x00"):
+                    if len(fragment.strip()) >= 4:  # « NUL » seul figure dans notre message fixe
+                        assert fragment[:20] not in erreur["msg"]
+    assert "ceuse" not in reponse.text
     assert _nombre_d_objets(engine) == 0
 
 
@@ -185,6 +192,8 @@ def test_consulter_l_objet_d_un_autre(client, compte, jeton):
     # Then 200, avec le même objet (AC-5)
     assert reponse.status_code == 200
     assert reponse.json() == objet
+    # And le propriétaire la consulte aussi (AC-5 : « propriétaire ou non » ; revue de la PR, m6)
+    assert client.get(f"/items/{objet['id']}", headers=_bearer(jeton)).json() == objet
 
 
 @pytest.mark.parametrize("entetes", [{}, _bearer("a.b.c")], ids=["sans_jeton", "jeton_malforme"])
@@ -218,13 +227,14 @@ def test_identifiant_invalide_422(client, compte, jeton, identifiant):
 # --- Base indisponible (AC-8) ---
 
 
-def test_base_injoignable_503(base_injoignable, caplog):
+@pytest.mark.parametrize(("methode", "chemin"), [("POST", "/items"), ("GET", "/items/1")])
+def test_base_injoignable_503(base_injoignable, caplog, methode, chemin):
     # Given un jeton valide et une base injoignable. Le 503 vient de get_current_user, qui lit la base
     # en premier : ce test vérifie que le gestionnaire global vaut aussi pour cette route (m3).
     jeton = create_access_token("1")
     with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app) as client:
-        reponse = client.post("/items", json=CORPS, headers=_bearer(jeton))
-    # Then 503 au corps fixe
+        reponse = client.request(methode, chemin, json=CORPS if methode == "POST" else None, headers=_bearer(jeton))
+    # Then 503 pour les deux routes (AC-8 ; revue de la PR, m2) au corps fixe
     assert reponse.status_code == 503
     assert reponse.json() == {"detail": "Service indisponible"}
 

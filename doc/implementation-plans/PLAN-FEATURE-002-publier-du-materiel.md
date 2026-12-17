@@ -192,8 +192,8 @@ Aucun push ni merge.
 | AC-7 | `test_colonnes_items_non_nulles`, `test_owner_id_doit_designer_un_compte`, `test_titre_ou_description_vide_refuse_en_base`, `test_longueurs_maximales_imposees_en_base` (nom réel), `test_noms_des_contraintes_check`, `test_index_sur_le_proprietaire`, `test_created_at_renseignee_par_la_base`, `test_migration_0003_aller_retour`, `test_modele_et_migration_concordent` |
 | AC-8 | `test_base_injoignable_503` |
 | AC-9 | `test_formulaire_sans_session_redirige`, `test_formulaire_session_refusee_efface_le_cookie`, `test_formulaire_affiche_le_jeton_csrf`, `test_publier_sans_csrf_403_sans_appel`, `test_publier_redirige_vers_l_annonce` |
-| AC-10 | `test_publier_422_reaffiche_la_saisie`, `test_publier_session_refusee_redirige`, `test_publier_erreurs_de_l_api` (503, réseau, 502 : un seul test paramétré au lieu des deux prévus), `test_publier_sans_session_redirige_sans_appel`, tests du client (étape 4) |
-| AC-11 | `test_annonce_affiche_titre_et_description_echappes`, `test_annonce_absente_404`, `test_annonce_identifiant_mal_forme_404_sans_appel`, `test_annonce_sans_session_redirige`, `test_annonce_session_refusee_efface_le_cookie`, tests du client |
+| AC-10 | `test_publier_422_reaffiche_la_saisie`, `test_publier_session_refusee_redirige`, `test_publier_erreurs_de_l_api` (503, réseau, 502 : un seul test paramétré au lieu des deux prévus), `test_publier_sans_session_redirige_sans_appel`, `test_publier_envoie_le_jeton_et_le_corps`, `test_publier_refus_prevus`, `test_publier_reponse_hors_contrat`, `test_publier_api_indisponible`, `test_cookie_mal_forme_sans_appel` |
+| AC-11 | `test_annonce_affiche_titre_et_description_echappes`, `test_annonce_absente_404`, `test_annonce_identifiant_mal_forme_404_sans_appel`, `test_annonce_sans_session_redirige`, `test_annonce_session_refusee_efface_le_cookie`, `test_lire_materiel_envoie_le_jeton`, `test_lire_materiel_refus_prevus`, `test_lire_materiel_hors_contrat` |
 | AC-12 | `test_formulaire_sans_attribut_de_validation`, `test_navigation_propose_la_publication`, tests d'architecture existants (frontend sans accès à la base) |
 
 ## 5. Migration et retour arrière
@@ -216,3 +216,12 @@ Aucun push ni merge.
 
 | Étape | Commit | Résultat réel |
 |---|---|---|
+| 0 | `15c8824` | fiche, plan, critique du plan et ses suites |
+| 1 | `0cdc2c0` | tests écrits d'abord : 11 failed ; puis backend `186 passed` |
+| 2 | `981b70e` | erreur de collecte (module absent) ; puis `188 passed` |
+| 3 | `6ba0c34` | 29 failed ; puis `217 passed`. Mutations : refus du NUL retiré → 2 failed ; `extra="forbid"` retiré → 2 failed |
+| 4 | `8b81639` | erreur de collecte (`Materiel` absent) ; puis frontend `169 passed` |
+| 5 | `3a7a4d4` | 19 failed, 7 passed ; puis `195 passed`. Mutation : contrôle CSRF retiré → 3 failed |
+| 6 | `7580c79` | parcours, architecture, runbook, README, traçabilité |
+| 7 | — (aucun fichier) | clone `gearshare-verif` de `7580c79`, images sans cache : voir journal du 2026-12-17 |
+| 8 | voir journal | revue de la PR : 0 C, 1 I, 7 m ; corrections I1, m1, m2, m4, m6, m7 ; m3 et m5 reportés |

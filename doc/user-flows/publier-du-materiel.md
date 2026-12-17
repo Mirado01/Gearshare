@@ -42,4 +42,6 @@ L'édition et la suppression sont hors périmètre (fiche, § 5) : aucune route 
 ## Limites connues
 
 - Les caractères invisibles qui ne sont pas des espaces pour pydantic ni pour PostgreSQL (`\u200b`, `\x1c`–`\x1f`) sont acceptés : un titre fait uniquement d'eux passe (fiche, limites).
+- **Espace insécable (U+00A0) :** l'API refuse un titre fait seulement d'espaces insécables (pydantic les retire), mais la contrainte CHECK de la base l'accepterait par une écriture SQL directe, car `[:space:]` ne les compte pas comme blancs. La base est donc légèrement plus permissive que l'API, sans risque de 500 (revue de la PR, m4).
+- **Sauts de ligne du navigateur :** une zone de texte envoie chaque saut de ligne en `\r\n`, soit 2 caractères. La limite de 2 000 caractères est donc atteinte plus tôt pour une description de nombreuses lignes, et la base stocke des `\r\n`. Normaliser `\r\n` en `\n` dans l'API serait possible : **point à arbitrer par l'équipe** (revue de la PR, m3).
 - Aucune page ne liste les annonces : la liste et la recherche relèvent de la fonctionnalité « Rechercher du matériel ».
