@@ -1680,3 +1680,4 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Pile de travail :** conteneurs mis à jour (`up --build -d --wait`) ; données identiques avant et après (volume, `0002`, 0 ligne dans `users`) ; trois `healthy`. Routes sans données : `/`, `/inscription`, `/connexion` → 200 ; `/profil` sans session → 303 ; `GET /deconnexion` → 405.
 - **Écarts au plan :** notés au § 9.
 - **Non fait :** étape 7 non commencée ; aucun push ni merge. STOP.
+- **Erreur de l'agent corrigée avant de rendre compte :** la ligne du § 9 du plan annonçait d'abord « 13 mutations détectées sur 14 », un compte faux. Corrigé d'après les sorties réelles : 12 mutations distinctes, 10 détectées (dont une après le renforcement du test), 2 équivalentes.

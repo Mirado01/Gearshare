@@ -353,7 +353,7 @@ Aucune ligne sans test.
 
 | Étape | Commit | Vérification réelle |
 |---|---|---|
-| 6 — profil et déconnexion | `0a62b82` (code et tests), puis commit de documentation | rouge `16 failed, 129 passed`, puis `145 passed`, couverture 99 % (`pages_comptes.py` 100 %) ; 13 mutations détectées sur 14 (la 14ᵉ est équivalente) après un renforcement de test ; **clone `gearshare-verif` de `0a62b82`** : parcours complet en 16 points par `curl` avec un fichier de cookies |
+| 6 — profil et déconnexion | `0a62b82` (code et tests), puis commit de documentation | rouge `16 failed, 129 passed`, puis `145 passed`, couverture 99 % (`pages_comptes.py` 100 %) ; 12 mutations distinctes : 10 détectées, dont une après le renforcement d'un test, et 2 équivalentes ; **clone `gearshare-verif` de `0a62b82`** : parcours complet en 16 points par `curl` avec un fichier de cookies |
 
 **Écarts à l'étape 6 :**
 - **la page de profil affiche l'identifiant et l'e-mail** (consigne de l'équipe pour l'étape 6). AC-13 ne nommait que l'e-mail ; les deux champs sont ceux de `UserRead` ;
