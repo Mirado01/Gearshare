@@ -6,7 +6,7 @@ pour le frontend : il ne le décode pas et ne vérifie rien (règle : le backend
 
 CSRF par double soumission : la même valeur aléatoire est dans un cookie et dans un champ caché du
 formulaire. Un autre site peut faire envoyer le cookie, mais ne peut pas le lire pour remplir le champ.
-Limite (ADR-007, à écrire à l'étape 8) : sans signature, un attaquant capable d'ÉCRIRE un cookie
+Limite (doc/adr/ADR-007-session-frontend-et-csrf.md, rédigé à l'étape 7) : sans signature, un attaquant capable d'ÉCRIRE un cookie
 pour notre domaine contournerait la protection.
 """
 
