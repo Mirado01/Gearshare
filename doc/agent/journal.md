@@ -2089,3 +2089,20 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Décisions de l'équipe (prompt du 2026-12-17) :** FEATURE-002 validée. D1 confirmée (titre 1-100, description 1-2000, sans catégorie) ; D2 confirmée (annonces réservées aux étudiants connectés) ; D3, D4 et D5 acceptées. Conversion CRLF (m3) reportée, sans correction maintenant. Espaces invisibles et autres limites mineures acceptés et documentés. m5 reporté. Vérifications et revue jugées suffisantes : pas de nouvelle revue complète.
 - **Consigne :** vérifier la consignation dans la fiche et le journal, puis s'arrêter ; pas de modification de code, pas de push ni de merge.
 - **Fait par l'agent :** § 10 « Validation de l'équipe » ajouté à la fiche, avec un renvoi depuis son statut ; cette entrée de journal. Un commit documentaire, puisque la validation de l'équipe doit être tracée dans le dépôt. Aucun code modifié.
+
+## 2026-12-17 — FEATURE-003 « Rechercher du matériel disponible » : démarrage, fiche, plan, critique du `reviewer`
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** réaliser FEATURE-003 de bout en bout : analyse, fiche, plan examiné, implémentation sur une branche dédiée, tests, documentation et journal, vérification finale proportionnée.
+  - Solution simple, réutilisant les annonces de FEATURE-002 et l'authentification existante ; rien hors périmètre.
+  - Décisions courantes et réversibles déléguées ; sollicitation de l'équipe seulement pour une décision bloquante, risquée, destructive, structurante ou de périmètre.
+  - Pas de perfectionnisme, pas de revue complète répétée ; bilan concis à la fin ; ni push ni merge.
+- **État constaté :** `main` = `680aa25` (fusion de `feature/publier-materiel` par l'équipe). Branche `feature/rechercher-materiel` créée depuis ce commit.
+- **Sources :** synthèse du cours p. 5 (§ 2.5 : `/items?disponible=true&limit=20`), p. 7 (`LIMIT/OFFSET`), p. 17 (parcours « Trouver et réserver » : la vérification de disponibilité vient après le choix du créneau), p. 18 (cas limites). Pages vérifiées par `pdftotext` page par page : l'agent avait d'abord écrit « p. 4 » et « p. 17 », corrigés en p. 5 et p. 18.
+- **Sondes de l'agent** (conteneur jetable, sans base) : un validateur sur un paramètre `Query` refuse le NUL en 422 ; `icontains(..., autoescape=True)` échappe `%` et `_`.
+- **Fiche et plan :** rédigés par l'agent. D1 (« disponible » = toute annonce publiée, tant que les réservations n'existent pas) est une **décision métier** prise par délégation, à valider (Q1).
+- **Critique du `reviewer`** : 0 critique, 4 importants, 7 mineurs, recopiés tels quels dans `doc/reviews/PLAN-FEATURE-003-review.md`. Points principaux :
+  - **I1 :** le test d'ordre ne distinguait pas `created_at` de `id`, car `now()` est l'heure de début de transaction ;
+  - **I2 :** la pagination était trop vaguement testée ;
+  - **I3 :** le mot-clé n'était pas encodé dans les liens de pagination (injection de paramètres) ;
+  - **I4 :** D1 est une décision métier, à présenter comme telle.
+- **Suites :** toutes retenues et intégrées dans la fiche et le plan, avec la mention [rF3, …].
