@@ -1314,3 +1314,76 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Clone propre (a1), hash `82f8c5b` :** `.env` identique à `.env.example` ; trois `healthy` ; `0001 (head)` ; backend `85 passed` ; frontend `35 passed` ; `/health` 200 ; `/` 200 « API disponible ». Seul `gearshare-verif` a été supprimé (`down -v --rmi local`) ; `gearshare_pgdata` est intact.
 - **Constat :** dans le projet de travail `gearshare`, `backend` et `frontend` sont arrêtés (code 255 à 09:50:58Z), ainsi que `db` à la même seconde. C'est 15 s avant le démarrage de la machine WSL (09:51:13Z), donc avant cette session. `db` a été relancé à 09:54 par le premier `docker compose run` de l'agent. L'agent n'a relancé ni `backend` ni `frontend`.
 - **Non fait :** aucun push, aucun merge, FEATURE-001 non commencée. m7 reste à traiter dans FEATURE-001 (`password_hash NOT NULL`).
+
+## 2026-12-17 — S5 : validation finale et vérifications après fusion
+
+- **Avant fusion (demande de l'équipe) :**
+  - branche `chore/socle-s5` à `3830e14`, avec les cinq commits de correction ; dépôt propre ;
+  - projet de travail redémarré par `docker compose up -d --wait` : trois `healthy` ;
+  - `/health` du backend : 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend : 200 `{"status":"ok"}` ; `/` : 200 « API disponible » ;
+  - `gearshare_pgdata` intact (créé le 2026-12-16, monté par `gearshare-db-1`), `0001 (head)`.
+- **Fusion :** faite **manuellement par nous** (pas par l'agent). Commit de fusion `be6270b` (« Merge branch 'chore/socle-s5' »), parents `76fdda6` (main) et `3830e14` (branche), le 2026-12-17 à 11:06:43 +0100.
+- **Vérifications de l'agent après fusion :**
+  - `git merge-base --is-ancestor 3830e14 main` : vrai ; 13 commits entre `76fdda6` et `main` ;
+  - `git diff 3830e14 main` : vide. L'arbre fusionné est identique à celui vérifié depuis le clone propre ;
+  - backend : `docker compose run --build --rm backend pytest -q` → `85 passed in 16.43s` ;
+  - frontend : `docker compose run --build --rm --no-deps frontend pytest -q` → `35 passed in 0.41s` ;
+  - `docker compose up -d --wait` : trois `healthy` ;
+  - `/health` du backend : 200 `{"status":"ok","database":"ok"}` ; `/health` du frontend : 200 `{"status":"ok"}` ; `/` : 200 « API disponible » ;
+  - `alembic current` : `0001 (head)` ; `gearshare_pgdata` intact ;
+  - branche courante `main`, dépôt propre avant cette entrée.
+- **Cette entrée n'est pas commitée :** CLAUDE.md interdit tout commit direct sur `main`. Elle sera commitée sur la prochaine branche.
+- **Non fait :** aucun push, aucun merge par l'agent ; FEATURE-001 non commencée.
+
+## 2026-12-17 — FEATURE-001 : fiche (commande `/fiche`), STOP
+
+- **Demande de l'équipe (résumé fidèle) :** créer une branche depuis `main`, garder la modification non commitée du journal, analyser les critères officiels et ADR-002, préparer **la fiche, le plan et la critique du reviewer**, en tenant compte du socle S5 sans réimplémenter les primitives. Aucune implémentation, aucun push ni merge.
+- **Fait :**
+  - branche `feature/comptes` créée depuis `main` `be6270b` ; l'entrée post-fusion du journal suit, non commitée ;
+  - lectures : cahier des charges § 2, 6 et 8 ; PDF p. 10-18 (séance 5, modèle de fiche p. 12, cahier de cadrage p. 16-18) ; ADR-002 ; ADR-005 ; `app/db.py`, `app/models`, `app/main.py` ; frontend `main.py` ; `doc/architecture/backend-donnees.md` ;
+  - fiche `doc/features/FEATURE-001-gerer-son-compte.md` rédigée : 13 AC, 3 options structurantes (O1 contenu du MVP, O2 conservation du jeton, O3 forme de la route de connexion), 5 questions (Q1 à Q5), taille L.
+- **Écart à la demande, assumé et signalé :** le plan et sa critique **ne sont pas rédigés**. CLAUDE.md (point d'arrêt n° 1) et le cours (p. 13 : « La fiche validée précède le plan ») imposent de valider la fiche d'abord. Les options O1 à O3 et les questions Q2 à Q4 changent le contenu du plan.
+- **Signal :** exigence officielle (cahier des charges § 2, n° 1 ; cahier de cadrage § 4, p. 17). **Hypothèse et métrique non renseignées** : question Q1 posée, rien d'inventé.
+- **Propositions de l'agent (non décidées) :** MVP O1 a ; routes `POST /users`, `GET /users/me` ; message unique pour e-mail inconnu et mot de passe faux ; aucun cas 403 dans ce MVP (justifié dans la fiche) ; dépendance `python-multipart` probable côté frontend.
+- **Non fait :** aucun code, aucun commit, aucun push ni merge. STOP : en attente de notre validation de la fiche et de nos réponses.
+
+## 2026-12-17 — FEATURE-001 : décisions sur la fiche, plan (commande `/plan`) et critique du reviewer, STOP
+
+- **Décisions de l'équipe sur la fiche (prompt du 2026-12-17, résumé fidèle) :**
+  - O1 a, O2 b (cookie `HttpOnly`, `SameSite=Lax`, `Secure` en production, CSRF sur les formulaires qui modifient l'état), O3 b (`POST /auth/login` en JSON) ;
+  - Q1 : hypothèse fournie, métrique technique (100 % des scénarios d'acceptation), à ne pas présenter comme une mesure d'adoption ;
+  - Q2 : profil limité à l'e-mail ; Q3 : comparaison sans casse, aucun domaine imposé ; Q4 : de 8 à 128 caractères ; Q5 : haché illisible → 500, sans haché ni détail dans la réponse ou les journaux ;
+  - l'équipe demande de vérifier la cohérence des AC, puis autorise le plan et sa critique ; pas d'implémentation, de commit, de push ni de merge.
+- **Fiche mise à jour :** AC-1 à AC-15, avec les statuts HTTP, les cookies, le CSRF et la déconnexion.
+- **Plan rédigé :** `doc/implementation-plans/PLAN-FEATURE-001-gerer-son-compte.md`.
+- **Critique du `reviewer`** (lecture seule ; conteneurs et base PostgreSQL jetables) : recopiée telle quelle dans `doc/reviews/PLAN-FEATURE-001-review.md`. Bilan : 0 critique, 7 importants, 14 mineurs ; verdict « non prêt à valider en l'état, à corriger sans refonte ».
+- **Erreurs de l'agent relevées par le reviewer :**
+  - **I1** : `hide_input_in_errors` ne retire pas le mot de passe d'un 422 FastAPI (constaté par exécution) ;
+  - **I2** : le plan faisait lire `IntegrityError` par le service, contrairement à sa propre règle des couches ;
+  - **I3** : la fixture `session` prévue aurait échoué au démontage après un doublon (`PendingRollbackError`, constaté) ;
+  - **I4** : des champs `Form(...)` obligatoires auraient donné 422 avant le contrôle CSRF ;
+  - **I5** : base injoignable → 500 sur les nouvelles routes, contraire à CLAUDE.md ;
+  - **I6** : contradiction entre AC-2 (le 409 révèle l'adresse) et AC-5 ;
+  - **I7** : des règles ajoutées par l'agent pouvaient passer pour des décisions validées.
+- **Suites :** toutes les remarques sont retenues et intégrées (fiche et plan ; tableau à la fin de la revue). Changements principaux : étape 3 découpée en 3a et 3b ; gestionnaires 422, 500 et 503 ; point de sauvegarde dans le repository ; matrice d'autorisation ; AC-16 proposé.
+- **Décisions demandées à l'équipe :**
+  - **I6** : accepter que l'inscription révèle les adresses, et retirer ou garder T3 ;
+  - **I5** : ajouter AC-16 (base injoignable → 503) ;
+  - **I7** : valider les règles marquées *(proposition de l'agent)* ;
+  - **action humaine** : ajouter `COOKIE_SECURE=false` au `.env` de travail avant les vérifications manuelles.
+- **Non fait :** aucun code, aucun commit, aucun push ni merge. Le plan n'est pas validé. STOP.
+
+## 2026-12-17 — FEATURE-001 : validation du plan et étape 0
+
+- **Décisions de l'équipe (prompt du 2026-12-17, résumé fidèle) :**
+  - plan validé ;
+  - I5 : AC-16 ajouté (base indisponible → 503 sur `/users`, `/auth/login`, `/users/me`) ;
+  - I6 : limite du 409 acceptée et documentée ; protection du temps de réponse (T3) retirée ; pas de vérification par e-mail ;
+  - I7 : les cinq propositions de l'agent sont validées ;
+  - `COOKIE_SECURE=false` autorisé dans le `.env` local, jamais commité ; le défaut reste `true` en production ;
+  - commit de l'étape 0 autorisé ; STOP avant l'étape 1 ; aucun push ni merge.
+- **Fait :**
+  - fiche, plan et revue mis à jour avec ces décisions : statuts ; AC-16 validé ; T3 retiré ; mentions *(proposition de l'agent, validée)* ; décisions ajoutées à la fin de la revue ;
+  - `COOKIE_SECURE=false` ajouté au `.env` local, sans afficher le fichier ; `git check-ignore .env` confirme que `.env` est ignoré ;
+  - commit de l'étape 0 sur `feature/comptes` : fiche, plan, revue du plan et journal. Celui-ci contient aussi l'entrée post-fusion de S5, restée non commitée sur `main`.
+- **Non fait :** étape 1 non commencée ; aucun push ni merge. STOP.
