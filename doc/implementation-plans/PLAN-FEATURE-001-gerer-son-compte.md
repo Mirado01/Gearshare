@@ -372,7 +372,7 @@ Aucune ligne sans test.
 
 | Étape | Commit | Vérification réelle |
 |---|---|---|
-| 7 — documentation technique | commit de cette étape (voir `git log`) | 60 liens relatifs résolus, aucun cassé ; aucun JWT, haché, adresse hors `exemple.org` ni valeur du `.env` local dans les documents modifiés ; commandes nouvelles du runbook exécutées sur un clone `gearshare-verif` de `de95974` (démonstration `curl` : 201 puis 200 ; réseaux ; valeurs de `COOKIE_SECURE`) ; aucun code applicatif modifié |
+| 7 — documentation technique | `139422e` | 60 liens relatifs résolus, aucun cassé ; aucun JWT, haché, adresse hors `exemple.org` ni valeur du `.env` local dans les documents modifiés ; commandes nouvelles du runbook exécutées sur un clone `gearshare-verif` de `de95974` (démonstration `curl` : 201 puis 200 ; réseaux ; valeurs de `COOKIE_SECURE`) ; aucun code applicatif modifié |
 
 **Écarts à l'étape 7 :**
 - **documents ajoutés ou modifiés au-delà de la liste du plan :**
@@ -387,3 +387,34 @@ Aucune ligne sans test.
   - ADR-008 et ce plan renvoyaient à l'« étape 9 » pour le contrôle réseau, au lieu de l'étape 8 ;
 - **incohérence non corrigée, dans le code** : le commentaire d'en-tête de `frontend/app/session.py` annonce « ADR-007, à écrire à l'étape 8 ». ADR-007 est écrit à l'étape 7. C'est un commentaire sans effet sur le comportement ; conformément à la consigne (ne pas modifier le code applicatif), il est signalé à l'équipe sans être corrigé ;
 - **aucun problème réel de comportement** n'a été trouvé en comparant la fiche, le plan, les ADR et l'architecture au code et aux vérifications réelles.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| Correction du commentaire de `session.py` (autorisée par l'équipe) | `6db7fcf` | `git diff` : 1 ligne de commentaire ; dépôt propre |
+| 8 — vérification de bout en bout et depuis un clone propre | commit de documentation de cette étape (voir `git log`) | **clone `gearshare-verif` de `6db7fcf`, images construites sans cache** : **86 contrôles OK, 0 KO** ; backend `153 passed`, frontend `145 passed` ; pile de travail : contrôles en lecture seule, données identiques |
+
+**Résultat par critère d'acceptation (métrique du § 2 de la fiche) :** les 16 critères sont vérifiés en conditions réelles sur le clone, en plus de leurs tests.
+
+| AC | Vérifié sur le clone (étape 8) |
+|---|---|
+| AC-1 | 201 `{"id","email"}`, haché `$argon2id$` en base |
+| AC-2 | doublon en majuscules → 409, un seul compte |
+| AC-3 | 7 et 129 caractères → 422 sans la saisie ; « Nom <adresse> » et JSON tronqué → 422 ; 8 caractères → 201 |
+| AC-4 | 200, `access_token` et `token_type: bearer`, claims `exp`, `iat`, `sub` |
+| AC-5 | même 401 pour un mot de passe faux et une adresse inconnue, `WWW-Authenticate: Bearer` |
+| AC-6 | haché corrompu dans la base du clone → 500 `{"detail":"Erreur interne"}`, une ligne `hache_illisible`, ni haché ni e-mail dans le journal |
+| AC-7 à AC-9 | profil 200 ; sans jeton ou schéma `Basic` → 401 ; jeton altéré, expiré ou signé par une autre clé → 401 |
+| AC-10 | 403 dans 6 cas (déconnexion sans jeton ou jeton différent, autre site, formulaire vide, ancien jeton avant connexion et avant déconnexion) ; session conservée ; aucun compte créé |
+| AC-11 à AC-14 | parcours complet : inscription, confirmation, 409, 422, saisie HTML échappée, 400, 422, 502 (haché illisible) sans cookie, connexion et cookie, profil (identifiant et e-mail, `no-store`), 405, déconnexion, profil redirigé, idempotence, cookie altéré ou expiré |
+| AC-15 | `0002 (head)` ; sur la base du clone : `downgrade 0001` (table supprimée), `upgrade head`, index recréé |
+| AC-16 | base arrêtée : 503 sur les trois routes de l'API et sur les pages de connexion et de profil (cookie conservé) ; après redémarrage, `GET /users/me` → 200 |
+
+**Écarts et limites de l'étape 8 :**
+- **le parcours n'a pas été fait sur la pile de travail**, contrairement au texte du plan : la décision de l'équipe du 2026-12-17 (après l'étape 3a) interdit d'y créer des données. Le parcours complet a été fait sur le clone ; la pile de travail n'a reçu que des contrôles en lecture seule (données identiques avant et après : volume, `0002`, tables, 0 compte, même empreinte) ;
+- **images construites sans cache** (`build --no-cache`) : cela lève la limite « le clone réutilise le cache » du § 8. Les images de base (`python:3.12.14-slim`, `postgres:17.12`) restent celles du poste ;
+- **AC-6 et AC-15 vérifiés en conditions réelles** pour la première fois, en modifiant la base du clone ;
+- **deux contrôles du script, plus faibles que leur libellé :**
+  - « AC-16 journal : lignes fixes, sans adresse de base » ne cherchait l'adresse que dans les lignes `base_indisponible`, sans vérifier qu'elles existaient. Le contrôle complet du journal a été fait à l'étape 3b (trois lignes fixes, sans traceback ni adresse) ;
+  - « backend `healthy` après le redémarrage de la base » : la base n'a été arrêtée que quelques secondes, moins que le délai du healthcheck (10 s × 5). Le service n'est donc jamais passé `unhealthy` ; la reprise est prouvée par `GET /users/me` → 200 ;
+- **non vérifié :** le comportement d'un vrai navigateur, dont les cookies `Secure` sur `http://localhost`. `curl` avec un fichier de cookies joue le navigateur.
+- **sortie complète du script :** dans le journal (entrée de l'étape 8).

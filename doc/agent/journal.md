@@ -1719,3 +1719,151 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
     - clone supprimé ; `gearshare running(3)` et `gearshare_pgdata` intacts.
   - Code applicatif inchangé à cette étape ; les suites de tests n'ont pas été relancées pour une modification de documentation seule.
 - **Non fait :** étape 8 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — Correction du commentaire de `session.py`, puis FEATURE-001 : étape 8 (vérification de bout en bout), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 7 validée.
+  - Correction autorisée, minime et isolée : la référence à ADR-007 dans le commentaire de `frontend/app/session.py`. Commit séparé, diff et propreté vérifiés.
+  - Puis étape 8, en suivant strictement le plan : parcours complet, erreurs, CSRF, depuis un clone isolé `gearshare-verif` aux ports distincts ; migrations, suites de tests, trois services ; rejouer le contrôle d'isolation réseau.
+  - Jamais de suppression du volume de travail ni de `down -v` sur le projet principal. Pas de correction spontanée du code. Documenter les résultats réels, échecs et limites compris.
+  - STOP avant l'étape 9 ; aucun push ni merge.
+- **Correction :** commit `6db7fcf`. `git diff --stat` : `frontend/app/session.py | 2 +-`, une ligne de commentaire (« ADR-007, à écrire à l'étape 8 » → « doc/adr/ADR-007-session-frontend-et-csrf.md, rédigé à l'étape 7 ») ; dépôt propre ensuite.
+- **Écart au plan, signalé :** le plan prévoyait le parcours `curl` sur la **pile de travail**. La décision de l'équipe prise après l'étape 3a interdit d'y créer des données. Le parcours a donc été fait sur le clone, et la pile de travail n'a reçu que des contrôles en lecture seule.
+- **Choix de l'agent :** images du clone construites **sans cache** (`docker compose build --no-cache`), pour lever la limite du § 8 du plan.
+- **Préparation du script** (`etape8.sh`, dans le répertoire temporaire de la session, non versionné). Avant toute exécution, l'agent y a corrigé quatre défauts de son premier jet, qui auraient faussé des contrôles :
+  1. `psql_verif` passait le SQL dans `sh -c "…"` : les `$` du haché corrompu auraient été interprétés par le shell du conteneur. Le SQL passe maintenant par l'entrée standard, et un contrôle confirme que le haché est inséré tel quel ;
+  2. l'identifiant attendu du compte du parcours était codé en dur, alors qu'une insertion refusée consomme une valeur de la séquence. Il est maintenant lu dans la base (il valait 5) ;
+  3. le jeton « autre clé » dépendait de PyJWT sur le poste, absent, et le contrôle aurait été sauté en silence. Il est fabriqué dans le conteneur backend ;
+  4. l'attente fixe après le redémarrage de la base est remplacée par une boucle bornée.
+- **Résultat : 86 contrôles OK, 0 KO** ; backend `153 passed`, frontend `145 passed`. Les 16 critères sont vérifiés en conditions réelles (tableau par critère au § 9 du plan). AC-6 et AC-15 l'ont été pour la première fois, en modifiant la base du clone.
+- **Faiblesses relevées par l'agent en relisant la sortie :**
+  - le contrôle « AC-16 journal : lignes fixes, sans adresse de base » ne vérifiait pas que des lignes `base_indisponible` existaient : son 0 est peu probant (le contrôle complet est celui de l'étape 3b) ;
+  - « backend `healthy` après le redémarrage » : la base n'a été arrêtée que quelques secondes, moins que le délai du healthcheck ; le backend n'est donc jamais passé `unhealthy`. La reprise est prouvée par `GET /users/me` → 200.
+- **Pile de travail, contrôles en lecture seule seulement :**
+  - état avant et après `up --build -d --wait`, puis après les contrôles : volume créé le `2026-12-16T09:59:50+01:00`, `0002`, tables `alembic_version,users`, `0 compte(s), empreinte (vide)`, **identique trois fois** ;
+  - trois `healthy` ; `0002 (head)` ; frontend → `db` : `gaierror` ; backend → `db` : joignable ; `/health` du backend et du frontend → 200 ;
+  - `/`, `/inscription` et `/connexion` → 200 ; `/profil` sans session → 303 vers `/connexion` ; `GET /deconnexion` → 405 ;
+  - `POST /inscription` sans jeton anti-CSRF → 403 (sans appel à l'API, donc sans écriture) ; `GET /users/me` sans jeton → 401.
+- **Non vérifié :** le comportement d'un vrai navigateur, dont les cookies `Secure` sur `http://localhost`.
+- **Sortie complète du script** (le jeton anti-CSRF aléatoire du clone est masqué ; aucun JWT dans la sortie) :
+
+```
+== 0. Clone propre
+  hash : 6db7fcf ; branche : feature/comptes ; état : 0 fichier(s) modifié(s)
+  OK  .env identique à .env.example                                 identique
+  construction sans cache…
+ backend  Built
+ frontend  Built
+ Container gearshare-verif-backend-1  Healthy
+  OK  service db                                                     healthy
+  OK  service backend                                                healthy
+  OK  service frontend                                               healthy
+  OK  migration appliquée                                           0002 (head)
+  OK  tables de l'application                                        alembic_version,users
+  OK  pip check backend                                              No broken requirements found.
+  OK  pip check frontend                                             No broken requirements found.
+== 1. Suites de tests
+  backend : 153 passed in 27.38s
+  frontend : 145 passed in 2.34s
+== 2. Isolation réseau (ADR-008)
+  OK  réseau donnees interne                                        true
+  OK  membres de donnees                                             backend,db
+  OK  membres de application                                         backend,frontend
+  OK  frontend -> db (nom)                                           gaierror
+  OK  frontend -> db (adresse IP)                                    TimeoutError
+  OK  backend -> db                                                  joignable
+  OK  frontend -> backend (/health)                                  200
+== 3. API (AC-1 à AC-9)
+  OK  AC-1 POST /users (id et e-mail, sans haché)                   {"id":1,"email":"e2e@exemple.org"} 201
+  OK  AC-1 haché argon2 en base                                     $argon2id$
+  OK  AC-2 doublon en majuscules                                     409
+  OK  AC-2 un seul compte                                            1
+  OK  AC-3 mot de passe de 7 caractères (422, sans la saisie)       422 absente
+  OK  AC-3 mot de passe de 129 caractères (422, sans la saisie)     422 absente
+  OK  AC-3 « Nom <adresse> »                                       422
+  OK  AC-3 limite 8 caractères acceptée                            201
+  OK  AC-3 JSON tronqué (422)                                       422
+  OK  AC-4 connexion (casse indifférente)                           access_token,token_type bearer
+  OK  AC-4 claims du jeton                                           exp,iat,sub sub=1
+  OK  AC-5 mot de passe faux                                         {"detail":"Adresse e-mail ou mot de passe incorrect"} 401
+  OK  AC-5 adresse inconnue : même réponse                         {"detail":"Adresse e-mail ou mot de passe incorrect"} 401
+  OK  AC-5 WWW-Authenticate                                          Bearer
+  OK  AC-7 GET /users/me                                             {"id":1,"email":"e2e@exemple.org"} 200
+  OK  AC-8 sans jeton                                                401
+  OK  AC-8 schéma Basic                                             401
+  OK  AC-9 jeton altéré                                            401
+  OK  AC-9 jeton expiré                                             401
+  OK  AC-9 jeton signé par une autre clé                           401
+== 4. Haché illisible (AC-6), sur la base de vérification
+  OK  AC-6 haché corrompu inséré tel quel                         $argon2id$v=19$m=65536,t=3,p=4$abc$def
+  OK  AC-6 API : 500 au corps fixe                                   {"detail":"Erreur interne"} 500
+  OK  AC-6 journal du backend : ligne fixe                           1
+  OK  AC-6 journal du backend : ni haché ni e-mail                  0
+== 5. Frontend : parcours complet (AC-11 à AC-14)
+  OK  accueil                                                        200
+  OK  AC-13 profil sans session -> /connexion                        303 http://127.0.0.1:18080/connexion
+  OK  AC-11 page d'inscription : jeton = cookie                      <jeton anti-CSRF du clone masqué>
+  OK  AC-11 inscription -> /connexion?inscrit=1                      303 http://127.0.0.1:18080/connexion?inscrit=1
+  OK  AC-11 confirmation fixe                                        Compte créé. Vous pouvez vous connecter.
+  OK  AC-11 doublon : 409 + message, mot de passe absent             409 Cette adresse est déjà utilisée. 0
+  OK  AC-11 e-mail conservé                                         1
+  OK  AC-11 mot de passe de 7 caractères                            422
+  OK  saisie HTML réaffichée échappée                            0 1
+  OK  AC-12 identifiants refusés : 400 + message, sans cookie       400 Adresse e-mail ou mot de passe incorrect. 0
+  OK  AC-12 connexion invalide (mot de passe vide)                   422
+  OK  AC-12 API 500 (haché illisible) -> 502, aucun cookie          502 0
+  OK  AC-12 connexion -> /profil                                     303 /profil
+  OK  AC-12 attributs du cookie de session                           HttpOnly; Path=/; SameSite=lax
+  OK  AC-12 jeton anti-CSRF renouvelé                               oui
+  OK  AC-13 profil : 200, no-store                                   200 no-store
+  OK  AC-13 profil : identifiant et e-mail seulement                 <dl><dt>Identifiant</dt><dd>5</dd><dt>Adressee-mail</dt><dd>parcours@exemple.org</dd></dl>
+  OK  jeton absent de la page de profil                              0
+== 6. CSRF et déconnexion (AC-10, AC-14)
+  OK  AC-14 GET /deconnexion                                         405
+  OK  AC-10 déconnexion sans jeton : 403                            403
+  OK  AC-10 déconnexion, jeton différent : 403                     403
+  OK  AC-10 session conservée après ces refus                      oui
+  OK  AC-10 inscription sans cookie (autre site) : 403               403
+  OK  AC-10 connexion, formulaire vide : 403                         403
+  OK  AC-10 ancien jeton (avant connexion) : 403                     403
+  OK  AC-10 aucun compte créé par les refus                        0
+  OK  AC-14 déconnexion -> /                                        303 /
+  OK  AC-14 cookie effacé (Max-Age=0, Path=/)                       1
+  OK  AC-14 jeton anti-CSRF renouvelé                               oui
+  OK  AC-14 profil ensuite -> /connexion                             303 http://127.0.0.1:18080/connexion
+  OK  AC-10 ancien jeton (avant déconnexion) : 403                  403
+  OK  AC-14 déconnexion sans session (idempotente)                  303
+  OK  limite ADR-007 : jeton copié, API après déconnexion         200
+  OK  AC-13 cookie altéré : 303 + cookie effacé                   303 1
+  OK  AC-13 cookie expiré : 303                                     303
+== 7. Base arrêtée (AC-16)
+   Container gearshare-verif-db-1  Stopped
+  OK  AC-16 POST /users                                              {"detail":"Service indisponible"} 503
+  OK  AC-16 POST /auth/login                                         503
+  OK  AC-16 GET /users/me (jeton valide)                             503
+  OK  AC-16 frontend : connexion                                     503
+  OK  AC-16 frontend : profil 503, cookie conservé                  503 0
+  OK  AC-16 journal : lignes fixes, sans adresse de base             0
+   Container gearshare-verif-db-1  Started
+  attente du retour à healthy : 5 s au plus
+  OK  après redémarrage de la base : backend                       healthy
+  OK  après redémarrage : GET /users/me                            200
+== 8. Migration (AC-15), sur la base de vérification
+  OK  downgrade 0001 : table users supprimée                        0
+  OK  upgrade head : retour à 0002                                  0002 (head)
+  OK  index uq_users_email_lower recréé                            1
+== 9. Journaux du frontend
+  OK  ni mot de passe, ni jeton, ni e-mail                           0
+== 10. Nettoyage du seul projet de vérification
+   Volume gearshare-verif_pgdata  Removing
+   Network gearshare-verif_donnees  Removing
+   Network gearshare-verif_application  Removing
+   Volume gearshare-verif_pgdata  Removed
+   Network gearshare-verif_application  Removed
+   Network gearshare-verif_donnees  Removed
+  projets : [('gearshare', 'running(3)')]
+  volumes gearshare : gearshare_pgdata
+== BILAN : 86 contrôle(s) OK, 0 contrôle(s) KO
+```
+
+- **Non fait :** étape 9 non commencée ; aucun push ni merge. STOP.
