@@ -2157,3 +2157,27 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **I1 :** les tests de l'API auraient dépendu de l'horloge réelle (dates en dur périmées en 2027, échecs vers minuit) ;
   - **I2 :** la concurrence n'avait pas de test pytest.
 - **Suites :** toutes retenues et intégrées, avec la mention [rF4, …] ; m2 sous forme documentaire.
+
+## 2026-12-17 — FEATURE-004 : implémentation, vérification sur clone, revue de la PR
+
+- **Étapes 1 à 6, tests écrits d'abord** (hashes et résultats : plan, § 7) : backend `258`, `267`, puis `298 passed` ; frontend `250`, puis `265 passed`. Mutations détectées : toute `IntegrityError` traduite en conflit, aujourd'hui refusé, CSRF de la réservation retiré.
+- **Erreurs et écarts de l'agent :**
+  - jeu de données d'un test de service : deux périodes qui se chevauchaient, refusées à juste titre par la contrainte. Test corrigé ;
+  - **étape 4 :** le code du client a été écrit dans la même commande que ses tests, contrairement au « test d'abord ». Phase rouge rejouée ensuite contre le client du commit précédent (erreur de collecte), et écart signalé dans le message de commit ;
+  - oubli de l'import de `date` dans le client, vu avant toute exécution ;
+  - test frontend qui cherchait l'apostrophe non échappée : corrigé avec `markupsafe.escape`.
+- **Vérification sur un clone `gearshare-verif`** (clone local de `85a70d3` ; `.env` de démonstration ; ports 18000 et 18080 ; images reconstruites avec le cache) :
+  - **migrations :** base montée à `0003`, un compte et une annonce insérés ; au démarrage → `0004 (head)`, données présentes, extension `btree_gist` présente. `downgrade 0003` → table absente, annonce intacte ; `upgrade head` → OK ;
+  - **suites dans le clone :** backend `298 passed`, frontend `265 passed` ;
+  - **parcours réel par le frontend :**
+    - recherche « perceuse » → lien vers l'annonce ; réservation J+10..J+12 → 303, puis confirmation et période affichée ;
+    - conflit J+12..J+14 → 409 ; adjacent J+13..J+14 → 303 ;
+    - fin avant début → 422 ; hier → 422 ; sans CSRF → 403 ;
+  - **API :** propre objet → 403 ; sans jeton → 401 ;
+  - **deux réservations simultanées** de deux étudiants sur des jours qui se chevauchent → `201` et `409`, une seule ligne en base ;
+  - frontend → `db` : `gaierror` ; journaux du backend : 0 occurrence des jetons ;
+  - démontage du seul clone après le garde-fou ; `gearshare running(3)` et `gearshare_pgdata` intacts. La pile de travail n'a pas été recréée.
+- **Revue de la PR par le `reviewer`** (une passe, recopiée dans `doc/reviews/PR-FEATURE-004-review.md`) : 0 critique, 0 important, 2 mineurs. Il confirme que les suites de la critique du plan sont traitées.
+  - **m1 :** le test de concurrence ne prouvait pas l'attente de B. Il observe maintenant l'attente de verrou ; relancé 3 fois, 3 succès ;
+  - **m2 :** le statut 404 n'était pas vérifié. Corrigé.
+- **À valider par l'équipe :** décisions D4 à D9 de la fiche (Q1). Ni push ni merge.

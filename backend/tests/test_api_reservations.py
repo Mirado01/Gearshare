@@ -213,7 +213,8 @@ def test_periodes_d_un_objet(client, scene, engine):
 def test_periodes_liste_vide_et_refus(client, scene):
     chemin = f"/items/{scene['objet']}/reservations"
     assert client.get(chemin, headers=_bearer(scene["jeton"])).json() == []
-    assert client.get(f"/items/{scene['objet'] + 1000}/reservations", headers=_bearer(scene["jeton"])).json() == {"detail": "Objet introuvable"}
+    absent = client.get(f"/items/{scene['objet'] + 1000}/reservations", headers=_bearer(scene["jeton"]))
+    assert (absent.status_code, absent.json()) == (404, {"detail": "Objet introuvable"})
     for invalide in ("0", str(2**63), "abc"):
         assert client.get(f"/items/{invalide}/reservations", headers=_bearer(scene["jeton"])).status_code == 422
     sans = client.get(chemin)

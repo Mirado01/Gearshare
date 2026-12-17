@@ -1,6 +1,6 @@
 # FEATURE-004 — Réserver du matériel sur un créneau
 
-- **Statut :** rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout de l'équipe. Les décisions D1 à D3 ont été **prises par l'équipe** le 2026-12-17, en réponse aux questions de l'agent ; les décisions marquées *(agent)* sont prises par délégation et sont à relire à la validation finale.
+- **Statut :** implémentée sur `feature/reserver-materiel`, **en attente de validation de l'équipe** (Q1 : décisions D4 à D9). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout de l'équipe. Les décisions D1 à D3 ont été **prises par l'équipe** le 2026-12-17, en réponse aux questions de l'agent ; les décisions marquées *(agent)* sont prises par délégation et sont à relire à la validation finale.
 - **Fonctionnalité officielle :** n° 4 du cahier des charges (§ 2), « Réserver du matériel sur un créneau ».
 - **Dépend de :** FEATURE-001 (comptes, jeton, session, CSRF), FEATURE-002 (annonces, page de l'annonce), FEATURE-003 (recherche ; Q1 validée : « la vérification réelle de disponibilité sera traitée dans FEATURE-004, au moment du choix du créneau »).
 

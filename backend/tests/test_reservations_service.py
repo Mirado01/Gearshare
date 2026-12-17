@@ -9,7 +9,7 @@ import time
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.db import get_session_factory
@@ -113,7 +113,7 @@ def test_cle_etrangere_violee_remonte_telle_quelle(session, donnees):
     assert erreur.value.orig.sqlstate == "23503"
 
 
-def test_reservations_simultanees_une_seule_reussit(donnees):
+def test_reservations_simultanees_une_seule_reussit(donnees, engine):
     """Deux transactions concurrentes sur le même créneau (AC-2 ; revue du plan, I2).
 
     A réserve et garde sa transaction ouverte ; B demande les mêmes jours et attend sur l'index de la
@@ -138,9 +138,18 @@ def test_reservations_simultanees_une_seule_reussit(donnees):
         reservations.reserver(session_a, emprunteur, objet, _j(10), _j(12), AUJOURD_HUI)
         fil = threading.Thread(target=demande_b)
         fil.start()
-        time.sleep(0.5)
-        # B attend bien la décision de A (sinon le test ne prouverait pas la concurrence)
-        assert fil.is_alive(), resultat
+        # B attend bien un verrou tenu par A (condition OBSERVÉE, pas une durée : revue de la PR, m1).
+        # Une lecture par transaction : dans une même transaction, pg_stat_activity est figé.
+        attente_observee = False
+        limite = time.monotonic() + 5
+        while time.monotonic() < limite and not attente_observee:
+            with engine.connect() as observateur:
+                attente_observee = observateur.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                )).scalar_one() == 1
+            if not attente_observee:
+                time.sleep(0.05)
+        assert attente_observee, f"B n'a pas attendu le verrou de A : {resultat}"
         session_a.commit()
         fil.join(timeout=10)
         assert not fil.is_alive(), "B est resté bloqué"

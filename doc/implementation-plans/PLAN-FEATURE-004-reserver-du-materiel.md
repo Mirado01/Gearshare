@@ -100,3 +100,12 @@ R1 à R4 de la fiche, § 6.
 
 | Étape | Commit | Résultat réel |
 |---|---|---|
+| 0 | `a4c7c67` | fiche (après les réponses de l'équipe D1-D3), plan, critique (0 C, 2 I, 6 m) et suites |
+| 1 | `f3b3b88` | 16 failed ; puis backend `258 passed` |
+| 2 | `c7327a9` | erreur de collecte ; 1 échec dû au jeu de données du test (deux périodes qui se chevauchaient, refusées à juste titre par la base), corrigé ; `267 passed`. Mutations : toute erreur traduite en conflit, aujourd'hui refusé → détectées |
+| 3 | `f037e02` | 31 failed ; puis `298 passed` |
+| 4 | `3dcd2d3` | **écart :** code et tests écrits dans la même commande ; phase rouge rejouée contre le client précédent (erreur de collecte) ; frontend `250 passed` |
+| 5 | `7b22fb3` | 16 failed ; 1 échec dû au test (apostrophe échappée par Jinja2), corrigé ; `265 passed`. Mutation : CSRF retiré → détectée |
+| 6 | `85a70d3` | parcours, architecture, backend-donnees, runbook, README |
+| 7 | — | clone `gearshare-verif` : voir journal |
+| 8 | voir journal | revue de la PR : 0 C, 0 I, 2 m, corrigées |
