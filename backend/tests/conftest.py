@@ -93,19 +93,15 @@ def table_temoin(engine):
         connexion.execute(text(f"DROP TABLE IF EXISTS {TABLE_TEMOIN}"))
 
 
-@pytest.fixture
-def base_vide(engine):
-    """Vide les tables de l'application à la fin du test (FEATURE-001, T7 ; revue du plan, m6).
+def _vider_les_tables(engine) -> None:
+    """TRUNCATE des tables de Base.metadata PRÉSENTES en base.
 
-    Pas « autouse » : seuls les tests qui touchent la base en dépendent (directement, ou par
-    ``client`` et ``session``, qui sont donc démontées AVANT elle). Seules les tables de
-    Base.metadata présentes en base sont vidées : si un test de migration a échoué sans revenir
-    à la tête, l'erreur d'origine n'est pas masquée par un TRUNCATE sur une table absente.
-    Les noms viennent du modèle (jamais d'une entrée utilisateur) et sont quotés par le dialecte.
+    Si un test de migration a échoué sans revenir à la tête, l'erreur d'origine n'est pas masquée
+    par un TRUNCATE sur une table absente. Les noms viennent du modèle (jamais d'une entrée
+    utilisateur) et sont quotés par le dialecte.
     """
     from app.models import Base
 
-    yield
     presentes = set(inspect(engine).get_table_names())
     tables = [table.name for table in Base.metadata.sorted_tables if table.name in presentes]
     if tables:
@@ -113,6 +109,24 @@ def base_vide(engine):
         noms = ", ".join(quoter(nom) for nom in tables)
         with engine.begin() as connexion:
             connexion.execute(text(f"TRUNCATE {noms} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def base_vide(engine):
+    """Vide les tables de l'application au début ET à la fin du test (FEATURE-001, T7 ; revue du
+    plan, m6 ; revue de la PR, m2).
+
+    - Au début : une exécution interrompue (Ctrl-C, conteneur tué) peut avoir laissé des lignes,
+      que le démontage n'a jamais vidées ; sans ce nettoyage, le premier test qui compte les lignes
+      échouait à tort.
+    - À la fin : le test suivant, et toute fixture qui en dépend, trouvent une base vide.
+
+    Pas « autouse » : seuls les tests qui touchent la base en dépendent (directement, ou par
+    ``client``, ``session`` et ``compte``, qui s'installent donc APRÈS elle et sont démontées AVANT).
+    """
+    _vider_les_tables(engine)
+    yield
+    _vider_les_tables(engine)
 
 
 @pytest.fixture

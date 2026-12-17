@@ -62,3 +62,21 @@ def test_base_remise_a_zero_entre_tests(engine, base_vide, passage):
     _inserer(engine, "meme@exemple.org")
     with engine.connect() as connexion:
         assert connexion.execute(text("SELECT count(*) FROM users")).scalar_one() == 1
+
+
+@pytest.fixture
+def reste_d_une_execution_interrompue(engine):
+    """Simule une ligne laissée par une exécution interrompue (Ctrl-C, conteneur tué) :
+    écrite AVANT que base_vide ne s'installe (ordre des arguments du test)."""
+    with engine.begin() as connexion:
+        connexion.execute(
+            text("INSERT INTO users (email, password_hash) VALUES ('reste@exemple.org', 'x')")
+        )
+
+
+def test_base_vide_au_debut_meme_apres_une_execution_interrompue(reste_d_une_execution_interrompue, base_vide, engine):
+    # Given une ligne restée en base avant le test (revue de la PR, m2)
+    # When le test commence (base_vide installée)
+    # Then la table est vide : un test qui compte les lignes ne peut plus échouer à tort
+    with engine.connect() as connexion:
+        assert connexion.execute(text("SELECT count(*) FROM users")).scalar_one() == 0
