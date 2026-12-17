@@ -1867,3 +1867,34 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 ```
 
 - **Non fait :** étape 9 non commencée ; aucun push ni merge. STOP.
+
+## 2026-12-17 — FEATURE-001 : étape 9 (revue de la PR par le `reviewer`), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 8 validée ; revue complète du diff `main...HEAD` par le sous-agent `reviewer`, au regard du plan, de la fiche, des AC, des ADR et de `CLAUDE.md`.
+  - Points à examiner en priorité : sécurité des comptes, JWT, cookies, CSRF, erreurs de l'API, transactions, isolation réseau.
+  - Classer les défauts en bloquant, important ou mineur ; ne rien corriger ; ne pas transformer en blocages les limites déjà acceptées.
+  - Vérifier aussi la cohérence des documents et du journal.
+  - Rapport dans `doc/reviews/PR-FEATURE-001-review.md`. STOP ; aucune correction sans autorisation ; aucun push ni merge.
+- **Lancement :** sous-agent `reviewer`, lecture seule, avec la liste des limites acceptées à ne pas compter comme défauts. Interdictions données : écrire dans la base de travail, `down` sur le projet `gearshare`, `downgrade` sur la base de travail, modifier le dépôt. Durée réelle : environ 8 min 30 s, 45 appels d'outils.
+- **Résultat :** **aucun problème bloquant**, 1 important (I1), 7 mineurs (m1 à m7). Verdict : « mergeable une fois la revue relue » ; I1 est recommandé avant le merge.
+  - **I1** : l'attribut `Secure` à l'effacement du cookie de session n'est pas testé. La mutation M1 n'est pas détectée (`145 passed`). La phrase d'ADR-007 « chaque règle a été cassée… et détectée » est donc inexacte pour cette règle.
+  - **m1** : forme du jeton à la connexion non testée (M2 non détectée).
+  - **m2** : base de test vidée seulement au démontage, d'où un faux rouge possible après une exécution interrompue (reproduit par le reviewer).
+  - **m3** : inscriptions concurrentes vérifiées à la main par le reviewer (comportement correct), sans test automatique.
+  - **m4** : le `msg` d'un 422 sur l'e-mail peut recopier un caractère fautif.
+  - **m5** : `OperationalError` → 503 couvre plus que la base injoignable.
+  - **m6** : deux décomptes « 13 cas » faux dans ce journal (12 en réalité).
+  - **m7** : « étape 9 » restée dans l'option (c) d'ADR-008.
+- **Erreurs de l'agent relevées par la revue :**
+  - **I1** est une lacune des tests écrits par l'agent à l'étape 4, et la phrase d'ADR-007 a été écrite par l'agent à l'étape 7 sans être vérifiée règle par règle ;
+  - **m6** : deux décomptes faux écrits par l'agent (entrées des étapes 2 et 5) ;
+  - **m7** : correction incomplète de l'agent à l'étape 7, qui avait annoté la fin d'ADR-008 sans corriger le texte de l'option (c).
+- **Recontrôles de l'agent principal**, en lecture seule :
+  - base de travail : `0002`, 0 compte, `users_id_seq` à 2, tables `alembic_version,users`, volume du `2026-12-16T09:59:50+01:00`, trois `healthy` ; base de test : 0 compte ; aucun reste `gearshare-verif` ;
+  - I1 confirmé en lisant le test ; m6 confirmé par `--collect-only` (12 et 12) ; m7 confirmé (ligne 22 d'ADR-008).
+- **Écart du reviewer, signalé à l'équipe :** il devait travailler sans toucher à la base de travail.
+  - Deux de ses sondes ont tourné dans un conteneur relié à cette base, dont une qui a fait une lecture (`SELECT`, réponse 401).
+  - Une troisième, qui pouvait écrire un compte, a été bloquée par le mode automatique.
+  - Il l'a déclaré lui-même ; le recontrôle confirme qu'aucune donnée n'a changé.
+- **Rapport :** recopié tel quel dans `doc/reviews/PR-FEATURE-001-review.md`, suivi des recontrôles et d'un tableau de corrections **proposées** (I1, m1 à m7 ; pour m4, options a ou b au choix de l'équipe).
+- **Non fait :** aucune correction (en attente de la décision de l'équipe) ; aucun push ni merge. STOP.
