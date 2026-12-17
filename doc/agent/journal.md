@@ -2181,3 +2181,14 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - **m1 :** le test de concurrence ne prouvait pas l'attente de B. Il observe maintenant l'attente de verrou ; relancé 3 fois, 3 succès ;
   - **m2 :** le statut 404 n'était pas vérifié. Corrigé.
 - **À valider par l'équipe :** décisions D4 à D9 de la fiche (Q1). Ni push ni merge.
+
+## 2026-12-17 — FEATURE-004 : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - D4 (pas avant aujourd'hui, date de Paris), D5 (ni durée maximale ni date limite) et D6 (propre objet → 403) validées ;
+  - recherche inchangée, sans filtre par disponibilité ; périodes réservées consultables sur l'annonce, disponibilité vérifiée à la réservation ;
+  - D9 (confirmation par `reservation=confirmee`) validée ;
+  - limites mineures acceptées, dont le message de confirmation sans réservation réelle ;
+  - bilan et tests acceptés, sans nouvelle revue ni correction secondaire.
+- **Écart de numérotation constaté par l'agent :** le « D7 » de l'équipe correspond à D8 de la fiche, et son « D8 » à D7 (avec D8). La correspondance est notée dans le § 10 de la fiche, sans modifier le texte de l'équipe.
+- **Fait par l'agent :** § 10 de la fiche et statut ; cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.

@@ -1,6 +1,6 @@
 # FEATURE-004 — Réserver du matériel sur un créneau
 
-- **Statut :** implémentée sur `feature/reserver-materiel`, **en attente de validation de l'équipe** (Q1 : décisions D4 à D9). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout de l'équipe. Les décisions D1 à D3 ont été **prises par l'équipe** le 2026-12-17, en réponse aux questions de l'agent ; les décisions marquées *(agent)* sont prises par délégation et sont à relire à la validation finale.
+- **Statut :** implémentée sur `feature/reserver-materiel`, **validée par l'équipe le 2026-12-17** (D4 à D9 : voir § 10). Rédigée par l'agent le 2026-12-17, dans le cadre de l'autorisation de bout en bout de l'équipe. Les décisions D1 à D3 ont été **prises par l'équipe** le 2026-12-17, en réponse aux questions de l'agent ; les décisions marquées *(agent)* sont prises par délégation et sont à relire à la validation finale.
 - **Fonctionnalité officielle :** n° 4 du cahier des charges (§ 2), « Réserver du matériel sur un créneau ».
 - **Dépend de :** FEATURE-001 (comptes, jeton, session, CSRF), FEATURE-002 (annonces, page de l'annonce), FEATURE-003 (recherche ; Q1 validée : « la vérification réelle de disponibilité sera traitée dans FEATURE-004, au moment du choix du créneau »).
 
@@ -90,3 +90,18 @@ Parcours du cours (synthèse, p. 17) : « Recherche → filtres → consultation
 ## 9. Questions ouvertes (pour la validation finale)
 
 - **Q1 :** D4 à D9 conviennent-elles, en particulier D6 (403 pour son propre objet) et D8 (recherche inchangée) ?
+
+## 10. Validation de l'équipe (2026-12-17)
+
+Décisions de l'équipe, dans ses termes :
+
+- **D4 :** une réservation ne peut pas commencer avant aujourd'hui, selon la date de Paris.
+- **D5 :** aucune durée maximale ni date limite future.
+- **D6 :** le propriétaire ne peut pas réserver son propre objet (403).
+- **« D7 » de l'équipe :** la recherche reste inchangée, sans filtre par disponibilité. Cela correspond à **D8** de cette fiche.
+- **« D8 » de l'équipe :** les périodes réservées sont consultables sur l'annonce, et la disponibilité est vérifiée lors de la réservation. Cela correspond à **D7** de cette fiche (périodes visibles, sans l'identité des emprunteurs) et à D8.
+- **D9 :** confirmation par redirection vers l'annonce avec le paramètre `reservation=confirmee`.
+- **Limites mineures acceptées,** notamment l'affichage possible du message de confirmation sans réservation réelle.
+- Bilan technique et tests acceptés ; pas de nouvelle revue complète ni de correction secondaire.
+
+_Note de l'agent :_ la numérotation de D7 et D8 dans la validation de l'équipe est inversée par rapport à la fiche. Les deux décisions sont validées ; la correspondance est notée ci-dessus, sans modifier le texte de l'équipe.
