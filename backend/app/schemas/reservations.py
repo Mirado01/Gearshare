@@ -7,7 +7,7 @@ du service.
 """
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -46,3 +46,33 @@ class PeriodeRead(BaseModel):
 
     start_date: date
     end_date: date
+
+
+# --- FEATURE-005 : historique ---
+# Statut calculé par le service (D2) ; e-mail de l'AUTRE partie seulement (D3) ; aucun identifiant
+# de compte exposé (AC-4).
+
+StatutReservation = Literal["a_venir", "en_cours", "terminee"]
+
+
+class _EntreeHistorique(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item_id: int
+    item_title: str
+    start_date: date
+    end_date: date
+    status: StatutReservation = Field(validation_alias="statut")
+
+
+class EmpruntRead(_EntreeHistorique):
+    """Une réservation faite par le compte courant, avec l'e-mail du propriétaire de l'objet."""
+
+    owner_email: str = Field(validation_alias="autre_email")
+
+
+class PretRead(_EntreeHistorique):
+    """Une réservation faite sur un objet du compte courant, avec l'e-mail de l'emprunteur."""
+
+    borrower_email: str = Field(validation_alias="autre_email")
