@@ -3,13 +3,17 @@ erreurs de programmation jamais déguisées en erreurs métier.
 """
 
 import logging
+import threading
+import time
+import traceback
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.main import app
+from tests.db_guard import ensure_test_database_url, url_application_originale
 from app.services import accounts
 
 SECRET = "Secret-tres-long-42"
@@ -239,3 +243,118 @@ def test_verrou_indisponible_reste_une_500(monkeypatch, compte, engine, caplog):
     assert vues == ["LockNotAvailable"]
     assert reponse.status_code == 500
     assert "base_indisponible" not in caplog.text
+
+
+# --- I1 de la revue ciblée : erreur RENVOYÉE PAR LE SERVEUR à l'établissement de la connexion ---
+
+
+@pytest.fixture
+def engine_base_absente(engine):
+    """Moteur de l'application (creer_engine) vers le serveur de TEST, sur une base qui n'existe pas.
+
+    Le serveur répond, mais refuse la connexion (FATAL 3D000 côté PostgreSQL) : c'est le même chemin
+    que « serveur en démarrage » (57P03) ou « trop de connexions » (53300), reproductible sans écriture.
+    Le nom passe par le garde-fou (suffixe _test, différent de la base de l'application).
+    """
+    from app.db import creer_engine
+
+    url = engine.url.set(database=engine.url.database.removesuffix("_test") + "_absente_test")
+    url = ensure_test_database_url(url.render_as_string(hide_password=False), url_application_originale())
+    moteur = creer_engine(url)
+    yield moteur
+    moteur.dispose()
+
+
+def test_refus_du_serveur_a_la_connexion_renvoie_503(engine, engine_base_absente):
+    # Given le serveur de test JOIGNABLE (même hôte, même port, mêmes identifiants : la vraie base répond)...
+    with engine.connect() as connexion:
+        assert connexion.execute(text("SELECT 1")).scalar_one() == 1
+    # ...qui refuse la connexion à une base absente : l'erreur vient donc du serveur, pas du réseau.
+    # Avec psycopg 3.3, elle arrive SANS SQLSTATE et sans invalidation (diagnostic du 2026-12-17).
+    # Si ce test échoue après une mise à jour de psycopg, la classification (db.est_indisponibilite)
+    # est à revoir : un refus du serveur (57P03, 53300...) ne serait plus reconnu comme une panne.
+    with pytest.raises(OperationalError) as refus:
+        engine_base_absente.connect()
+    assert refus.value.orig.sqlstate is None
+    assert refus.value.connection_invalidated is False
+
+    # When une route a besoin de cette base
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import get_db, session_scope
+
+    def get_db_base_absente():
+        yield from session_scope(sessionmaker(bind=engine_base_absente))
+
+    app.dependency_overrides[get_db] = get_db_base_absente
+    try:
+        with TestClient(app) as client:
+            reponse = client.post("/auth/login", json={"email": "a@exemple.org", "password": SECRET})
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    # Then 503 avec le corps fixe
+    assert reponse.status_code == 503
+    assert reponse.json() == {"detail": "Service indisponible"}
+
+
+# --- I2 de la revue ciblée : paramètres SQL jamais écrits dans la trace d'une 500 ---
+
+
+def test_trace_d_une_erreur_sql_ne_contient_pas_les_parametres(engine, base_vide):
+    # Given une autre transaction qui a inséré la même adresse sans valider : le vrai INSERT de
+    # l'inscription (service et dépôt réels, avec l'e-mail et le haché argon2 en paramètres) attend...
+    email = "trace@exemple.org"
+    detenteur = engine.connect()
+    pid_detenteur = detenteur.execute(text("SELECT pg_backend_pid()")).scalar_one()
+    detenteur.execute(
+        text("INSERT INTO users (email, password_hash) VALUES (:email, 'x')"), {"email": email}
+    )
+
+    # ...puis PostgreSQL l'annule réellement (pg_cancel_backend : QueryCanceled, 57014, base disponible)
+    annulations = []
+
+    def annuler_l_insert_en_attente():
+        with engine.connect() as annuleur:
+            for _ in range(100):
+                pids = annuleur.execute(text(
+                    "SELECT pid FROM pg_stat_activity WHERE datname = current_database()"
+                    " AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO users%'"
+                )).scalars().all()
+                if pids:
+                    annulations.extend(
+                        annuleur.execute(text("SELECT pg_cancel_backend(:pid)"), {"pid": pid}).scalar_one()
+                        for pid in pids
+                    )
+                    return
+                # pg_stat_activity est figée pour toute une transaction : la terminer avant de relire
+                annuleur.rollback()
+                time.sleep(0.05)
+            # Garde-fou : INSERT jamais vu en attente → couper le détenteur pour libérer le verrou ;
+            # le test échoue alors sur ses assertions au lieu de bloquer la suite
+            annuleur.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid_detenteur})
+
+    annuleur = threading.Thread(target=annuler_l_insert_en_attente)
+    annuleur.start()
+    try:
+        # When on s'inscrit : l'erreur est une 500 ordinaire, que le serveur journalise avec sa trace
+        # complète (uvicorn : « Exception in ASGI application »). TestClient la relance ici.
+        with TestClient(app) as client, pytest.raises(OperationalError) as erreur:
+            client.post("/users", json={"email": email, "password": SECRET})
+    finally:
+        annuleur.join(timeout=10)
+        try:
+            detenteur.rollback()
+        finally:
+            detenteur.close()
+
+    # Then c'est bien l'annulation réelle d'un INSERT paramétré...
+    assert annulations == [True]
+    assert type(erreur.value.orig).__name__ == "QueryCanceled"
+    assert "INSERT INTO users" in str(erreur.value)
+    # ...et sa trace, telle que le serveur l'écrirait, ne contient ni l'e-mail, ni le haché, ni le
+    # mot de passe : les paramètres sont masqués (creer_engine : hide_parameters=True)
+    trace = "".join(traceback.format_exception(erreur.value))
+    for secret in (email, "$argon2", SECRET):
+        assert secret not in trace
+    assert "SQL parameters hidden" in trace

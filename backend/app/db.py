@@ -34,7 +34,15 @@ DELAI_CONNEXION_S = 2
 def creer_engine(url: str) -> Engine:
     """Engine avec les réglages de connexion de l'application (utilisé aussi par les tests)."""
     # pool_pre_ping : une connexion morte (redémarrage de db) est détectée et remplacée.
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": DELAI_CONNEXION_S})
+    # hide_parameters : le texte d'une erreur SQL ne contient jamais les paramètres de la requête
+    # (e-mail, haché de mot de passe...). Sans lui, la trace d'une 500 ordinaire, journalisée par le
+    # serveur, les contiendrait en clair (revue ciblée du 2026-12-17, I2).
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"connect_timeout": DELAI_CONNEXION_S},
+    )
 
 
 def est_indisponibilite(exc: OperationalError) -> bool:
@@ -55,8 +63,10 @@ def est_indisponibilite(exc: OperationalError) -> bool:
     Le texte des messages n'est JAMAIS analysé.
     Limites connues : une erreur de configuration à la connexion (mot de passe, base absente) arrive
     elle aussi sans SQLSTATE et donne 503 ; si une future version de psycopg exposait le SQLSTATE du
-    serveur à la connexion, ces cas passeraient en 500 (les tests de connexion refusée le
-    signaleraient).
+    serveur à la connexion, ces refus du serveur passeraient en 500. Les tests sur un port fermé ne
+    le détecteraient PAS (l'erreur y vient du client, sans serveur) : c'est le test
+    test_refus_du_serveur_a_la_connexion_renvoie_503 (base absente sur le serveur de test) qui le
+    signale.
     """
     if exc.connection_invalidated:
         return True
