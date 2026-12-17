@@ -25,3 +25,8 @@ def set_cookies(reponse, nom: str) -> list[str]:
 def repondre(statut: int, corps=None):
     """Fabrique de réponse pour BackendSimule."""
     return lambda requete: httpx2.Response(statut, json=corps if corps is not None else {"detail": "x"})
+
+
+def selon_chemin(reponses: dict):
+    """Fabrique de BackendSimule : une réponse par chemin appelé (FEATURE-004 : une page, plusieurs appels)."""
+    return lambda requete: reponses[requete.url.path](requete)
