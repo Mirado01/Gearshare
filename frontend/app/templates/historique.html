@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titre %}Mon historique — GearShare{% endblock %}
+{% macro lignes(entrees, role) %}
+  <ul>
+  {% for e in entrees %}
+    <li>
+      <a href="/materiel/{{ e.item_id }}">{{ e.titre }}</a>
+      — du {{ e.debut.strftime("%d/%m/%Y") }} au {{ e.fin.strftime("%d/%m/%Y") }}
+      — <strong>{{ libelles[e.statut] }}</strong>
+      — {{ role }} : {{ e.contact }}
+    </li>
+  {% endfor %}
+  </ul>
+{% endmacro %}
+{% block contenu %}
+  <h2>Mon historique</h2>
+  {# Statut fourni par l'API ; jours de début et de fin inclus (AC-12). #}
+  <h3>Mes emprunts</h3>
+  {% if emprunts %}{{ lignes(emprunts, "Propriétaire") }}{% else %}<p>Vous n'avez encore rien emprunté.</p>{% endif %}
+
+  <h3>Mes prêts</h3>
+  {% if prets %}{{ lignes(prets, "Emprunteur") }}{% else %}<p>Aucune réservation sur vos objets.</p>{% endif %}
+{% endblock %}
