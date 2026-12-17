@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titre %}Rechercher du matériel — GearShare{% endblock %}
+{% block contenu %}
+  <h2>Rechercher du matériel</h2>
+  {# Formulaire GET : il ne modifie rien, pas de jeton anti-CSRF ; aucun attribut de validation (AC-14). #}
+  <form method="get" action="/materiel">
+    <p>
+      <label for="q">Mot-clé</label>
+      <input type="search" id="q" name="q" value="{{ q }}">
+      <button type="submit">Rechercher</button>
+    </p>
+  </form>
+  {% if message %}<p role="alert">{{ message }}</p>{% endif %}
+  {% if resultats is not none %}
+    {% if resultats %}
+      <ul>
+      {% for materiel in resultats %}
+        <li><a href="/materiel/{{ materiel.id }}">{{ materiel.titre }}</a> — {{ materiel.description | truncate(120) }}</li>
+      {% endfor %}
+      </ul>
+    {% else %}
+      <p>Aucune annonce ne correspond à votre recherche.</p>
+    {% endif %}
+    <p>
+      {% if lien_precedent %}<a href="{{ lien_precedent }}">Résultats précédents</a>{% endif %}
+      {% if lien_suivant %}<a href="{{ lien_suivant }}">Résultats suivants</a>{% endif %}
+    </p>
+  {% endif %}
+{% endblock %}

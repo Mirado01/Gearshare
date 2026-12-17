@@ -6,6 +6,7 @@ l'API (le frontend ne décode pas le jeton). Aucune règle de saisie ici : l'API
 """
 
 import re
+from urllib.parse import urlencode
 
 import httpx2
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -25,6 +26,53 @@ _IDENTIFIANT = re.compile(r"[1-9][0-9]{0,18}")
 
 def _introuvable(request: Request) -> HTMLResponse:
     return _templates().TemplateResponse(request, "introuvable.html", {}, status_code=status.HTTP_404_NOT_FOUND)
+
+
+# --- Recherche (FEATURE-003 ; AC-9 à AC-14) ---
+# Formulaire GET sans CSRF : il ne modifie rien. Aucune règle sur le mot-clé ici : l'API décide.
+
+# Forme du numéro de page dans l'URL (présentation) : 1 à 500, sans zéro initial ; sinon page 1.
+_PAGE = re.compile(r"[1-9][0-9]{0,2}")
+PAGE_MAX = 500
+RECHERCHE_REFUSEE = "Recherche refusée : modifiez le mot-clé puis réessayez."
+
+
+def _numero_de_page(valeur: str) -> int:
+    return int(valeur) if _PAGE.fullmatch(valeur) and int(valeur) <= PAGE_MAX else 1
+
+
+def _lien(q: str, page: int) -> str:
+    """Lien de pagination : le mot-clé est encodé pour l'URL, il ne peut pas ajouter de paramètre
+    (revue du plan, I3). Jinja2 échappe ensuite le & pour l'attribut HTML."""
+    return "/materiel?" + urlencode({"q": q, "page": page})
+
+
+@router.get("/materiel", response_class=HTMLResponse)
+def page_recherche(
+    request: Request, q: str = "", page: str = "1", api: httpx2.Client = Depends(get_api_client)
+) -> Response:
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    numero = _numero_de_page(page)
+    resultat = api_client.rechercher(api, jeton, q, numero)
+    if resultat is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if resultat is Refus.DONNEES_INVALIDES:
+        contexte = {"q": q, "resultats": None, "message": RECHERCHE_REFUSEE}
+        return _templates().TemplateResponse(
+            request, "recherche.html", contexte, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+    contexte = {
+        "q": q,
+        "resultats": resultat.materiels,
+        "message": None,
+        "lien_suivant": _lien(q, numero + 1) if resultat.suivants and numero < PAGE_MAX else None,
+        "lien_precedent": _lien(q, numero - 1) if numero > 1 else None,
+    }
+    reponse = _templates().TemplateResponse(request, "recherche.html", contexte)
+    reponse.headers["Cache-Control"] = "no-store"  # annonces réservées aux étudiants connectés
+    return reponse
 
 
 # --- Formulaire de publication (AC-9, AC-10) ---
