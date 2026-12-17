@@ -56,14 +56,14 @@ Tableau d'origine des options (conservé pour la traçabilité) :
 ## 4. Choix techniques secondaires proposés par l'agent
 
 - **T1 — Valeurs jamais affichées** [rS5, I9] : `JWT_SECRET` est un `SecretStr` (masqué dans `repr`) ; `Settings` reçoit `model_config = SettingsConfigDict(hide_input_in_errors=True)`, ce qui retire aussi la valeur de `str(ValidationError)` pour `DATABASE_URL` ; `check_config` ne lit jamais le champ `input` des erreurs. La clé n'est lue en clair (`get_secret_value()`) que dans `tokens.py`.
-- **T2 — Motif de `check_config` selon la variable** [rS5, I7] : `champ obligatoire` ; `trop courte (au moins N caractères)` pour `JWT_SECRET` ; `entier strictement positif attendu` pour `JWT_EXPIRE_MINUTES` (S5-D3 a) ; le motif d'URL pour `DATABASE_URL` seulement ; sinon `valeur invalide`, sans parler d'URL.
+- **T2 — Motif de `check_config` selon la variable** [rS5, I7] : `champ obligatoire` ; `trop courte (au moins N caractères)` pour `JWT_SECRET` ; `entier strictement positif attendu` pour `JWT_EXPIRE_MINUTES` (S5-D3 a ; devenu `entier entre 1 et 1440 attendu (minutes)` après la revue PR S5, m1) ; le motif d'URL pour `DATABASE_URL` seulement ; sinon `valeur invalide`, sans parler d'URL.
 - **T3 — `verify_password`** [rS5, I5], **décision de l'équipe du 2026-12-16** : seule `VerifyMismatchError` (mauvais mot de passe) donne `False`. `InvalidHashError` (chaîne qui n'est pas un haché argon2) et `VerificationError` hors `VerifyMismatchError` (haché d'aspect argon2 mais corrompu) deviennent l'exception du projet `HacheIllisible`, levée avec `raise … from erreur`. Son message est fixe et ne contient jamais le haché ; aucun journal n'écrit le haché. Pour FEATURE-001, un haché illisible reste une erreur interne, distincte d'un mot de passe faux. *Proposition initiale de l'agent, remplacée : laisser remonter les exceptions d'argon2.*
 - **T4 — Jeton expiré dans les tests** [rS5, m3] : deux façons, au choix de notre relecture.
   - *Proposition de l'agent :* fabriquer le jeton expiré **dans le test**, avec `jwt.encode` et la même clé, et `exp` dans le passé. L'API de production reste `create_access_token(sujet)` sans paramètre réservé aux tests.
   - Autre option : un paramètre `duree` dans `create_access_token`, qui accepterait une durée négative.
 - **T5 — `decode_access_token`** [rS5, I3, m4] : `algorithms=["HS256"]` ; `options={"require": ["exp", "iat", "sub"]}` ; aucune tolérance d'horloge (`leeway` à 0, valeur par défaut de PyJWT) ; un jeton dont `exp` vaut l'instant présent est refusé (comportement observé de PyJWT). Toute `jwt.PyJWTError` devient `InvalidAccessToken` **avec `raise … from erreur`**, ce qui permet aux tests de vérifier la cause. Aucune autre exception n'est convertie.
 - **T6 — `create_access_token(sujet)`** [rS5, I4] : `sujet` doit être une chaîne (`TypeError` sinon) non vide (`ValueError` sinon). Charge utile : `sub`, `iat`, `exp` (S5-D3).
-- **T7 — Configuration isolée dans les tests** [rS5, I6] : `tokens.py` lit la clé et la durée par `get_settings()`. Une fixture `config_securite` fixe `JWT_SECRET` (clé de test de 32 octets au moins) et la durée par `monkeypatch.setenv`, et vide le cache de `get_settings()` avant et après chaque test. Les tests ne dépendent donc pas du `.env` du poste.
+- **T7 — Configuration isolée dans les tests** [rS5, I6] : `tokens.py` lit la clé et la durée par `get_settings()`. Une fixture `config_securite` fixe `JWT_SECRET` (clé de test de 32 octets au moins) et la durée par `monkeypatch.setenv`, et vide le cache de `get_settings()` avant et après chaque test. Les tests ne dépendent donc pas du `.env` du poste. *Réalisé autrement (écart déclaré au § 11, revue PR S5, I2) : `pytest_configure` fixe la clé et retire la durée pour toute la suite ; un test fait varier la durée par `monkeypatch.setenv`.*
 - **T8 — Aucun appel au hachage ni au jeton depuis une route** en S5 : les modules sont des fonctions pures, testées unitairement (ADR-002).
 
 ## 5. Points d'arrêt (STOP)
@@ -87,7 +87,7 @@ Commande de test du backend : `docker compose run --build --rm backend pytest -v
   - `test_settings_jwt_secret_de_longueur_minimale_est_accepte` (cas limite) ;
   - `test_check_config_signale_jwt_secret_sans_afficher_la_valeur` (AC-4), paramétré : absente, trop courte ; une ligne qui nomme `JWT_SECRET`, la valeur témoin absente de la sortie ;
   - `test_erreur_de_configuration_ne_contient_pas_la_valeur` (T1) : `str(ValidationError)` ne contient ni la clé témoin ni le mot de passe témoin de `DATABASE_URL` ;
-  - selon S5-D3 a : `test_settings_jwt_expire_minutes_par_defaut_et_invalide` (30 par défaut ; `0`, `-5` et `abc` refusés) et `test_check_config_signale_jwt_expire_minutes` (motif « entier strictement positif attendu ») ;
+  - selon S5-D3 a : `test_settings_jwt_expire_minutes_par_defaut_et_invalide` (30 par défaut ; `0`, `-5` et `abc` refusés) *— réalisé en deux tests : `test_settings_jwt_expire_minutes_par_defaut` et `test_settings_jwt_expire_minutes_invalide_est_signalee` (revue PR S5, m5)* et `test_check_config_signale_jwt_expire_minutes` (motif « entier strictement positif attendu ») ;
   - les tests existants de `DATABASE_URL` restent verts, avec la fixture T7.
 - **Vérification :**
   - suite du backend ;
@@ -133,7 +133,7 @@ Commande de test du backend : `docker compose run --build --rm backend pytest -v
 ### Étape 5 — `docs: ADR-005 hachage et JWT, runbook`
 
 - **Fichiers :**
-  - `doc/adr/ADR-005-hachage-et-jwt.md` : contexte, options S5-D1 à S5-D3, décision ; choix T3 (pas d'exception du projet pour argon2), T5 (algorithme, claims obligatoires, aucune tolérance d'horloge), T6 (sujet en chaîne non vide : consigne pour FEATURE-001) ;
+  - `doc/adr/ADR-005-hachage-et-jwt.md` : contexte, options S5-D1 à S5-D3, décision ; choix T3 (~~pas d'exception du projet pour argon2~~ remplacé par la décision de l'équipe : exception du projet `HacheIllisible` ; revue PR S5, m5), T5 (algorithme, claims obligatoires, aucune tolérance d'horloge), T6 (sujet en chaîne non vide : consigne pour FEATURE-001) ;
   - `doc/README.md` (index) ;
   - `doc/runbook.md` : `JWT_SECRET`, génération d'une clé, `.env` antérieur à S5, lecture des variables insensible à la casse [rS5, m11], dépannage, commandes de couverture ;
   - CLAUDE.md seulement si nous l'autorisons ; ce plan et la fiche ; journal.
@@ -180,7 +180,7 @@ Le `reviewer` relit `main...HEAD` ; revue recopiée dans `doc/reviews/PR-SOCLE-S
 | AC-14 | `test_jeton_valide_redonne_le_sujet_et_contient_exp` (charge utile lue par `jwt.decode`) | — |
 | AC-15 | `test_jeton_refuse` (cinq catégories, avec la cause) | — |
 | AC-1 (clone propre) | aucun (infrastructure) | étape 6 |
-| Cas de test hors AC (T3, T5, T6, S5-D3) | `test_verify_hache_illisible_leve_une_exception`, `test_jeton_sans_claim_obligatoire_est_refuse`, `test_jeton_ne_contient_que_sub_exp_iat`, `test_create_access_token_refuse_…`, `test_settings_jwt_expire_minutes_…`, `test_check_config_signale_jwt_expire_minutes` | — |
+| Cas de test hors AC (T3, T5, T6, S5-D3) | `test_verify_hache_illisible_leve_hache_illisible`, `test_jeton_sans_claim_obligatoire_est_refuse`, `test_jeton_ne_contient_que_sub_exp_iat`, `test_create_access_token_refuse_…`, `test_settings_jwt_expire_minutes_…`, `test_check_config_signale_jwt_expire_minutes` | — |
 
 ## 8. Migrations
 
@@ -189,7 +189,7 @@ Aucune : S5 ne crée aucune table (ADR-002).
 ## 9. Risques et limites
 
 Risques S5-R1 à S5-R9 : fiche, § 8. Limites assumées :
-- la qualité aléatoire de `JWT_SECRET` n'est pas vérifiable, seule sa longueur l'est (32 espaces seraient acceptés) ;
+- la qualité aléatoire de `JWT_SECRET` n'est pas vérifiable, seule sa longueur l'est (~~32 espaces~~ 64 espaces étaient acceptés ; depuis la revue PR S5, m4, une clé faite uniquement d'espaces est refusée ; la clé de démonstration de `.env.example` reste acceptée, sinon le scénario `cp .env.example .env` d'AC-1 ne démarrerait plus — décision de l'équipe du 2026-12-17) ;
 - pas de révocation ni de rafraîchissement de jeton (FEATURE-001 ou plus tard) ;
 - paramètres d'argon2 par défaut de la bibliothèque, non réglés ;
 - la vérification depuis un clone propre ne couvre que le code commité, avec le cache de construction de Docker du poste ;
@@ -211,4 +211,14 @@ Voir la fiche, § 9.
 | 5 — documentation | `6c61786` | liens vérifiés |
 | 6 — clone propre (a1) | commit de cette étape (voir `git log`) | **hash vérifié `6c61786`** : `.env` identique à `.env.example`, trois `healthy`, `0001 (head)`, backend `77 passed`, frontend `35 passed`, `/health` 200, `/` 200 « API disponible » ; seul `gearshare-verif` supprimé, `gearshare_pgdata` intact |
 
-**Écart au plan :** à l'étape 3, la vérification par mutation (dans des conteneurs jetables) a été ajoutée par l'agent ; elle n'était pas prévue.
+**Écarts au plan :**
+- à l'étape 3, la vérification par mutation (dans des conteneurs jetables) a été ajoutée par l'agent ; elle n'était pas prévue ;
+- **T7 (relevé par la revue PR S5, I2, non déclaré par l'agent avant la revue) :** la fixture `config_securite` prévue n'a pas été écrite. `pytest_configure` (`backend/tests/conftest.py`) pose `JWT_SECRET` et retire `JWT_EXPIRE_MINUTES` dans `os.environ` pour toute la suite ; `test_tokens.py` vide seulement le cache. Conséquence : la durée n'était jamais variée, d'où le défaut I1. Nous gardons `pytest_configure` (simple, indépendant du `.env`) ; I1 est corrigé par un test qui pose `JWT_EXPIRE_MINUTES=5` par `monkeypatch.setenv`.
+
+**Corrections après la revue de la PR** (décisions de l'équipe du 2026-12-17, détail dans la revue et le journal) :
+
+| Commit | Objet | Vérification réelle |
+|---|---|---|
+| `e86d9b1` | revue recopiée | — |
+| `09ad441` | tests : I1 (durée 5 min → 300 s), m2, m6, m8, m9 | voir ligne suivante |
+| `574ceff` | config : m1 (durée 1 à 1440), m4 (clé faite d'espaces), m3 | `85 passed`, couverture 99 % ; 6 mutations détectées, dont `minutes=30` en dur |

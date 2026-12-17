@@ -36,7 +36,7 @@ Si `.env` est absent, Compose s'arrête avec un message explicite :
   python3 -c "import secrets; print(secrets.token_hex(32))"   # 64 caractères hexadécimaux
   ```
   N'affichez ni ne commitez jamais cette clé (`.env` est ignoré par Git).
-- **`JWT_EXPIRE_MINUTES`** (facultative) : durée de validité des jetons, entier strictement positif, 30 par défaut.
+- **`JWT_EXPIRE_MINUTES`** (facultative) : durée de validité des jetons, entier de 1 à 1440 (24 h), 30 par défaut.
 - **`.env` antérieur à S5 :** il ne contient pas `JWT_SECRET` ; Compose refuse alors de démarrer (`required variable JWT_SECRET is missing a value`). Ajoutez la ligne.
 - Comme les autres variables, elles sont lues **sans tenir compte de la casse** (`jwt_secret` est lue aussi).
 - Choix et justification : [ADR-005](adr/ADR-005-hachage-et-jwt.md).
@@ -278,7 +278,8 @@ La cause d'un 503 est écrite dans les journaux du frontend (`docker compose log
 | Un test échoue sur un « Warning » | `filterwarnings = error` | Lire l'avertissement ; corriger la cause, ou ajouter une exception ciblée et commentée dans `pytest.ini`. |
 | `required variable JWT_SECRET is missing a value` | `.env` antérieur à S5 | Ajouter `JWT_SECRET` à `.env` (voir « Clé de signature des jetons »). |
 | `Configuration invalide : JWT_SECRET — trop courte (au moins 64 caractères)` (backend arrêté, code 1) | Clé trop courte | Générer une clé par `secrets.token_hex(32)`. |
-| `Configuration invalide : JWT_EXPIRE_MINUTES — entier strictement positif attendu` | Durée nulle, négative ou non numérique | Corriger ou retirer la ligne (30 par défaut). |
+| `Configuration invalide : JWT_SECRET — composée uniquement d'espaces` | Clé vide de sens | Générer une clé par `secrets.token_hex(32)`. |
+| `Configuration invalide : JWT_EXPIRE_MINUTES — entier entre 1 et 1440 attendu (minutes)` | Durée nulle, négative, non numérique ou supérieure à 24 h | Corriger ou retirer la ligne (30 par défaut). |
 | `Configuration invalide : DATABASE_URL — …` (backend arrêté, code 1) | URL mal formée, mauvais pilote, ou mot de passe avec un caractère spécial | Vérifier `POSTGRES_*` dans `.env`. Le pilote attendu est `postgresql+psycopg://`. |
 | Le backend s'arrête pendant `alembic upgrade head` avec une erreur de connexion | Mot de passe faux : `check_config` vérifie la forme de l'URL, pas la connexion | Vérifier `POSTGRES_PASSWORD`. Si le volume a été créé avec un autre mot de passe, `docker compose down -v` (efface les données). |
 | `Base de test refusée : …` (code 4) | `TEST_DATABASE_URL` ne vise pas une base `*_test`, ou vise la base de l'application | Ne pas surcharger `TEST_DATABASE_URL`, ou la faire pointer vers une base `*_test`. |

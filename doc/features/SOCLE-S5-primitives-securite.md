@@ -86,7 +86,7 @@
 - **a) 32 caractères.** C'est le plancher : la contrainte de configuration (`min_length`) compte des caractères, PyJWT compte des octets ; un caractère fait au moins un octet, donc 32 caractères donnent au moins 32 octets. L'entropie dépend de la façon de générer la clé : `secrets.token_urlsafe` donne environ 6 bits par caractère, soit environ 192 bits pour 32 caractères (et non 256).
 - **b) 64 caractères.** Plus de marge (environ 384 bits avec `token_urlsafe`), au prix d'une clé de démonstration plus longue.
 
-Dans les deux cas : obligatoire, sans valeur par défaut ; la valeur n'est jamais affichée (voir le plan, T1). **Seule la longueur est vérifiée** : 32 espaces seraient acceptés ; la qualité aléatoire de la clé ne peut pas être contrôlée. Le runbook indiquera comment générer une clé (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+Dans les deux cas : obligatoire, sans valeur par défaut ; la valeur n'est jamais affichée (voir le plan, T1). **Seule la longueur est vérifiée** : ~~32 espaces seraient acceptés~~ (après la revue PR S5, m4 : une clé faite uniquement d'espaces est refusée) ; la qualité aléatoire de la clé ne peut pas être contrôlée. Le runbook indiquera comment générer une clé (~~`secrets.token_urlsafe(48)`~~ remplacé à l'implémentation par `python3 -c "import secrets; print(secrets.token_hex(32))"`, revue PR S5, m5).
 
 ### S5-D3 — Durée et contenu du jeton
 
