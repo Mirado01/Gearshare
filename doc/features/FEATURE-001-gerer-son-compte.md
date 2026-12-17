@@ -113,6 +113,7 @@
   - Given : un navigateur sans cookie de session, ou avec un jeton que l'API refuse (401).
   - When : il demande la page de profil (`GET`).
   - Then : **303** vers la page de connexion ; un jeton refusé est **supprimé** du navigateur (cookie expiré). Avec un jeton valide : **200** et l'e-mail renvoyé par `GET /users/me`, avec un bouton de déconnexion (formulaire `POST` avec jeton anti-CSRF).
+  - *Précision de l'équipe du 2026-12-17 (consigne de l'étape 6) :* la page affiche **l'identifiant et l'adresse e-mail**, et seulement eux.
 - **AC-14 Déconnexion.**
   - Given : un étudiant connecté.
   - When : il soumet le formulaire de déconnexion (`POST`, jeton anti-CSRF valide).

@@ -1,6 +1,6 @@
 # Backend : accès aux données, transactions et migrations
 
-État : fin de S3b (2026-12-16). Décisions : [ADR-001](../adr/ADR-001-architecture-trois-services.md) (couches), [ADR-004](../adr/ADR-004-acces-aux-donnees-et-migrations.md) (accès aux données). Notions du cours : séance 3, p. 8 (transactions ACID) ; séance 4, p. 9 (engine, session injectée, Alembic, configuration 12-factor, base de test isolée ; couches router / repository) ; p. 18 (healthchecks, « erreur de dépendance »).
+État : FEATURE-001, étape 7 (2026-12-17) ; socle S3a et S3b. Décisions : [ADR-005](../adr/ADR-005-hachage-et-jwt.md) (hachage et JWT), [ADR-001](../adr/ADR-001-architecture-trois-services.md) (couches), [ADR-004](../adr/ADR-004-acces-aux-donnees-et-migrations.md) (accès aux données). Notions du cours : séance 3, p. 8 (transactions ACID) ; séance 4, p. 9 (engine, session injectée, Alembic, configuration 12-factor, base de test isolée ; couches router / repository) ; p. 18 (healthchecks, « erreur de dépendance »).
 
 ## Vue d'ensemble
 
@@ -8,9 +8,12 @@
 flowchart LR
     subgraph backend["conteneur backend"]
         EP["entrypoint.sh<br/>1. check_config<br/>2. alembic upgrade head (si uvicorn)<br/>3. exec uvicorn"]
-        R["Router"] -->|"SessionDep"| S["Service<br/>(à venir, F1)"]
-        S --> REP["Repository<br/>(à venir, F1)"]
+        R["Routers users, auth<br/>schémas, statuts"] -->|"SessionDep"| S["services/accounts.py<br/>règles métier"]
+        GCU["dependencies.get_current_user<br/>jeton → compte"] --> S
+        R -.->|"CompteCourant"| GCU
+        S --> REP["repositories/users.py<br/>requêtes, flush, savepoint"]
         REP --> SES["Session SQLAlchemy<br/>(une par requête)"]
+        ERR["errors.py<br/>gestionnaires globaux<br/>422, 500, 503"]
         RH["Router santé<br/>GET /health"] -->|"SessionDep<br/>(sans service, S3b-D2)"| REPH["repositories/health.py<br/>SELECT 1"]
         REPH --> SES
         CFG["config.get_settings()<br/>(au premier besoin)"] --> ENG["db.get_engine() → creer_engine()<br/>pool_pre_ping, connect_timeout=2"]
@@ -41,7 +44,8 @@ requête HTTP ──> get_db() ouvre une session
 
 - **`get_db` (dans `app/db.py`) est le seul endroit du backend qui appelle `commit()`.** Ni les services ni les repositories ne valident eux-mêmes.
 - **Les routes reçoivent la session par `SessionDep`** (`Annotated[Session, Depends(get_db, scope="function")]`), jamais par `Depends(get_db)` directement. Avec la portée par défaut de FastAPI 0.168.1 (`"request"`), le code qui suit le `yield`, donc le `commit()`, s'exécute **après** l'envoi de la réponse : un commit qui échoue laisserait partir un 201 pour une écriture annulée. Ce défaut a été relevé par le reviewer (revue PR S3a, C1), reproduit, puis corrigé : rouge `assert 201 == 500`, puis vert.
-- **Règle pour les repositories (à appliquer dès FEATURE-001) :** appeler `session.flush()` après une écriture. Une violation de contrainte (`UNIQUE`, `CHECK`, exclusion) lève alors `IntegrityError` **dans le service**, qui peut la traduire en exception métier, puis le router en 409. Sans `flush()`, l'erreur n'apparaîtrait qu'au `commit()` de `get_db`, hors du service.
+- **Règle pour les repositories (appliquée dans FEATURE-001) :** appeler `session.flush()` après une écriture. Une violation de contrainte (`UNIQUE`, `CHECK`, exclusion) lève alors `IntegrityError` **pendant l'appel au repository** ; sans `flush()`, elle n'apparaîtrait qu'au `commit()` de `get_db`. **C'est le repository qui la traduit**, en une exception neutre sans SQLAlchemy (`EmailDejaPris`). Le service la traduit ensuite en exception métier (`EmailDejaUtilise`), et le router en 409.
+  *Correction du 2026-12-17 :* ce document disait que le service traduisait lui-même l'`IntegrityError`. La revue du plan de FEATURE-001 (I2) l'a écarté, puisque le service ne connaît pas SQL.
 - **Constaté avec FastAPI 0.168.1 :**
   - une `HTTPException` levée par la route atteint la dépendance, qui annule la transaction (`test_route_fastapi_valide_ou_annule_selon_la_reponse`) ;
   - avec `SessionDep`, un commit qui échoue (contrainte `UNIQUE` différée) donne une 500 et aucune ligne enregistrée (`test_echec_du_commit_ne_renvoie_pas_de_succes`).
@@ -64,10 +68,25 @@ requête HTTP ──> get_db() ouvre une session
   - Il ne borne **ni la résolution DNS** du nom de la base, **ni une requête sur une connexion déjà établie** vers une base figée.
   - L'URL de l'engine ne change pas : `connect_args` n'y figure pas, donc le garde-fou de la base de test, qui compare des URL, n'est pas affecté.
 
+## Comptes et authentification (FEATURE-001)
+
+Parcours et statuts : [user-flows/gerer-son-compte.md](../user-flows/gerer-son-compte.md).
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/user.py` | table `users` : `id` (BIGINT, identité), `email` (254 caractères au plus), `password_hash` (texte), `created_at` (fixée par la base) ; tout est `NOT NULL`. Index unique **`uq_users_email_lower` sur `lower(email)`** : l'unicité sans casse est garantie par PostgreSQL, y compris pour deux inscriptions simultanées |
+| Repository | `app/repositories/users.py` | `creer` : `add` et `flush()` dans un **point de sauvegarde** (`begin_nested`). Seule la violation de `uq_users_email_lower` devient `EmailDejaPris` ; toute autre erreur remonte. La session reste utilisable après un doublon (revue du plan, I3). `par_email` : `lower(email) = lower(:email)`, comparaison faite par PostgreSQL. `par_id` |
+| Service | `app/services/accounts.py` | `inscrire` (hachage argon2 de S5, `EmailDejaPris` → `EmailDejaUtilise`) ; `authentifier` (adresse inconnue **et** mot de passe faux → la même `IdentifiantsInvalides` ; `HacheIllisible` remonte, distincte) ; `obtenir_compte`. Session typée par l'alias `SessionBD` : aucun import de SQLAlchemy |
+| Dépendance | `app/dependencies.py` | **`get_current_user`**, seule porte des routes protégées (alias `CompteCourant`). Le compte vient du jeton, jamais d'un identifiant envoyé par le client. Tout refus donne le même 401 + `WWW-Authenticate: Bearer` : en-tête absent ou autre que `Bearer`, jeton refusé par `decode_access_token` (S5), sujet qui n'est pas un entier ASCII de 1 à 2⁶³−1, compte absent |
+| Routers | `app/routers/users.py`, `app/routers/auth.py` | `POST /users` (201, 409), `GET /users/me` (200), `POST /auth/login` (200, 401). Les exceptions métier sont **levées** en `HTTPException`, jamais renvoyées comme réponse ; `response_model` sur chaque route |
+| Schémas | `app/schemas/users.py`, `app/schemas/auth.py` | `UserCreate` (e-mail validé par `email-validator`, forme « Nom <adresse> » refusée ; mot de passe de 8 à 128 caractères), `UserRead` (`id`, `email` : **jamais le haché**), `LoginRequest` (mot de passe de 1 à 128 caractères), `TokenRead` |
+| Gestionnaires globaux | `app/errors.py` | `RequestValidationError` → 422 limité à `loc`, `type` et `msg` (**jamais la saisie**) ; `HacheIllisible` → 500 `{"detail":"Erreur interne"}` ; `OperationalError` → **503** `{"detail":"Service indisponible"}` (AC-16). Journal `gearshare.api` : une ligne fixe (`hache_illisible : …`, `base_indisponible : …`), sans `exc_info`, sans haché, e-mail ni adresse de base. Toute autre exception reste une 500 ordinaire : une erreur de programmation n'est jamais déguisée en erreur métier ni en indisponibilité (`test_erreur_de_programmation_reste_une_500`) |
+
 ## Modèles et migrations
 
-- `app/models/__init__.py` : `Base`, avec une convention de nommage des contraintes (`uq_<table>_<colonne>`, `fk_…`, `ck_…`, `pk_<table>`). Les `downgrade()` peuvent ainsi supprimer une contrainte par son nom. Aucun modèle avant FEATURE-001.
+- `app/models/__init__.py` : `Base`, avec une convention de nommage des contraintes (`uq_<table>_<colonne>`, `fk_…`, `ck_…`, `pk_<table>`). Les `downgrade()` peuvent ainsi supprimer une contrainte par son nom.
 - `backend/alembic/` : `env.py` cible `Base.metadata` et lit l'URL de la configuration. La migration `0001_baseline` est vide.
+- **`0002_users`** (FEATURE-001, écrite à la main) : crée `users` puis l'index `uq_users_email_lower`. **Son `downgrade()` supprime la table et tous les comptes** : il est destructif. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`. `test_modele_et_migration_concordent` vérifie que le modèle et les migrations décrivent le même schéma.
 - Les migrations sont appliquées **uniquement au démarrage du serveur** (ADR-004, D7). La procédure de création est dans le runbook.
 
 ## Tests et base de test
@@ -80,5 +99,6 @@ requête HTTP ──> get_db() ouvre une session
 | Double vérification | fixture `engine`, `alembic_config_pour` | Le garde-fou est repassé sur l'engine réel et avant toute opération Alembic |
 | Migration de la base de test | fixture de session autouse | `upgrade head` avant le premier test |
 | Garde-fou avant toute requête | fixture `client` | Dépend de `engine` : le garde-fou est repassé avant qu'une requête de test touche la base (S3b) |
-| Base injoignable réelle | fixtures `engine_injoignable` (conftest) et `base_injoignable` (`test_health.py`) | `creer_engine` vers `127.0.0.1:1` (port fermé : refus réel, immédiat, sans DNS) ; `dependency_overrides[get_db]` reçoit une **fonction génératrice** `yield from session_scope(...)`, retirée par `pop(get_db, None)` |
-| Remise à zéro entre tests | à venir (FEATURE-001) | `TRUNCATE` des tables métier après chaque test (SOCLE-001, §7) |
+| Base injoignable réelle | fixtures `engine_injoignable` (conftest) et `base_injoignable` (conftest pour les routes de FEATURE-001 ; une variante locale dans `test_health.py`) | `creer_engine` vers `127.0.0.1:1` (port fermé : refus réel, immédiat, sans DNS) ; `dependency_overrides[get_db]` reçoit une **fonction génératrice** `yield from session_scope(...)`, retirée par `pop(get_db, None)` |
+| Remise à zéro entre tests | fixture `base_vide` (conftest, FEATURE-001, T7) | non `autouse` : les fixtures `client`, `session` et `compte` en dépendent. Après le test, `TRUNCATE … RESTART IDENTITY CASCADE` des tables de `Base.metadata` présentes en base, noms quotés par le dialecte |
+| Compte et jeton de test | fixtures `compte` et `jeton` (conftest) | un compte inscrit par le service, puis un jeton `create_access_token(str(id))` |

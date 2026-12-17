@@ -4,7 +4,7 @@
 - **Fiche :** [FEATURE-001](../features/FEATURE-001-gerer-son-compte.md), validée par nous le 2026-12-17. **Le plan ne porte que sur le MVP : AC-1 à AC-16.**
 - **Critique du reviewer :** [PLAN-FEATURE-001-review.md](../reviews/PLAN-FEATURE-001-review.md), recopiée telle quelle, avec les suites données.
 - **Branche :** `feature/comptes` (depuis `main` `be6270b`).
-- **Décisions liées :** ADR-001 (couches, pas de rôle), ADR-002 (frontière socle / FEATURE-001), ADR-004 (session, `flush()`, migrations), ADR-005 (primitives S5, réutilisées sans modification). ADR-007 (cookie de session et CSRF, décision O2) à rédiger à l'étape 7. ADR-008 (isolation réseau de la base, décision de l'équipe du 2026-12-17, après l'étape 4).
+- **Décisions liées :** ADR-001 (couches, pas de rôle), ADR-002 (frontière socle / FEATURE-001), ADR-004 (session, `flush()`, migrations), ADR-005 (primitives S5, réutilisées sans modification). [ADR-007](../adr/ADR-007-session-frontend-et-csrf.md) (cookie de session et CSRF, décision O2), rédigé à l'étape 7. ADR-008 (isolation réseau de la base, décision de l'équipe du 2026-12-17, après l'étape 4).
 
 ## 1. Notions du cours appliquées
 
@@ -220,17 +220,17 @@ Aucune route ne permet d'agir sur le compte d'un autre : pas de ligne « connect
 | AC-3 Inscription invalide | `test_inscription_invalide_renvoie_422`, `test_inscription_mot_de_passe_aux_limites_est_acceptee`, `test_422_ne_renvoie_jamais_la_saisie` | `curl` étape 3a |
 | AC-4 Connexion | `test_authentifier_renvoie_le_compte_casse_indifferente`, `test_connexion_renvoie_un_jeton_bearer` | `curl` étape 3a |
 | AC-5 Connexion refusée | `test_authentifier_refuse_email_inconnu_et_mauvais_mot_de_passe`, `test_connexion_refusee_meme_reponse`, `test_connexion_invalide_renvoie_422`, `test_422_ne_renvoie_jamais_la_saisie` | `curl` étape 3a |
-| AC-6 Haché illisible | `test_authentifier_hache_illisible_leve_hache_illisible`, `test_connexion_hache_illisible_renvoie_500_sans_detail` | — |
+| AC-6 Haché illisible | `test_authentifier_hache_illisible_leve_hache_illisible`, `test_connexion_hache_illisible_renvoie_500_sans_detail` | — (exige de corrompre une ligne en base : couvert par les tests seulement) |
 | AC-7 Profil | `test_profil_renvoie_le_compte_du_jeton` | `curl` étape 3b |
 | AC-8 Non authentifié | `test_profil_sans_jeton_renvoie_401` | `curl` étape 3b |
-| AC-9 Jeton refusé | `test_profil_jeton_refuse_renvoie_401`, `test_obtenir_compte_absent_renvoie_none` | — |
-| AC-10 CSRF | `test_csrf_refuse`, `test_post_sans_csrf_renvoie_403_sans_appel_au_backend`, `test_deconnexion_sans_csrf_renvoie_403` | — |
-| AC-11 Page d'inscription | `test_page_inscription_contient_un_jeton_csrf`, `test_inscription_reussie_redirige_vers_la_connexion`, `test_page_connexion_affiche_la_confirmation`, `test_inscription_refusee_reaffiche_le_formulaire` | parcours étape 8 |
-| AC-12 Page de connexion | `test_connexion_reussie_pose_le_cookie_et_redirige`, `test_connexion_refusee_reaffiche_avec_400`, `test_connexion_invalide_reaffiche_avec_422`, `test_connexion_erreur_interne_de_l_api`, `test_cookie_de_session_attributs` | parcours étape 8 |
-| AC-13 Profil protégé | `test_profil_sans_cookie_redirige_vers_la_connexion`, `test_profil_jeton_refuse_efface_le_cookie_et_redirige`, `test_profil_affiche_l_email` | parcours étape 8 |
-| AC-14 Déconnexion | `test_deconnexion_efface_le_cookie_et_redirige`, `test_apres_deconnexion_le_profil_redirige`, `test_deconnexion_sans_session_redirige`, `test_deconnexion_par_get_renvoie_405`, `test_effacer_le_cookie_de_session` | parcours étape 8 |
+| AC-9 Jeton refusé | `test_profil_jeton_refuse_renvoie_401`, `test_profil_compte_supprime_renvoie_401`, `test_obtenir_compte_absent_renvoie_none` | clone `gearshare-verif`, étape 3b : jeton altéré, expiré, compte supprimé → 401 |
+| AC-10 CSRF | `test_csrf_refuse`, `test_post_sans_csrf_renvoie_403_sans_appel_au_backend`, `test_deconnexion_sans_csrf_renvoie_403`, `test_ancien_jeton_csrf_refuse_apres_deconnexion` | clone `gearshare-verif`, étapes 5 et 6 : 403 ×5 |
+| AC-11 Page d'inscription | `test_page_inscription_contient_un_jeton_csrf`, `test_inscription_reussie_redirige_vers_la_connexion`, `test_page_connexion_affiche_la_confirmation`, `test_inscription_refusee_reaffiche_le_formulaire` | clone `gearshare-verif`, étape 5 ; parcours de l'étape 8 |
+| AC-12 Page de connexion | `test_connexion_reussie_pose_le_cookie_et_redirige`, `test_connexion_refusee_reaffiche_avec_400`, `test_connexion_invalide_reaffiche_avec_422`, `test_connexion_erreur_interne_de_l_api`, `test_cookie_de_session_attributs`, `test_connexion_securisee_pose_un_cookie_secure` | clone `gearshare-verif`, étape 5 ; parcours de l'étape 8 |
+| AC-13 Profil protégé | `test_profil_sans_cookie_redirige_vers_la_connexion`, `test_profil_jeton_refuse_efface_le_cookie_et_redirige`, `test_profil_affiche_l_email`, `test_profil_n_affiche_que_l_identifiant_et_l_email` | clone `gearshare-verif`, étape 6 ; parcours de l'étape 8 |
+| AC-14 Déconnexion | `test_deconnexion_efface_le_cookie_et_redirige`, `test_apres_deconnexion_le_profil_redirige`, `test_deconnexion_sans_session_redirige`, `test_deconnexion_par_get_renvoie_405`, `test_effacer_le_cookie_de_session` | clone `gearshare-verif`, étape 6 ; parcours de l'étape 8 |
 | AC-15 Migration | `test_migration_0002_aller_retour`, `test_colonnes_users_non_nulles`, `test_password_hash_obligatoire_en_base` | `alembic current` → `0002 (head)` |
-| AC-16 Base injoignable | `test_base_injoignable_renvoie_503`, `test_profil_base_injoignable_renvoie_503`, `test_client_traduit_les_statuts`, `test_post_api_indisponible_renvoie_503`, `test_profil_backend_indisponible_renvoie_503` | — |
+| AC-16 Base injoignable | `test_base_injoignable_renvoie_503`, `test_profil_base_injoignable_renvoie_503`, `test_client_traduit_les_statuts`, `test_post_api_indisponible_renvoie_503`, `test_profil_backend_indisponible_renvoie_503` | clone `gearshare-verif`, étapes 3b, 4, 5 et 6 : base arrêtée → 503 |
 
 Aucune ligne sans test.
 
@@ -245,9 +245,10 @@ Aucune ligne sans test.
 
 - Risques F1-R1 à F1-R11 : fiche, § 6.3 ; leur traitement est dans T1 à T12.
 - **Nouvelles dépendances :** `email-validator` (backend) et `python-multipart` (frontend), plus leurs dépendances transitives ; versions résolues dans l'image, épinglées, `pip check`, justifiées dans le message de commit. Risque d'avertissement sous `filterwarnings = error`. Comportements d'`email-validator` à confirmer à l'installation (domaines à usage spécial, forme « Nom <adresse> », longueur maximale) [rF1, m14].
-- **`COOKIE_SECURE` :** vrai par défaut ; le `.env` de travail n'a pas la variable. **À vérifier** : effet réel d'un cookie `Secure` sur `http://localhost` (certains navigateurs et curl traitent `localhost` comme sûr) [rF1, m7]. L'agent ajoute `COOKIE_SECURE=false` à `.env` (autorisé) avant les vérifications manuelles.
-- **L'inscription révèle les adresses** (409) : limite acceptée par nous (I6), documentée dans la fiche et ADR-007.
-- **CSRF non signé** (T9) et **jeton non révocable** (ADR-005) : limites assumées, documentées dans ADR-007.
+- **`COOKIE_SECURE` :** vrai par défaut ; `false` dans `.env.example` depuis l'étape 4, et dans le `.env` de travail (ajouté par l'agent avec l'autorisation de l'équipe). **Toujours non vérifié** à l'étape 7 : l'effet réel d'un cookie `Secure` sur `http://localhost` dans un navigateur (certains navigateurs traitent `localhost` comme sûr) [rF1, m7]. Les tests vérifient l'attribut, pas un navigateur.
+- **L'inscription révèle les adresses** (409) : limite acceptée par nous (I6), documentée dans la fiche et dans ADR-007.
+- **CSRF non signé** (T9) et **jeton non révocable après la déconnexion** (ADR-005) : limites assumées, documentées dans ADR-007. La seconde a été constatée sur un clone de vérification (étape 6 : jeton copié → 200 après la déconnexion).
+- **Réseau :** depuis ADR-008, le frontend ne peut plus joindre la base (constaté sur un clone, puis sur la pile de travail).
 - La vérification depuis un clone propre réutilise le cache de construction Docker du poste.
 
 ## 9. Avancement (rempli pendant l'implémentation)
@@ -325,7 +326,7 @@ Aucune ligne sans test.
 
 **Écarts et suites :**
 - modification **hors du plan initial**, autorisée explicitement par l'équipe ; un commit séparé des étapes de la feature ;
-- **pas de test pytest** : c'est de l'infrastructure pure, prouvée par commande réelle (CLAUDE.md). L'agent propose de rejouer le contrôle « frontend → db injoignable » à l'étape 9 ;
+- **pas de test pytest** : c'est de l'infrastructure pure, prouvée par commande réelle (CLAUDE.md). L'agent propose de rejouer le contrôle « frontend → db injoignable » à l'étape 8 *(corrigé à l'étape 7 : « étape 9 » à l'origine ; l'étape 9 est la revue de la PR)* ;
 - à l'étape 7, `doc/architecture/` et `doc/runbook.md` devront décrire les deux réseaux, ainsi que le réseau `gearshare_default` resté inutilisé sur le poste de travail ;
 - la **pile de travail** n'a pas été recréée : ses conteneurs tournent encore sur l'ancien réseau, en attendant l'accord de l'équipe. **Suite :** recréée le 2026-12-17 avec l'accord de l'équipe (`up --build -d --wait`, sans `down` ni suppression de volume). Données identiques avant et après ; trois `healthy` ; frontend → `db` injoignable.
 
@@ -368,3 +369,21 @@ Aucune ligne sans test.
   - cas `reseau` du 503 ;
 - avec la base indisponible, le profil renvoie 503 et **garde** le cookie de session, car la session n'est pas en cause. Ce comportement est testé ;
 - un **lien « Mon profil »** est ajouté à la navigation de `base.html`. Il est toujours visible, car le frontend ne connaît pas l'état de la session sans appeler l'API.
+
+| Étape | Commit | Vérification réelle |
+|---|---|---|
+| 7 — documentation technique | commit de cette étape (voir `git log`) | 60 liens relatifs résolus, aucun cassé ; aucun JWT, haché, adresse hors `exemple.org` ni valeur du `.env` local dans les documents modifiés ; commandes nouvelles du runbook exécutées sur un clone `gearshare-verif` de `de95974` (démonstration `curl` : 201 puis 200 ; réseaux ; valeurs de `COOKIE_SECURE`) ; aucun code applicatif modifié |
+
+**Écarts à l'étape 7 :**
+- **documents ajoutés ou modifiés au-delà de la liste du plan :**
+  - ADR-005 : une ligne « Suite » sur la révocation ;
+  - ADR-008 : correction du numéro d'étape ;
+  - la fiche : précision d'AC-13, qui affiche l'identifiant et l'e-mail sur consigne de l'équipe à l'étape 6 ;
+  - la colonne « vérification réelle » du § 6 de ce plan, mise à jour avec les vérifications faites sur les clones ;
+- **incohérences documentaires corrigées** :
+  - `backend-donnees.md` disait que le **service** traduisait l'`IntegrityError` : faux depuis la décision I2 (c'est le repository) ;
+  - l'architecture décrivait un réseau unique, `gearshare_default` ;
+  - le runbook était à l'état « S4 » et annonçait `0001 (head)` ;
+  - ADR-008 et ce plan renvoyaient à l'« étape 9 » pour le contrôle réseau, au lieu de l'étape 8 ;
+- **incohérence non corrigée, dans le code** : le commentaire d'en-tête de `frontend/app/session.py` annonce « ADR-007, à écrire à l'étape 8 ». ADR-007 est écrit à l'étape 7. C'est un commentaire sans effet sur le comportement ; conformément à la consigne (ne pas modifier le code applicatif), il est signalé à l'équipe sans être corrigé ;
+- **aucun problème réel de comportement** n'a été trouvé en comparant la fiche, le plan, les ADR et l'architecture au code et aux vérifications réelles.

@@ -14,17 +14,20 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-004](adr/ADR-004-acces-aux-donnees-et-migrations.md) : accès aux données, configuration et migrations.
    - [ADR-005](adr/ADR-005-hachage-et-jwt.md) : hachage argon2 des mots de passe et jetons JWT (S5).
    - [ADR-006](adr/ADR-006-client-http-frontend-httpx2.md) : `httpx2` seul comme client HTTP du frontend (S4-D2).
+   - [ADR-007](adr/ADR-007-session-frontend-et-csrf.md) : session du frontend par cookie et protection CSRF (FEATURE-001).
+   - [ADR-008](adr/ADR-008-isolation-reseau-de-la-base.md) : isolation de la base au niveau réseau (FEATURE-001).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
-8. [`architecture/`](architecture/) : [les trois services, page d'accueil et page 503](architecture/architecture.md) (S4) ; [backend, accès aux données et migrations](architecture/backend-donnees.md).
-9. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
+8. [`architecture/`](architecture/) : [les trois services, leurs responsabilités et leurs réseaux](architecture/architecture.md) ; [backend : couches, comptes, accès aux données et migrations](architecture/backend-donnees.md).
+9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, connexion, profil, déconnexion, erreurs, matrice d'autorisation).
+10. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
 
 ## À venir
 
-- `architecture/` : modèle de données, matrice d'autorisation.
-- `user-flows/` : parcours utilisateurs.
+- `architecture/` : modèle de données des fonctionnalités suivantes.
+- `user-flows/` : parcours des fonctionnalités suivantes.
 - `retour-experience.md` : bilan honnête de l'usage de l'agent.
 
 ## Source pédagogique

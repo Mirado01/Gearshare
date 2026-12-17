@@ -54,4 +54,4 @@ Le détail est dans `doc/agent/journal.md` (entrée du 2026-12-17 sur l'isolatio
   - `docker compose run backend pytest` rejoint les deux réseaux comme le service.
 - **Limites :**
   - cette isolation vaut pour notre Compose. Un autre déploiement devra reproduire la même séparation ;
-  - aucun test pytest ne la vérifie, puisque c'est de l'infrastructure : la preuve est la commande réelle ci-dessus (CLAUDE.md, Tests). Elle sera rejouée à l'étape 9 de FEATURE-001.
+  - aucun test pytest ne la vérifie, puisque c'est de l'infrastructure : la preuve est la commande réelle ci-dessus (CLAUDE.md, Tests). Elle sera rejouée à l'étape 8 de FEATURE-001 (vérification de bout en bout). *Correction du 2026-12-17 (étape 7) : la première version disait « étape 9 », qui est la revue de la PR.*

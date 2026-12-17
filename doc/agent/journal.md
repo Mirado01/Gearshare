@@ -1681,3 +1681,41 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Écarts au plan :** notés au § 9.
 - **Non fait :** étape 7 non commencée ; aucun push ni merge. STOP.
 - **Erreur de l'agent corrigée avant de rendre compte :** la ligne du § 9 du plan annonçait d'abord « 13 mutations détectées sur 14 », un compte faux. Corrigé d'après les sorties réelles : 12 mutations distinctes, 10 détectées (dont une après le renforcement du test), 2 équivalentes.
+
+## 2026-12-17 — FEATURE-001 : étape 7 (documentation technique), STOP
+
+- **Demande (prompt de l'équipe, résumé fidèle) :** étape 6 validée ; démarrer l'étape 7.
+  - Rédiger ADR-007 (session et CSRF) et le parcours utilisateur complet.
+  - Mettre à jour l'architecture (responsabilités du frontend, du backend, du repository et du service) et le runbook (`COOKIE_SECURE`, deux réseaux).
+  - Documenter la limite de révocation des JWT.
+  - Vérifier la cohérence entre la fiche, le plan, les ADR, l'architecture et le comportement réel.
+  - Ne pas modifier le code applicatif, sauf si une incohérence révèle un vrai problème ; dans ce cas, s'arrêter d'abord.
+  - STOP avant l'étape 8 ; aucun push ni merge.
+- **Contrôle de cohérence (mécanique, puis par relecture) :**
+  - noms de tests cités dans la fiche, le plan et les ADR comparés aux `def test_…` du code. Un seul nom absent, `test_creer_autre_integrity_error_n_est_pas_un_doublon`, est déjà expliqué au § 9 (renommé à l'étape 2). Deux faux positifs du script (`test_configure` tiré de `pytest_configure` ; `test_assurer_csrf_` tiré d'un motif `*`) ;
+  - mentions « à venir » ou « à rédiger » devenues fausses : `backend-donnees.md` (service et repository, remise à zéro) ; le plan (ADR-007 « à rédiger ») ;
+  - **erreur de l'agent trouvée :** ADR-008 et le § 9 du plan renvoyaient à l'« étape 9 » pour rejouer le contrôle réseau. L'étape 8 est la vérification de bout en bout, l'étape 9 la revue de la PR. Corrigé dans les deux documents, avec une mention de la correction ;
+  - **incohérence de fond dans la documentation :** `backend-donnees.md` (S3a) disait que le service traduit l'`IntegrityError`, ce que la décision I2 a écarté. Corrigé, avec une mention de la correction ;
+  - **dans le code, non corrigé (consigne) :** le commentaire de `frontend/app/session.py` dit « ADR-007, à écrire à l'étape 8 » au lieu de l'étape 7. Commentaire sans effet ; signalé à l'équipe ;
+  - **aucun écart de comportement** entre les documents et le code ou les vérifications réelles.
+- **Documents créés :**
+  - `doc/adr/ADR-007-session-frontend-et-csrf.md` : contexte, options O2 a, b et c, décision b, règles T8, T9 et T12, vérifications, six limites dont la révocation (constatée, étape 6, point 14), conséquences ;
+  - `doc/user-flows/gerer-son-compte.md` : diagramme de séquence, variantes et erreurs, cas CSRF, cas limites, matrice d'autorisation complétée avec les routes du frontend.
+- **Documents modifiés :**
+  - `doc/architecture/architecture.md` : deux réseaux, tableau des responsabilités, modules du frontend ;
+  - `doc/architecture/backend-donnees.md` : couches des comptes, `get_current_user`, gestionnaires globaux, migration `0002`, fixtures ;
+  - `doc/runbook.md` : état, `COOKIE_SECURE`, réseaux, `0002` et son `downgrade` destructif, pages et démonstration `curl`, limite de révocation, cinq lignes de dépannage ;
+  - `doc/README.md` : index ; ADR-005 : ligne « Suite » ; ADR-008 : numéro d'étape ;
+  - la fiche : précision d'AC-13, qui affiche identifiant et e-mail sur consigne de l'équipe à l'étape 6 ;
+  - le plan : décisions liées, § 6 (vérifications réelles), § 8 (risques), § 9.
+- **Vérifications :**
+  - 60 liens relatifs résolus, aucun cassé ;
+  - aucun JWT, aucun haché argon2 complet, aucune adresse hors `exemple.org`, aucune valeur du `.env` local dans les documents modifiés. Un premier motif de recherche était invalide (assertion négative non acceptée par `grep`) ; il a été relancé avec un motif valide ;
+  - **commandes nouvelles du runbook exécutées** sur un clone `gearshare-verif` de `de95974`, et non sur la base de travail :
+    - démonstration `curl` → `{"id":1,"email":"demo@exemple.org"} 201`, puis `GET /users/me` → 200 ;
+    - commandes réseau : `true` (membres db et backend) ; frontend → `gaierror` ; backend → `ok` ;
+    - commande `COOKIE_SECURE` → `False` ; `alembic current` → `0002 (head)` ;
+    - valeurs de `COOKIE_SECURE` : `true`, `1`, `yes`, `on` et `TRUE` → `True` ; `false`, `0`, `no` et `off` → `False` ; `peut-etre` → arrêt ; **valeur vide → `True`**, car Compose remplace une valeur vide par le défaut. Le runbook a été précisé en conséquence ;
+    - clone supprimé ; `gearshare running(3)` et `gearshare_pgdata` intacts.
+  - Code applicatif inchangé à cette étape ; les suites de tests n'ont pas été relancées pour une modification de documentation seule.
+- **Non fait :** étape 8 non commencée ; aucun push ni merge. STOP.
