@@ -1,6 +1,6 @@
 # FEATURE-005 — Consulter son historique de prêts
 
-- **Statut :** rédigée par l'agent le 2026-12-17, critique du `reviewer` intégrée (`doc/reviews/PLAN-FEATURE-005-review.md`), après les réponses de l'équipe aux trois questions métier (§ 7, D1 à D3). L'équipe a délégué la suite (plan, implémentation) dans sa demande du 2026-12-17 ; validation finale à venir.
+- **Statut :** implémentée sur `feature/historique-prets`, **en attente de validation de l'équipe** (Q1 : décisions D4 à D8). Comportement implémenté conforme aux AC-1 à AC-12, sans écart. Rédigée par l'agent le 2026-12-17, critique du `reviewer` intégrée (`doc/reviews/PLAN-FEATURE-005-review.md`), après les réponses de l'équipe aux trois questions métier (§ 7, D1 à D3). L'équipe a délégué la suite (plan, implémentation) dans sa demande du 2026-12-17 ; validation finale à venir.
 - **Branche :** `feature/historique-prets`, créée depuis `main` `7527338` (FEATURE-004 et le correctif `fix/tests-execution-unique` inclus).
 - **Réutilise :** les comptes et le jeton (FEATURE-001), les annonces (FEATURE-002), les réservations et la date de Paris (FEATURE-004, D4).
 

@@ -26,7 +26,7 @@ Aucune migration. Arrêt seulement si une décision métier imprévue apparaît,
   - `LigneHistorique`, une dataclass figée : `id`, `item_id`, `item_title`, `start_date`, `end_date`, `autre_email` ;
   - `emprunts_de(session, compte_id)` : une seule requête `SELECT` (réservation, objet, compte du propriétaire) `WHERE borrower_id = compte_id` ;
   - `prets_de(session, compte_id)` : une seule requête (réservation, objet, compte de l'emprunteur) `WHERE items.owner_id = compte_id` ;
-  - ordre SQL stable pour les deux : `start_date DESC, id DESC` (l'ordre final dépend du jour, il est fait par le service).
+  - ordre SQL stable pour les deux : `start_date DESC, id DESC` (l'ordre final dépend du jour, il est fait par le service). À début égal, l'ordre `id` décroissant vient du SQL ; le tri du service est stable et le conserve [rPR5, m3].
 - **Service :**
   - `statut(debut, fin, jour)`, une fonction pure qui renvoie `"a_venir" | "en_cours" | "terminee"` ;
   - `EntreeHistorique`, une dataclass : ligne + `statut` ;
@@ -81,6 +81,7 @@ Aucune migration. Arrêt seulement si une décision métier imprévue apparaît,
 - **Tests :**
   - `test_historique_affiche_les_deux_parties` (titre, lien, dates, libellé, e-mail) ;
   - `test_historique_vide` ;
+  - `test_historique_libelle_suit_le_statut_recu` (AC-12) [rPR5, m1] ;
   - `test_historique_echappe_les_donnees` ;
   - `test_historique_sans_session` ;
   - `test_historique_session_refusee` (dont le cookie mal formé [rF5, m3]) ;
@@ -119,7 +120,7 @@ Une seule passe ; corrections des vrais problèmes seulement.
 | AC-9 | `test_historique_affiche_les_deux_parties`, `test_historique_echappe_les_donnees`, `test_navigation_propose_l_historique` |
 | AC-10 | `test_historique_vide` |
 | AC-11 | `test_historique_sans_session`, `test_historique_session_refusee`, `test_historique_backend_indisponible_503`, `test_historique_reponse_inattendue_502`, tests du client |
-| AC-12 | `test_historique_affiche_les_deux_parties` (le libellé suit le statut reçu, même incohérent avec les dates), tests du client |
+| AC-12 | `test_historique_libelle_suit_le_statut_recu` (statut « à venir » sur des dates de l'an 2000), `test_historique_hors_contrat[statut_inconnu]` (client) [rPR5, m1] |
 
 ## 5. Migration et retour arrière
 
@@ -135,3 +136,11 @@ Aucune migration. Retour arrière : revenir sur les commits de la branche.
 
 | Étape | Commit | Résultat réel |
 |---|---|---|
+| 0 | `ad7c0be` | fiche (après les réponses D1-D3 de l'équipe), plan, critique du plan (0 C, 2 I, 6 m), toutes intégrées |
+| 1 | `0b32eca` | 10 failed, puis 14 passed (avec `test_architecture`). Mutations détectées : jointure du propriétaire inversée (1 échec), fin = aujourd'hui considérée terminée (2 échecs) |
+| 2 | `613dec0` | 12 failed et 1 passed (le test du paramètre comparait deux 404 : assertion « historique non vide » ajoutée), puis 13 passed ; backend `322 passed` |
+| 3 | `b05af61` | erreur de collecte, puis 24 passed |
+| 4 | `7384eac` | 13 failed ; 1 échec dû au test (apostrophe d'un texte fixe du gabarit attendue échappée), corrigé ; frontend `302 passed`. Mutation « 401 des prêts ignoré » détectée |
+| 5 | `50acdc6` | parcours, architecture, backend-donnees, runbook, README |
+| 6 | — | clone `gearshare-verif` : parcours réel à trois comptes (voir le journal) |
+| 7 | voir le journal | revue de la PR : 0 C, 0 I, 3 m (documentation), traitées |
