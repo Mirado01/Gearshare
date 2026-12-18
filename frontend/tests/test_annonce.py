@@ -17,12 +17,14 @@ def test_annonce_affiche_titre_et_description_echappes(client, backend_simule):
     # Given une session acceptée et une annonce dont le titre contient du HTML
     _avec_session(client)
     backend_simule.repondre(selon_chemin({"/items/5": repondre(200, OBJET), "/items/5/reservations": repondre(200, []),
+                                          "/items/5/suggestions": repondre(200, []),  # EVOL-005
                                           "/items/5/reviews": repondre(200, AUCUN_AVIS)}))
     # When la page de l'annonce est demandée
     page = client.get("/materiel/5")
-    # Then GET /items/5 puis ses périodes et ses avis (FEATURE-006), avec le jeton ; titre et description échappés (R2)
+    # Then GET /items/5 puis ses périodes, ses suggestions (EVOL-005) et ses avis (FEATURE-006), avec le jeton ; titre et description échappés (R2)
     assert [(r.url.path, r.headers["authorization"]) for r in backend_simule.requetes] == [
-        ("/items/5", f"Bearer {JETON}"), ("/items/5/reservations", f"Bearer {JETON}"), ("/items/5/reviews", f"Bearer {JETON}")]
+        ("/items/5", f"Bearer {JETON}"), ("/items/5/reservations", f"Bearer {JETON}"),
+        ("/items/5/suggestions", f"Bearer {JETON}"), ("/items/5/reviews", f"Bearer {JETON}")]
     assert page.status_code == 200
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text and "<script>alert" not in page.text
     assert "Ligne 1\nLigne 2 &amp; fin" in page.text

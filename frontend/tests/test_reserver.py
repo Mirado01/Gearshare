@@ -16,6 +16,7 @@ def _api(reservation=None, objet=None, periodes=None):
     return selon_chemin({
         "/items/5": objet or repondre(200, OBJET),
         "/items/5/reservations": periodes or repondre(200, PERIODES),
+        "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/reservations": reservation or repondre(201, RESERVATION),
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),  # FEATURE-006
     })

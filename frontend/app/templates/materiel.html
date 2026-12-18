@@ -12,7 +12,7 @@
     </div>
 
     <aside class="annonce-cote">
-      <div class="panneau">
+      <div class="panneau" id="reserver">
         <h3>Réserver</h3>
         {% if message %}<p role="alert">{{ message }}</p>{% endif %}
         {# Jours de début et de fin inclus. Aucun min, max ni required : l'API juge les dates (AC-13). #}
@@ -40,6 +40,20 @@
           </ul>
         {% else %}
           <p class="discret sans-marge">Aucune réservation à venir.</p>
+        {% endif %}
+
+        {# EVOL-005 : plages libres calculées par l'API (indicatives). Le lien préremplit le formulaire avec le
+           premier jour de la plage (option 7.1 c). Le « 60 » recopie la fenêtre du backend (plan, T4 ; revue, m5). #}
+        <h3>Disponibilités suggérées</h3>
+        {% if suggestions %}
+          <ul class="periodes">
+          {% for plage in suggestions %}
+            {% set jour = plage.debut.isoformat() %}
+            <li><a href="/materiel/{{ materiel.id }}?debut={{ jour }}&amp;fin={{ jour }}#reserver">du {{ plage.debut.strftime("%d/%m/%Y") }} au {{ plage.fin.strftime("%d/%m/%Y") }}</a></li>
+          {% endfor %}
+          </ul>
+        {% else %}
+          <p class="discret sans-marge">Aucune disponibilité dans les 60 prochains jours.</p>
         {% endif %}
       </div>
     </aside>

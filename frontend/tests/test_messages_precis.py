@@ -129,6 +129,7 @@ def _reserver(client, backend_simule, statut, corps):
     backend_simule.repondre(selon_chemin({
         "/items/5": repondre(200, OBJET),
         "/items/5/reservations": repondre(200, []),
+        "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),
         "/reservations": repondre(statut, corps),
     }))
