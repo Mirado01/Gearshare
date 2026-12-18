@@ -163,13 +163,19 @@ def _afficher_annonce(
         return _vers_la_connexion(effacer=True)
     if periodes is Refus.INTROUVABLE:
         return _introuvable(request)
+    # EVOL-005 : plages libres calculées par l'API, mêmes chemins d'erreur que les périodes.
+    suggestions = api_client.lire_suggestions(api, jeton, identifiant)
+    if suggestions is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if suggestions is Refus.INTROUVABLE:
+        return _introuvable(request)
     avis = api_client.lire_avis(api, jeton, identifiant)  # FEATURE-006, AC-15 : mêmes chemins d'erreur
     if avis is Refus.SESSION_REFUSEE:
         return _vers_la_connexion(effacer=True)
     if avis is Refus.INTROUVABLE:
         return _introuvable(request)
     contexte = {
-        "materiel": materiel, "periodes": periodes, "message": message, "saisie": saisie or {"debut": "", "fin": ""},
+        "materiel": materiel, "periodes": periodes, "suggestions": suggestions, "message": message, "saisie": saisie or {"debut": "", "fin": ""},
         "avis": avis, "paris": PARIS,
     }
     reponse = _formulaire(request, "materiel.html", contexte, statut)
@@ -180,7 +186,8 @@ def _afficher_annonce(
 
 @router.get("/materiel/{identifiant}", response_class=HTMLResponse)
 def page_annonce(
-    request: Request, identifiant: str, reservation: str = "", api: httpx2.Client = Depends(get_api_client)
+    request: Request, identifiant: str, reservation: str = "", debut: str = "", fin: str = "",
+    api: httpx2.Client = Depends(get_api_client),
 ) -> Response:
     if not _IDENTIFIANT.fullmatch(identifiant):
         return _introuvable(request)
@@ -190,7 +197,9 @@ def page_annonce(
     # Message fixe après la redirection d'une réservation réussie (D9 ; limite : il s'affiche aussi
     # pour qui ouvre ce lien sans avoir réservé, sans rien exposer).
     message = CONFIRMATION if reservation == "confirmee" else None
-    return _afficher_annonce(request, api, jeton, int(identifiant), message=message)
+    # EVOL-005 (AC-12) : préremplissage par le lien d'une suggestion. Valeurs recopiées telles quelles
+    # (échappées par Jinja2), sans contrôle : l'API juge les dates à l'envoi.
+    return _afficher_annonce(request, api, jeton, int(identifiant), message=message, saisie={"debut": debut, "fin": fin})
 
 
 @router.post("/materiel/{identifiant}/reservations", response_class=HTMLResponse)

@@ -288,6 +288,7 @@ Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md
 | `/materiel/{id}` | `GET /items/{id}` avec `Authorization: Bearer` |
 | `/materiel?q=…&page=N` (recherche, FEATURE-003) | `GET /items?q=…&limit=21&offset=…` avec `Authorization: Bearer` |
 | `/materiel/{id}` (périodes réservées, FEATURE-004) | `GET /items/{id}/reservations` |
+| `/materiel/{id}` (disponibilités suggérées, EVOL-005) | `GET /items/{id}/suggestions` |
 | `POST /materiel/{id}/reservations` (FEATURE-004) | `POST /reservations` |
 | `/historique` (Mon historique, FEATURE-005 ; parcours : [user-flows/historique-des-prets.md](user-flows/historique-des-prets.md)) | `GET /users/me/borrowings` puis `GET /users/me/loans` |
 | `POST /historique/emprunts/{id}/avis` (FEATURE-006 ; parcours : [user-flows/laisser-un-avis.md](user-flows/laisser-un-avis.md)) | `POST /reviews` |

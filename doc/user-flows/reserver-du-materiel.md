@@ -7,7 +7,7 @@ Décisions de l'équipe : créneaux **à la journée**, jours de début et de fi
 ## Parcours nominal (« Trouver et réserver », synthèse du cours, p. 17)
 
 1. **Recherche** : l'étudiant connecté cherche un objet sur `/materiel` (FEATURE-003) et ouvre une annonce.
-2. **Consultation** : `/materiel/{id}` affiche l'annonce, les **périodes déjà réservées** à venir (`GET /items/{id}/reservations`) et un formulaire « Réserver » (date de début, date de fin incluse).
+2. **Consultation** : `/materiel/{id}` affiche l'annonce, les **périodes déjà réservées** à venir (`GET /items/{id}/reservations`) et un formulaire « Réserver » (date de début, date de fin incluse). Depuis EVOL-005, elle affiche aussi les **disponibilités suggérées** (`GET /items/{id}/suggestions`) : les 5 plages libres les plus proches entre aujourd'hui et J+59. Chaque plage est un lien `/materiel/{id}?debut=…&fin=…#reserver` qui préremplit le formulaire avec son premier jour ; l'étudiant ajuste la fin. Les suggestions sont indicatives : la réservation reste vérifiée par l'API (409 si la plage a été prise entre-temps).
 3. **Choix du créneau** : il envoie le formulaire, `POST /materiel/{id}/reservations` ; le frontend vérifie le jeton anti-CSRF puis appelle `POST /reservations` avec les dates saisies, telles quelles.
 4. **Vérification de disponibilité** : l'API vérifie que l'objet existe, qu'il n'est pas le sien, que le début n'est pas passé (date de Paris), puis enregistre ; la base refuse tout jour commun avec une autre réservation de cet objet.
 5. **Confirmation** : 303 vers `/materiel/{id}?reservation=confirmee`, qui affiche « Votre réservation est confirmée. » et la nouvelle période dans la liste.
@@ -33,6 +33,7 @@ Décisions de l'équipe : créneaux **à la journée**, jours de début et de fi
 | Action | Anonyme | Étudiant connecté | Propriétaire de l'objet |
 |---|---|---|---|
 | Voir les périodes réservées d'un objet | 401 | oui (sans l'identité des emprunteurs) | oui |
+| Voir les disponibilités suggérées (EVOL-005) | 401 | oui (dates seulement) | oui |
 | Réserver | 401 | oui, à son nom (l'emprunteur vient du jeton) | **403** |
 
 ## Garanties de la base
@@ -45,5 +46,6 @@ Contrainte d'exclusion `excl_reservations_creneau` : `EXCLUDE USING gist (item_i
 - Pas de durée maximale ni d'horizon maximal de réservation.
 - Le message de confirmation s'affiche aussi pour qui ouvre le lien `?reservation=confirmee` sans avoir réservé (aucune donnée exposée).
 - Le formulaire est affiché aussi au propriétaire, qui reçoit alors le refus 403 : le frontend ne connaît pas l'identité du propriétaire et n'en décide pas.
+- Les suggestions (EVOL-005) peuvent être périmées entre leur lecture et l'envoi du formulaire : le 409 tranche. Le texte « 60 prochains jours » recopie la fenêtre du backend.
 - La recherche (FEATURE-003) n'est pas filtrée par créneau : la disponibilité se voit sur l'annonce et se vérifie à la réservation.
 - L'API tolère aussi un horodatage Unix ou `AAAA-MM-JJT00:00:00` comme date (pydantic) ; le formulaire envoie toujours `AAAA-MM-JJ`.

@@ -232,7 +232,10 @@ def test_periodes_liste_vide_et_refus(client, scene):
 # --- Base indisponible (AC-9) ---
 
 
-@pytest.mark.parametrize(("methode", "chemin"), [("POST", "/reservations"), ("GET", "/items/1/reservations")])
+@pytest.mark.parametrize(("methode", "chemin"), [
+    ("POST", "/reservations"), ("GET", "/items/1/reservations"),
+    ("GET", "/items/1/suggestions"),  # EVOL-005, AC-8
+])
 def test_base_injoignable_503(base_injoignable, caplog, methode, chemin):
     jeton = create_access_token("1")
     corps = {"item_id": 1, "start_date": "2030-01-02", "end_date": "2030-01-03"} if methode == "POST" else None

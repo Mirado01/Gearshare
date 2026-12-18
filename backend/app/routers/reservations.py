@@ -69,6 +69,25 @@ def read_item_reservations(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
 
 
+@router.get(
+    "/items/{item_id}/suggestions",
+    response_model=list[PeriodeRead],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": AUTHENTIFICATION_REQUISE},
+        status.HTTP_404_NOT_FOUND: {"description": OBJET_INTROUVABLE},
+    },
+)
+def read_item_suggestions(
+    item_id: IdentifiantObjet, compte: CompteCourant, session: SessionDep, jour: Aujourdhui
+) -> list[PeriodeRead]:
+    """Plages libres de l'objet de J à J+59, les 5 plus proches (EVOL-005). Indicatives : la
+    réservation reste vérifiée par POST /reservations (409). Ouvertes à tout étudiant connecté (7.3 a)."""
+    try:
+        return [PeriodeRead.model_validate(p) for p in reservations.suggestions(session, item_id, jour)]
+    except ObjetIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
+
+
 # --- FEATURE-005 : historique du compte courant (AC-1 à AC-7) ---
 # Aucun paramètre d'utilisateur : le compte est TOUJOURS le titulaire du jeton (AC-4), donc ni 403
 # ni 404. Routes littérales sous /users/me (aucune route /users/{id} n'existe).

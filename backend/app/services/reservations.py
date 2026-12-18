@@ -9,7 +9,7 @@ une dépendance que les tests fixent : revue du plan, I1).
 """
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -49,6 +49,48 @@ def periodes(session: SessionBD, item_id: int, jour: date) -> list[Reservation]:
     if depot_objets.par_id(session, item_id) is None:
         raise ObjetIntrouvable()
     return depot.periodes_non_terminees(session, item_id, jour)
+
+
+# --- EVOL-005 : suggestions de disponibilités ---
+# Fenêtre de J à J+59 inclus ; les 5 plages libres les plus proches (décisions de l'équipe du 2026-12-18).
+# Indicatives : la contrainte d'exclusion et le 409 de reserver() restent l'arbitre.
+
+FENETRE_SUGGESTIONS = 60
+MAX_SUGGESTIONS = 5
+
+
+@dataclass(frozen=True)
+class Plage:
+    """Plage libre, jours de début et de fin inclus (lue par PeriodeRead, from_attributes)."""
+
+    start_date: date
+    end_date: date
+
+
+def plages_libres(
+    periodes: list[tuple[date, date]], jour: date,
+    nb_jours: int = FENETRE_SUGGESTIONS, maximum: int = MAX_SUGGESTIONS,
+) -> list[Plage]:
+    """Plages libres maximales de la fenêtre [jour, jour + nb_jours - 1], triées par début, `maximum`
+    au plus. Fonction pure. Toutes les plages sont calculées puis tronquées (revue du plan, I1) ; le
+    `max` du curseur la rend juste même pour des périodes qui se chevauchent ou sont déjà passées."""
+    derniere = jour + timedelta(days=nb_jours - 1)
+    curseur = jour
+    plages: list[Plage] = []
+    for debut, fin in sorted(periodes):
+        if curseur > derniere:
+            break
+        if debut > curseur:
+            plages.append(Plage(curseur, min(debut - timedelta(days=1), derniere)))
+        curseur = max(curseur, fin + timedelta(days=1))
+    if curseur <= derniere:
+        plages.append(Plage(curseur, derniere))
+    return plages[:maximum]
+
+
+def suggestions(session: SessionBD, item_id: int, jour: date) -> list[Plage]:
+    """Plages libres de l'objet ; ObjetIntrouvable si l'objet n'existe pas (contrôle de periodes())."""
+    return plages_libres([(r.start_date, r.end_date) for r in periodes(session, item_id, jour)], jour)
 
 
 # --- FEATURE-005 : historique (étape 1) ---
