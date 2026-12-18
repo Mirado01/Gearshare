@@ -64,8 +64,8 @@ Le cours (séance 5, §6.6, p. 11) rappelle que le cookie qui porte une session 
 | Réponse de l'API | Page du frontend |
 |---|---|
 | Succès | `303` (Post/Redirect/Get) : inscription → `/connexion?inscrit=1` ; connexion → `/profil` ; déconnexion → `/` |
-| 409 (inscription) | formulaire réaffiché, **409**, « Cette adresse est déjà utilisée. » |
-| 422 | formulaire réaffiché, **422**, « Données invalides : vérifiez les champs du formulaire. » |
+| 409 (inscription) | formulaire réaffiché, **409**, « Cette adresse est déjà utilisée. » (depuis le 2026-12-18 : « Cette adresse e-mail possède déjà un compte. », [ADR-009](ADR-009-messages-d-erreur-precis.md)) |
+| 422 | formulaire réaffiché, **422**, « Données invalides : vérifiez les champs du formulaire. » (à l'inscription, depuis le 2026-12-18 : message précis par erreur, ADR-009) |
 | 401 (connexion) | formulaire réaffiché, **400**, « Adresse e-mail ou mot de passe incorrect. » ; pas 401, qui exigerait `WWW-Authenticate` (revue du plan, m1) |
 | 401 (profil) | cookie effacé, `303` vers `/connexion` |
 | 503, ou backend injoignable | page 503 de S4 |

@@ -105,6 +105,7 @@
   - Given : un visiteur sur la page d'inscription (`GET`, 200, formulaire avec jeton anti-CSRF).
   - When : il soumet le formulaire.
   - Then : succès (201 de l'API) → **303** vers la page de connexion, qui affiche une confirmation fixe *(proposition de l'agent, validée : `/connexion?inscrit=1`)* ; 409 ou 422 de l'API → le formulaire est réaffiché avec un message générique et le même statut (409 ou 422) *(proposition de l'agent, validée)*, l'e-mail saisi est conservé, **le mot de passe jamais**.
+  - **Révision du 2026-12-18, demandée par l'équipe, mécanisme à valider ([ADR-009](../adr/ADR-009-messages-d-erreur-precis.md)) :** le message n'est plus générique. 409 → « Cette adresse e-mail possède déjà un compte. » ; 422 → une phrase par erreur reconnue (« L'adresse e-mail n'est pas valide. », « Le mot de passe doit contenir au moins N caractères. » ou « au plus N », N fourni par l'API), sinon l'ancien message général. Tests : `frontend/tests/test_messages_precis.py`.
 - **AC-12 Formulaire de connexion.**
   - Given : un étudiant sur la page de connexion (`GET`, 200, formulaire avec jeton anti-CSRF).
   - When : il soumet des identifiants valides, puis invalides.
