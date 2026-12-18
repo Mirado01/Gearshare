@@ -9,6 +9,23 @@
   - séance 4, p. 9 : configuration par l'environnement ;
   - séance 5, p. 10-11 : authentification et autorisation.
 
+## Avancement (2026-12-18)
+
+| Étape | Commit | Vérification |
+|---|---|---|
+| 1. Migration 0006 et modèles | `6dd89a0` | suite backend `453 passed` |
+| 2. Configuration SMTP et envoi | `6c6d3e2` | fichiers ciblés `47 passed` |
+| 3. Service de vérification | `4776317` | `test_verification_service.py` 22 tests verts ; suite `493 passed, 1 error` (échec intermittent `iat` antérieur, voir le journal) |
+| 4. Routes et contrôle d'accès | `d77dce5` | `test_api_verification.py` 36 tests verts ; 3 doubles de `test_api_erreurs.py` adaptés à la nouvelle signature (`32 passed`) |
+| 5. Mailpit | `380cc76` | `docker compose config --quiet` ; inscription réelle → message reçu dans Mailpit |
+| 6. Client frontend | `3831a50` | suite frontend `444 passed` |
+| 7. Pages | `8447db5` | suite frontend `462 passed` |
+| 8. Documentation, vérification de bout en bout | ce commit | parcours réel sur la pile isolée (journal) |
+
+Écarts au plan :
+- `backend/tests/test_api_erreurs.py` : signature du double de `accounts.inscrire` élargie (`maintenant=None`). Ce fichier n'était pas listé dans le plan ; aucune assertion n'a changé.
+- `backend/tests/test_users_table.py` : l'assertion sur les colonnes accepte la nouvelle colonne nullable `email_verified_at` (étape 1).
+
 ## Choix techniques secondaires (agent)
 
 - **T1 — Temps.** Le service reçoit `maintenant` (datetime UTC) en paramètre. La couche HTTP l'obtient par une dépendance `get_maintenant` (`Maintenant`), que les tests remplacent : aucun test ne dépend de l'horloge ni ne dort.
