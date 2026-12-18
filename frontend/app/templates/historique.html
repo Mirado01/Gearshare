@@ -1,44 +1,52 @@
 {% extends "base.html" %}
 {% block titre %}Mon historique — GearShare{% endblock %}
 {% macro formulaire_avis(e) %}
-  {# FEATURE-006 : affiché selon l'indicateur de l'API. Aucun required ni maxlength : l'API juge. #}
+  {# FEATURE-006 : affiché selon l'indicateur de l'API. Aucun attribut de validation : l'API juge. #}
   {% set s = saisie if saisie and saisie.reservation_id == e.id else none %}
-  <form method="post" action="/historique/emprunts/{{ e.id }}/avis">
+  <form method="post" action="/historique/emprunts/{{ e.id }}/avis" class="formulaire-avis">
     <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
-    <label for="note-{{ e.id }}">Note</label>
-    <select id="note-{{ e.id }}" name="note">
-      <option value="">—</option>
-      {% for n in range(1, 6) %}
-      {% if s and s.note == n|string %}<option value="{{ n }}" selected>{{ n }}</option>{% else %}<option value="{{ n }}">{{ n }}</option>{% endif %}
-      {% endfor %}
-    </select>
-    <label for="commentaire-{{ e.id }}">Commentaire (facultatif)</label>
-    <textarea id="commentaire-{{ e.id }}" name="commentaire" rows="3" cols="40">{{ s.commentaire if s else "" }}</textarea>
+    <p class="champ">
+      <label for="note-{{ e.id }}">Note</label>
+      <select id="note-{{ e.id }}" name="note">
+        <option value="">—</option>
+        {% for n in range(1, 6) %}
+        {% if s and s.note == n|string %}<option value="{{ n }}" selected>{{ n }}</option>{% else %}<option value="{{ n }}">{{ n }}</option>{% endif %}
+        {% endfor %}
+      </select>
+    </p>
+    <p class="champ champ-large">
+      <label for="commentaire-{{ e.id }}">Commentaire (facultatif)</label>
+      <textarea id="commentaire-{{ e.id }}" name="commentaire" rows="3" cols="40">{{ s.commentaire if s else "" }}</textarea>
+    </p>
     <button type="submit">Laisser un avis</button>
   </form>
 {% endmacro %}
 {% macro lignes(entrees, role, emprunts=false) %}
-  <ul>
+  <ul class="historique-liste">
   {% for e in entrees %}
-    <li>
-      <a href="/materiel/{{ e.item_id }}">{{ e.titre }}</a>
-      — du {{ e.debut.strftime("%d/%m/%Y") }} au {{ e.fin.strftime("%d/%m/%Y") }}
-      — <strong>{{ libelles[e.statut] }}</strong>
-      — {{ role }} : {{ e.contact }}
+    <li class="historique-entree">
+      <div class="historique-entete">
+        <a href="/materiel/{{ e.item_id }}">{{ e.titre }}</a>
+        {# Classe choisie d'après le code de statut reçu de l'API : présentation seulement. #}
+        <strong class="pastille pastille-{{ e.statut }}">{{ libelles[e.statut] }}</strong>
+      </div>
+      <p class="historique-details">du {{ e.debut.strftime("%d/%m/%Y") }} au {{ e.fin.strftime("%d/%m/%Y") }} · {{ role }} : {{ e.contact }}</p>
       {% if emprunts %}
-        {% if e.avis_depose %} — Avis déposé{% elif e.avis_possible %}{{ formulaire_avis(e) }}{% endif %}
+        {% if e.avis_depose %}<p class="avis-depose">✓ Avis déposé</p>{% elif e.avis_possible %}{{ formulaire_avis(e) }}{% endif %}
       {% endif %}
     </li>
   {% endfor %}
   </ul>
 {% endmacro %}
 {% block contenu %}
+  <p class="surtitre">Mon compte</p>
   <h2>Mon historique</h2>
+  <p class="chapo">Vos emprunts et les réservations faites sur vos objets.</p>
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
   {# Statut fourni par l'API ; jours de début et de fin inclus (AC-12). #}
   <h3>Mes emprunts</h3>
-  {% if emprunts %}{{ lignes(emprunts, "Propriétaire", true) }}{% else %}<p>Vous n'avez encore rien emprunté.</p>{% endif %}
+  {% if emprunts %}{{ lignes(emprunts, "Propriétaire", true) }}{% else %}<p class="discret">Vous n'avez encore rien emprunté.</p>{% endif %}
 
   <h3>Mes prêts</h3>
-  {% if prets %}{{ lignes(prets, "Emprunteur") }}{% else %}<p>Aucune réservation sur vos objets.</p>{% endif %}
+  {% if prets %}{{ lignes(prets, "Emprunteur") }}{% else %}<p class="discret">Aucune réservation sur vos objets.</p>{% endif %}
 {% endblock %}

@@ -2,15 +2,33 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titre %}GearShare{% endblock %}</title>
+  <link rel="stylesheet" href="/static/gearshare.css">
 </head>
 <body>
-  <header>
-    <h1>GearShare</h1>
-    <nav><a href="/">Accueil</a> · <a href="/inscription">Créer un compte</a> · <a href="/connexion">Se connecter</a> · <a href="/profil">Mon profil</a> · <a href="/materiel">Rechercher du matériel</a> · <a href="/materiel/nouveau">Publier du matériel</a> · <a href="/historique">Mon historique</a></nav>
+  <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+  <header class="entete">
+    <div class="conteneur entete-interieur">
+      <h1 class="marque"><a href="/">GearShare</a></h1>
+      <nav aria-label="Navigation principale">
+        <ul class="nav-liens">
+          <li><a href="/">Accueil</a></li>
+          <li><a href="/materiel">Rechercher du matériel</a></li>
+          <li><a href="/historique">Mon historique</a></li>
+          <li><a href="/profil">Mon profil</a></li>
+          <li><a href="/connexion">Se connecter</a></li>
+          <li><a href="/inscription">Créer un compte</a></li>
+          <li class="nav-action"><a href="/materiel/nouveau">Publier du matériel</a></li>
+        </ul>
+      </nav>
+    </div>
   </header>
-  <main>
+  <main id="contenu" class="conteneur">
     {% block contenu %}{% endblock %}
   </main>
+  <footer class="pied">
+    <div class="conteneur">GearShare — prêt de matériel entre étudiants.</div>
+  </footer>
 </body>
 </html>
