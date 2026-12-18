@@ -2391,3 +2391,66 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - révisions de FEATURE-001 (AC-11, plus la navigation) et de FEATURE-004 (AC-12) marquées « validées » ;
   - index de `doc/` et en-tête de la revue mis à jour ; cette entrée.
 - **Vérifications :** documentation seulement, aucun code modifié depuis la dernière exécution complète des suites (backend `416 passed`, frontend `407 passed`). Les suites n'ont donc pas été relancées. Ni push, ni merge, ni `/retex` ; la fusion dans `main` sera faite par l'équipe.
+
+## 2026-12-18 — Évolutions post-MVP : plan, arbitrages, puis fiche EVOL-005 (branche `feature/suggestions-disponibilites`)
+
+- **Demandes de l'équipe :** prompts 1 à 3 de `prompts/2026-12-18-evolutions.md`. Cinq évolutions facultatives : OTP, notifications, photo d'annonce, avatar, suggestions. Analyse et plan d'abord, sans code.
+- **Plan v1 de l'agent** (présenté en conversation ; le brouillon a ensuite été écrasé par la v2, il n'en reste que ce résumé) :
+  - cinq fiches EVOL-001 à EVOL-005, avec des règles métier proposées et des migrations 0006 à 0009 ;
+  - ordre : 005, 001, 002, 003, 004 ;
+  - options sur le stockage des images, la validation par Pillow et l'aperçu en JavaScript.
+  - L'agent a signalé deux points :
+    - le message annonçait « quatre » évolutions et en listait cinq ;
+    - FEATURE-001 § 5 excluait explicitement la vérification e-mail.
+- **Décisions de l'équipe sur la v1 (prompt 2) :**
+  - les cinq fiches ;
+  - la révision de FEATURE-001 ;
+  - les règles OTP, notifications, photos, avatar et suggestions ;
+  - stockage dans PostgreSQL avec Pillow ;
+  - JavaScript d'aperçu accepté s'il reste limité ;
+  - demande de précisions sur la reprise des e-mails et sur le stockage.
+- **Plan v2 de l'agent :** outbox transactionnelle avec tâche de reprise (`FOR UPDATE SKIP LOCKED`, garantie « au moins une fois ») et table `images` commune. Quatre arbitrages proposés (A1 à A4). Conservé dans `plan-evolutions-post-mvp.md`.
+- **Décisions de l'équipe (prompt 3) :**
+  - A1 à A4 validés tels que recommandés ;
+  - exigence ajoutée : l'outbox doit empêcher réellement deux processus, ou deux instances, de traiter la même ligne, et la limite des doublons doit être documentée ;
+  - passage à la fiche EVOL-005 ;
+  - pas de nouvelle analyse générale.
+- **Note de l'agent pour le plan d'EVOL-002 (proposition, non décidée) :** un simple `SKIP LOCKED` ne protège la ligne que pendant la transaction. Le mécanisme visé est donc un marquage « en cours » avec échéance, validé avant l'envoi SMTP, pour ne pas garder une transaction ouverte pendant l'envoi. À détailler dans le plan d'EVOL-002.
+- **Fiche EVOL-005** (`doc/features/EVOL-005-suggestions-de-disponibilites.md`) :
+  - commande `/fiche` ; branche créée depuis `main` `47287c4` ;
+  - lecture de FEATURE-004, du router et du service des réservations, et de la p. 12 du PDF (§ 7.4-7.5).
+  - **Contenu :**
+    - 15 AC ; route `GET /items/{id}/suggestions` ; aucune migration ; taille S ;
+    - signal : demande de l'équipe seulement, aucun retour d'utilisateur ;
+    - hypothèse et métrique « non renseignées ».
+  - **À l'équipe :** trois options (forme d'une suggestion, lieu du calcul, affichage pour le propriétaire) et les questions Q1 à Q4.
+  - **Écart signalé :** nommage `EVOL-005` au lieu de `FEATURE-007` (la commande `/fiche` prévoit FEATURE-NNN), pour suivre le plan validé.
+- **Vérifications :** documentation seulement, aucun code modifié, aucun test lancé. Rien n'est commité : la fiche attend la validation de l'équipe. Ni push, ni merge, ni `/retex`.
+- **STOP :** attente de la validation de la fiche et des réponses Q1 à Q4.
+
+## 2026-12-18 — EVOL-005 : validation de la fiche, puis plan (commande `/plan`)
+
+- **Décisions de l'équipe sur la fiche :**
+  - Q1 : hypothèse et métrique laissées « non renseignées » ;
+  - Q2 : fenêtre de J à J+59 inclus ;
+  - Q3 : options 7.1 **c** (plages complètes affichées, premier jour seul prérempli), 7.2 a, 7.3 a ;
+  - Q4 : les cinq plages les plus proches.
+  - Consignées dans la fiche, § 10. Consigne de l'équipe : rester ciblé, sans raffinement superflu.
+- **Plan** `doc/implementation-plans/PLAN-EVOL-005-suggestions-de-disponibilites.md` : 5 étapes (service, API, client frontend, page, documentation), aucune migration.
+- **Critique du `reviewer`** (`doc/reviews/PLAN-EVOL-005-review.md`) : 0 critique, 3 importants, 6 mineurs. Toutes les remarques sont intégrées.
+  - **I1.** Le pseudo-code pouvait émettre une 6e plage. **C'est une erreur de l'agent dans la première version du plan, détectée par la revue.**
+  - **I2.** Les dates aux bornes n'étaient pas fixées dans les tests.
+  - **I3.** Le test 503 était mal tracé.
+  - **m3.** Elle corrige une phrase d'AC-15 de la fiche déjà validée. La correction est marquée « à confirmer par l'équipe ».
+- **Vérifications :** documentation seulement, aucun code, aucun test lancé. Rien n'est commité. Ni push, ni merge, ni `/retex`.
+- **STOP :** attente de la validation du plan.
+
+## 2026-12-18 — EVOL-005 : plan validé, début de l'implémentation
+
+- **Décision de l'équipe :**
+  - le plan est validé dans son ensemble ;
+  - pour AC-15, l'équipe a demandé la formulation exacte, puis autorisé son intégration à condition qu'elle ne change aucune décision validée.
+- **Formulation présentée :** ajout, à la fin d'AC-15, de « … et de la liste exacte des requêtes attendues dans `test_annonce.py` ».
+  - Impact fonctionnel : aucun. Elle ne décrit que l'adaptation d'un test existant, qui compte les appels à l'API.
+  - Elle est intégrée, et EVOL-005 est considérée comme validée.
+- **Consignes :** implémentation selon le plan, sans nouvelle critique générale. Ni push, ni merge.
