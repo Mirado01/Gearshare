@@ -40,6 +40,16 @@ services:
       JWT_SECRET: "${JWT_SECRET:?Variable JWT_SECRET manquante : copiez .env.example vers .env}"
       # Durée de validité des jetons en minutes (S5-D3), 30 par défaut.
       JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-30}"
+      # Envoi des codes de vérification (EVOL-001, ADR-010). Valeurs par défaut : Mailpit, le serveur
+      # SMTP de développement de cette pile (sans TLS ni identifiants). En production, définir dans .env
+      # un vrai serveur, avec SMTP_STARTTLS=true et, si besoin, SMTP_USERNAME / SMTP_PASSWORD.
+      SMTP_HOST: "${SMTP_HOST:-mailpit}"
+      SMTP_PORT: "${SMTP_PORT:-1025}"
+      SMTP_FROM: "${SMTP_FROM:-no-reply@gearshare.example.org}"
+      SMTP_STARTTLS: "${SMTP_STARTTLS:-false}"
+      # Facultatifs, mais ensemble : vides = pas d'authentification SMTP.
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     # ADR-008 : seul service présent sur les deux réseaux (base d'un côté, frontend de l'autre).
@@ -85,6 +95,17 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # EVOL-001 (ADR-010, décision A2 de l'équipe) : serveur SMTP de DÉVELOPPEMENT. Il capture les e-mails
+  # (codes de vérification) sans jamais les transmettre ; interface web sur http://127.0.0.1:8025.
+  # En production, le backend vise un vrai serveur SMTP (SMTP_HOST dans .env) et ce service est inutile.
+  mailpit:
+    image: axllent/mailpit:v1.35.1   # version figée (constatée le 2026-12-18)
+    # Réseau « application » : le backend le joint par son nom DNS (mailpit:1025). Aucun port SMTP publié.
+    networks:
+      - application
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
 volumes:
   pgdata:

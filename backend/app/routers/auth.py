@@ -6,7 +6,8 @@ from app.db import SessionDep
 from app.schemas.auth import LoginRequest, TokenRead
 from app.security.tokens import create_access_token
 from app.services import accounts
-from app.services.exceptions import IdentifiantsInvalides
+from app.dependencies import ADRESSE_NON_VERIFIEE
+from app.services.exceptions import CompteNonVerifie, IdentifiantsInvalides
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -17,7 +18,10 @@ IDENTIFIANTS_REFUSES = "Adresse e-mail ou mot de passe incorrect"
 @router.post(
     "/login",
     response_model=TokenRead,
-    responses={status.HTTP_401_UNAUTHORIZED: {"description": IDENTIFIANTS_REFUSES}},
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": IDENTIFIANTS_REFUSES},
+        status.HTTP_403_FORBIDDEN: {"description": ADRESSE_NON_VERIFIEE},
+    },
 )
 def login(donnees: LoginRequest, session: SessionDep) -> TokenRead:
     """Connexion (AC-4, AC-5). Le sujet du jeton est str(id) (consigne d'ADR-005)."""
@@ -29,4 +33,7 @@ def login(donnees: LoginRequest, session: SessionDep) -> TokenRead:
             detail=IDENTIFIANTS_REFUSES,
             headers={"WWW-Authenticate": "Bearer"},
         ) from None
+    except CompteNonVerifie:
+        # EVOL-001 (AC-11) : mot de passe juste, adresse non vérifiée → 403, aucun jeton émis.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADRESSE_NON_VERIFIEE) from None
     return TokenRead(access_token=create_access_token(str(compte.id)))

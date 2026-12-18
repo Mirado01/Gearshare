@@ -18,6 +18,21 @@ class IdentifiantsInvalides(Exception):
         super().__init__("identifiants invalides")
 
 
+class CompteNonVerifie(Exception):
+    """EVOL-001 : l'adresse du compte n'est pas vérifiée ; aucune route protégée (→ 403)."""
+
+    def __init__(self) -> None:
+        super().__init__("adresse e-mail non vérifiée")
+
+
+class RenvoiTropRapide(Exception):
+    """EVOL-001 (AC-9) : un code a été envoyé il y a moins de 60 s (→ 429, Retry-After)."""
+
+    def __init__(self, secondes_restantes: int) -> None:
+        super().__init__("renvoi trop rapide")
+        self.secondes_restantes = secondes_restantes
+
+
 # --- Réservations (FEATURE-004) : traduites par le router en 404, 403, 422 et 409 ---
 
 

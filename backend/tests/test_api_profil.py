@@ -16,7 +16,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.main import app
 from app.security.tokens import create_access_token
-from app.services import accounts
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 CORPS_401 = {"detail": "Authentification requise"}
 AUTRE_CLE = "autre-cle-de-test-" + "z" * 46
@@ -50,7 +50,7 @@ def test_profil_renvoie_le_compte_du_jeton(client, jeton, compte, engine):
     from app.db import get_session_factory
 
     with get_session_factory()() as session:
-        b = accounts.inscrire(session, "b@exemple.org", "Mot-de-passe-de-B")
+        b = inscrire_verifie(session, "b@exemple.org", "Mot-de-passe-de-B")
         session.commit()
         jeton_b = create_access_token(str(b.id))
 

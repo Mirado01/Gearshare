@@ -2496,3 +2496,45 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Résultat :** aucun problème critique ni important (`doc/reviews/PR-EVOL-005-review.md`). Une observation, pour information seulement : un non connecté qui suit un lien de suggestion perd le préremplissage après la redirection vers `/connexion`. Ce comportement existait déjà ; il n'est pas corrigé.
 - **Vérifications :** aucune correction de code ; les suites ne sont pas relancées. Les derniers résultats restent ceux de l'implémentation : backend `443 passed`, frontend `428 passed`.
 - **État :** branche prête pour la PR. Ni push, ni merge : la fusion est faite par l'équipe.
+
+## 2026-12-18 — EVOL-001 : vérification de l'adresse e-mail par code (séquence complète)
+
+- **Demande de l'équipe** (prompt recopié dans `doc/agent/prompts/2026-12-18-evolutions.md`) : tout faire en une seule séquence, sans arrêt intermédiaire, sauf blocage réel. Fiche, plan, une seule critique du plan, implémentation avec les tests d'abord, migration, routes, Mailpit, ADR-010, révision de FEATURE-001, documentation, une seule critique du diff final, puis les suites et la vérification réelle. Ni push, ni merge, ni `/retex`. EVOL-002 n'est pas commencée.
+- **Démarrage bloqué, puis repris :** EVOL-005 n'était pas encore fusionnée dans `main`. L'agent s'est arrêté pour le signaler ; l'équipe l'a fusionnée (« c'est bon »). Branche `feature/evol-001-verification-email` créée depuis `main` `7e13480`.
+- **Fiche et plan** (`88a9b2a`) : 22 AC. Les options 7.1 à 7.5 sont tranchées par l'agent, par délégation : 204, 403, argon2, 429, cookie de préremplissage. Critique du `reviewer` recopiée dans `doc/reviews/PLAN-EVOL-001-review.md` (C1, I1 à I4, m1 à m6) ; toutes les remarques sont intégrées.
+  - C1 : la tentative comptée était perdue par le rollback de `session_scope` → refus 400 **renvoyés**, et non levés.
+- **Étapes 1 à 7** (commits `6dd89a0`, `6c6d3e2`, `4776317`, `d77dce5`, `380cc76`, `3831a50`, `8447db5`) : tests écrits d'abord et vus au rouge à chaque étape ; résultats dans l'avancement du plan.
+- **Erreurs rencontrées et corrections :**
+  - `check_config` refusait le conteneur (SMTP_HOST et SMTP_FROM absents) : variables SMTP ajoutées à Compose dès l'étape 2.
+  - Erreur de l'agent : l'insertion scriptée d'un import dans `test_reviews_service.py` est tombée au milieu d'un import sur plusieurs lignes (SyntaxError). Corrigé.
+  - Erreur de l'agent : `test_renvoi_202_corps_identique_pour_tous` ne tenait pas compte de l'e-mail envoyé par `inscrire_verifie`. Corrigé par `courriels.clear()`.
+  - Étape 4 : 3 échecs dans `test_api_erreurs.py`. Le double de `accounts.inscrire` n'acceptait pas le nouvel argument `maintenant` (TypeError). Signature élargie, assertions inchangées : `32 passed`.
+  - Étape 7 : 3 tests de l'agent comparaient des messages contenant une apostrophe au HTML échappé par Jinja2 (`&#39;`). Comparaison corrigée avec `markupsafe.escape`, sans changer le code de production.
+  - Tests existants modifiés et signalés : `test_users_table.py` (colonne nullable ajoutée) ; `test_inscription.py` (redirection `/verification` au lieu de `/connexion?inscrit=1`, AC-17) ; une dizaine de fichiers de tests remplacent `accounts.inscrire(` par `inscrire_verifie(` pour créer des comptes vérifiés, sans autre changement.
+- **Échec intermittent antérieur à EVOL-001 (non corrigé, hors périmètre) :**
+  - quelques tests renvoient de temps en temps 401, à cause de `ImmatureSignatureError('The token is not yet valid (iat)')` de PyJWT ;
+  - cause : l'horloge du conteneur recule par moments sous WSL2 ;
+  - reproduit sur le code de `main` avec `git stash` (1 à 2 erreurs sur 3 exécutions) ; l'instrumentation temporaire de `dependencies.py` a été retirée ensuite (diff vide vérifié) ;
+  - correctif possible : une tolérance sur `iat`, à décider par l'équipe.
+- **Vérification réelle** sur une pile isolée `-p gearshare-verif` (ports 18000, 18080, Mailpit 18025), lancée depuis la branche :
+  - inscription par le site → 303 `/verification`, cookie de préremplissage posé, page préremplie ; code de 6 chiffres lu dans Mailpit ;
+  - connexion avant vérification → 303 `/verification?non_verifie=1` ;
+  - code faux → 400 « Code incorrect… », code saisi non réaffiché ; renvoi immédiat → 429 « Patientez… » ;
+  - bon code → 303 `/connexion?verifie=1` ; connexion → 303 `/profil` ; `/profil` → 200 ; code réutilisé (API) → 409 ;
+  - renvoi après une minute : 202, deux messages dans Mailpit, ancien code → 400, nouveau code → 204 ;
+  - **observation :** un premier essai avec `sleep 61` a reçu 429 (`Retry-After: 1`), parce que l'horloge avait reculé d'environ 2 s (59 s mesurées entre deux `date` pour un `sleep 61`). Avec une marge (70 s), le renvoi passe. Le comportement du serveur est correct ; la limite est notée dans ADR-010 et le runbook ;
+  - journaux du backend : 0 occurrence des codes émis ;
+  - migration : `alembic downgrade 0005` (table supprimée), un compte inséré, `upgrade head` → « 6 comptes, 6 vérifiés » (limite documentée), 0 ligne de code ;
+  - pile démontée par son seul nom de projet (`down -v` sur `gearshare-verif`) ; `gearshare_pgdata` est intact.
+- **Étape 8 :** ADR-010 ; révision marquée de FEATURE-001 § 5 ; `architecture.md`, `backend-donnees.md`, `user-flows/gerer-son-compte.md`, `runbook.md`, `doc/README.md` ; avancement du plan.
+- **Critique unique du diff final par le `reviewer`**, recopiée telle quelle dans `doc/reviews/PR-EVOL-001-review.md` : aucun problème critique, un important (I1), cinq mineurs (m1 à m5). Tous retenus :
+  - I1 : le délai SMTP (10 s par opération) dépassait le délai du frontend (5 s), donc une inscription réussie pouvait s'afficher comme un échec. Délai SMTP ramené à 2 s ; le frontend attend 15 s pour l'inscription et le renvoi.
+  - m2 : des identifiants SMTP sans STARTTLS sont désormais refusés au démarrage.
+  - m3 et m4 : tests renforcés (ancien code accepté après un renvoi en échec ; code connu absent du journal). Ils passent sans changement du code, qui était déjà correct.
+  - m1 et m5 : documentation corrigée (ADR-010, fiche, plan, runbook, `backend-donnees.md`).
+  - Tests au rouge avant correction : `test_delai_smtp_court`, `test_config_smtp_identifiants_sans_starttls_refuses`, et les deux cas de `test_requetes_avec_envoi_ont_un_delai_allonge` (frontend).
+- **Suites finales** (lancées l'une après l'autre) :
+  - frontend : `465 passed` ;
+  - backend : `532 passed, 1 error`. L'erreur est survenue à la mise en place de `test_api_reviews.py::test_deposer_avis_donnees_invalides_422[commentaire_nul]`. C'est le même fichier et la même nature que l'échec intermittent connu (`iat`, horloge WSL2), mais la cause n'a pas été rééditée cette fois. Relancé seul, le test paramétré complet donne `23 passed`.
+- `docker compose config --quiet` : OK. La pile isolée de vérification a été démontée ; aucun volume de travail n'a été touché.
+- **État :** branche `feature/evol-001-verification-email` prête pour la relecture humaine et la PR. Ni push, ni merge, ni `/retex` ; EVOL-002 n'est pas commencée.

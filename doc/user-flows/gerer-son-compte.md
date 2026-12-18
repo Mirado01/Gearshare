@@ -43,12 +43,36 @@ sequenceDiagram
 | # | Action de l'étudiant | Réponse | Ce qui change dans le navigateur |
 |---|---|---|---|
 | 1 | Ouvre « Créer un compte » (lien sous le formulaire de connexion, atteint par « Mon profil » sans session) | 200, formulaire | reçoit `gearshare_csrf` s'il ne l'a pas |
-| 2 | Envoie son e-mail et un mot de passe de 8 à 128 caractères | 303 vers `/connexion?inscrit=1` | — |
-| 3 | Arrive sur la connexion | 200, confirmation fixe | — |
+| 2 | Envoie son e-mail et un mot de passe de 8 à 128 caractères | 303 vers `/verification` (EVOL-001 ; avant : `/connexion?inscrit=1`) | reçoit `gearshare_verif_email` (adresse, `HttpOnly`, 30 min) |
+| 3 | Saisit le code reçu par e-mail (voir « Vérification de l'adresse ») | 303 vers `/connexion?verifie=1`, « Adresse vérifiée : vous pouvez vous connecter. » | `gearshare_verif_email` effacé |
 | 4 | Se connecte | 303 vers `/profil` | reçoit `gearshare_session` (le jeton) et un **nouveau** `gearshare_csrf` |
 | 5 | Voit son profil | 200 : **identifiant et e-mail seulement** | — |
 | 6 | Clique sur « Se déconnecter » | 303 vers `/` | `gearshare_session` effacé ; **nouveau** `gearshare_csrf` |
 | 7 | Revient sur `/profil` | 303 vers `/connexion` | — |
+
+> **Révision EVOL-001 (2026-12-18).** Le diagramme ci-dessus montre le parcours d'origine de FEATURE-001. Depuis EVOL-001, l'inscription mène à la vérification de l'adresse ([ADR-010](../adr/ADR-010-verification-email.md)) : le tableau ci-dessous et la section suivante décrivent le parcours actuel.
+
+## Vérification de l'adresse (EVOL-001)
+
+Vérifié le 2026-12-18 sur une pile isolée `gearshare-verif`, avec Mailpit (journal, EVOL-001, vérification réelle).
+
+| Situation | Réponse du frontend | Réponse de l'API |
+|---|---|---|
+| Après l'inscription | 303 `/verification`, adresse préremplie ; « Saisissez le code de vérification reçu par e-mail… » | 201 ; un e-mail avec un code de 6 chiffres (valable 10 min) |
+| Bon code | 303 `/connexion?verifie=1` | 204 |
+| Code faux | 400, « Code incorrect : vérifiez-le et réessayez. », code saisi non réaffiché | 400, tentative comptée |
+| 5 tentatives fausses, puis toute tentative | 400, « Trop de tentatives : demandez un nouveau code. » | 400 |
+| Code expiré (plus de 10 min) | 400, « Ce code a expiré : demandez un nouveau code. » | 400 |
+| Compte déjà vérifié (ou code réutilisé) | 409, « Cette adresse est déjà vérifiée : vous pouvez vous connecter. » | 409 |
+| Code qui n'a pas 6 chiffres, adresse mal formée | 422, « Le code doit contenir 6 chiffres. » ou « L'adresse e-mail n'est pas valide. » | 422 |
+| « Recevoir un nouveau code » | 303 `/verification?renvoye=1`, « Si un compte non vérifié correspond à cette adresse, un nouveau code a été envoyé. » (même message pour toute adresse) | 202 ; l'ancien code ne vaut plus rien |
+| Renvoi moins de 60 s après le dernier envoi | 429, « Patientez une minute avant de demander un nouveau code. » | 429 + `Retry-After` |
+| Envoi du courriel impossible | 503, « L'envoi du code a échoué : réessayez dans quelques instants. » | 503 (corps propre à l'envoi) |
+| Connexion d'un compte non vérifié (mot de passe juste) | 303 `/verification?non_verifie=1`, adresse préremplie, **aucune session** | 403 |
+| Session d'un compte non vérifié sur n'importe quelle page | session effacée, 303 `/verification?non_verifie=1` | 403 sur toute route protégée |
+| Jeton anti-CSRF absent ou faux | 403, sans appel à l'API | — |
+
+Limites (ADR-010) : force brute répartie dans le temps (5 essais par code, un code par minute) ; le 409 révèle qu'une adresse a un compte vérifié ; un courriel dont l'envoi échoue n'est pas rejoué.
 
 ## Variantes et erreurs
 

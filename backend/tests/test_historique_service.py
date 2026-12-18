@@ -11,7 +11,8 @@ import pytest
 from sqlalchemy import event
 
 from app.repositories import reservations as depot
-from app.services import accounts, items, reservations, reviews
+from app.services import items, reservations, reviews
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 AUJOURD_HUI = date(2030, 6, 15)
 JOUR_DE_CREATION = AUJOURD_HUI - timedelta(days=100)
@@ -24,7 +25,7 @@ def _j(n: int) -> date:
 @pytest.fixture
 def trio(session):
     """Trois étudiants A, B, C. B possède b1 et b2, A possède a1, C possède c1."""
-    comptes = {nom: accounts.inscrire(session, f"{nom}@exemple.org", "Mot-de-passe-42") for nom in "abc"}
+    comptes = {nom: inscrire_verifie(session, f"{nom}@exemple.org", "Mot-de-passe-42") for nom in "abc"}
     objets = {
         "b1": items.publier(session, comptes["b"].id, "Perceuse", "Deux batteries."),
         "b2": items.publier(session, comptes["b"].id, "Tente", "Quatre places."),

@@ -8,6 +8,8 @@
 - La comparaison sans casse est faite par PostgreSQL (lower = lower), comme l'index (plan, T1).
 """
 
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -42,3 +44,18 @@ def par_email(session: Session, email: str) -> User | None:
 
 def par_id(session: Session, identifiant: int) -> User | None:
     return session.get(User, identifiant)
+
+
+# --- EVOL-001 : vérification de l'adresse ---
+
+
+def par_email_pour_maj(session: Session, email: str) -> User | None:
+    """Comme par_email, en VERROUILLANT la ligne du compte jusqu'à la fin de la transaction
+    (SELECT … FOR UPDATE) : vérifications et renvois d'un même compte passent l'un après l'autre."""
+    requete = select(User).where(func.lower(User.email) == func.lower(email)).with_for_update()
+    return session.scalars(requete).one_or_none()
+
+
+def marquer_verifie(session: Session, compte: User, instant: datetime) -> None:
+    compte.email_verified_at = instant
+    session.flush()

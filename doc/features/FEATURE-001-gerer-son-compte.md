@@ -134,6 +134,7 @@
 - Nom affiché ou autre champ de profil que l'e-mail (Q2).
 - Restriction à un domaine d'établissement (Q3).
 - Mot de passe oublié, vérification de l'adresse e-mail (pas d'envoi de courriel dans le projet).
+  - **Révision du 2026-12-18 (EVOL-001, décidée par l'équipe dans le plan des évolutions) :** la vérification de l'adresse par un code envoyé par e-mail est désormais traitée par [EVOL-001](EVOL-001-verification-email.md) ([ADR-010](../adr/ADR-010-verification-email.md)). Conséquences sur cette fiche : après l'inscription, l'étudiant est dirigé vers `/verification` (et non plus vers `/connexion?inscrit=1`, AC-11 de cette fiche) ; un compte non vérifié reçoit 403 à la connexion et sur toute route protégée. Le mot de passe oublié reste hors périmètre. Le texte d'origine ci-dessus est conservé.
 - Rafraîchissement et révocation des jetons, déconnexion de tous les appareils (ADR-005).
 - Rôles (administrateur, modérateur) : aucun rôle global (ADR-001).
 - Consultation du profil d'un autre étudiant.

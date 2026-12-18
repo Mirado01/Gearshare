@@ -277,6 +277,25 @@ Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
 
 **Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
 
+## Vérification de l'adresse e-mail et Mailpit (EVOL-001)
+
+Décision : [ADR-010](adr/ADR-010-verification-email.md). Depuis EVOL-001, un compte doit être vérifié avant de pouvoir se connecter.
+
+- **Lire les codes en développement :** Mailpit capture tous les e-mails envoyés par le backend. Son interface est sur <http://127.0.0.1:8025> (port modifiable par `MAILPIT_PORT`). Aucun e-mail ne sort de la machine.
+- **Parcours :** `/inscription` → `/verification` (adresse préremplie) → saisir le code lu dans Mailpit → `/connexion?verifie=1`. Le code vaut 10 min et 5 essais ; « Recevoir un nouveau code » est possible au plus une fois par minute.
+- **Par l'API :**
+
+```bash
+curl -s -w ' %{http_code}\n' -H 'content-type: application/json' \
+  -d '{"email":"demo@exemple.org","code":"123456"}' 127.0.0.1:8000/email-verifications    # 204, 400 ou 409
+curl -s -w ' %{http_code}\n' -H 'content-type: application/json' \
+  -d '{"email":"demo@exemple.org"}' 127.0.0.1:8000/verification-codes                      # 202 ou 429
+```
+
+- **Configuration (`.env`) :** `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_STARTTLS`, et éventuellement `SMTP_USERNAME`/`SMTP_PASSWORD` (les deux ensemble, et seulement avec `SMTP_STARTTLS=true`). Elle est vérifiée au démarrage par `check_config`. Compose vise Mailpit par défaut (`mailpit:1025`, sans STARTTLS). En production : un vrai serveur, `SMTP_STARTTLS=true`, et des identifiants seulement dans `.env`.
+- **Comptes créés avant EVOL-001 :** la migration 0006 les a marqués vérifiés. Le retour arrière (`alembic downgrade 0005`) perd l'état de vérification ; après une nouvelle migration montante, **tous** les comptes sont vérifiés.
+- **Tests :** aucun e-mail réel n'est envoyé par la suite du backend. `conftest.py` fait échouer tout test qui ouvrirait une vraie connexion SMTP.
+
 ## Matériel : publier, consulter, rechercher, réserver, historique et avis (FEATURE-002 à FEATURE-006)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).
@@ -373,6 +392,11 @@ curl -s -w ' %{http_code}\n' -G -H "Authorization: Bearer $JETON" --data-urlenco
 | Chaque formulaire répond 403 « Requête refusée » | Le cookie `gearshare_csrf` n'est pas renvoyé : `COOKIE_SECURE=true` sur un poste en HTTP, cookies bloqués, ou page restée ouverte avant une connexion ou une déconnexion (jeton renouvelé) | Recharger la page du formulaire. Sur le poste en HTTP, mettre `COOKIE_SECURE=false` dans `.env`, puis `docker compose up -d` |
 | Après une connexion réussie, `/profil` renvoie toujours vers `/connexion` | Cookie de session non renvoyé (`Secure` en HTTP), ou jeton refusé par l'API (expiré, clé `JWT_SECRET` changée, compte supprimé) | Vérifier `COOKIE_SECURE` (voir « Cookies du frontend ») ; se reconnecter |
 | `Configuration invalide : COOKIE_SECURE — booléen attendu (true ou false)` (frontend arrêté, code 1) | Valeur de `COOKIE_SECURE` invalide | Mettre `true` ou `false`, ou retirer la ligne |
+| `Configuration invalide : SMTP_HOST — …` ou `SMTP_FROM — …` (backend arrêté, code 1) | Variable SMTP absente ou invalide (surcharge manuelle, `.env` ancien) | Reprendre le bloc SMTP de `.env.example` (EVOL-001) |
+| La page de vérification affiche « L'envoi du code a échoué » | Serveur SMTP injoignable (Mailpit arrêté, mauvais `SMTP_HOST`) | `docker compose ps mailpit`, `docker compose logs backend` (avertissement sans code), puis `docker compose up -d mailpit` et redemander un code |
+| Aucun e-mail dans Mailpit après l'inscription | Envoi échoué à l'inscription : le compte est créé quand même | Sur `/verification`, « Recevoir un nouveau code » (immédiatement possible après un échec) |
+| Connexion refusée avec redirection vers `/verification` | Compte non vérifié (EVOL-001) | Saisir le code reçu, ou en redemander un |
+| Un renvoi reçoit 429 alors qu'une minute semble écoulée | L'horloge du conteneur a reculé de quelques secondes (constaté sous WSL2) | Attendre la durée de `Retry-After` |
 | L'API répond 503 `{"detail":"Service indisponible"}` alors que la base semble tourner | Le backend n'a pas pu se connecter ou a perdu sa connexion : base en démarrage ou en arrêt, trop de connexions, ou mot de passe ou base changés depuis le démarrage (ces erreurs de configuration donnent aussi 503) | `docker compose logs backend` (ligne `base_indisponible : …`), puis `docker compose logs db` pour la cause côté PostgreSQL. Une requête annulée ou un verrou mortel ne donnent **pas** 503 mais 500 |
 | L'API répond 503 et le journal du backend montre `pool_epuise : …` | Toutes les connexions du pool SQLAlchemy sont occupées (réglages par défaut : 5, plus 10 en dépassement), et aucune ne s'est libérée dans les 30 s d'attente : requêtes lentes ou bloquées, ou trafic trop fort. `/health` répond alors 503 `degraded`, et le healthcheck peut marquer le backend `unhealthy` | `docker compose logs backend` ; côté base, en lecture seule : `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT state, count(*) FROM pg_stat_activity GROUP BY state"'` |
 | La connexion affiche « Une erreur est survenue » (502) | L'API a répondu 500, par exemple un haché de mot de passe illisible en base (donnée corrompue) | `docker compose logs backend` : ligne `hache_illisible : …` (sans le haché) |

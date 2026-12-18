@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db import get_session_factory
 from app.main import app
 from app.security.tokens import create_access_token
-from app.services import accounts
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 CORPS_401 = {"detail": "Authentification requise"}
 
@@ -27,7 +27,7 @@ def _bearer(jeton: str) -> dict:
 def _autre_compte() -> tuple[int, str]:
     session = get_session_factory()()
     try:
-        autre = accounts.inscrire(session, "autre@exemple.org", "Mot-de-passe-autre-42")
+        autre = inscrire_verifie(session, "autre@exemple.org", "Mot-de-passe-autre-42")
         session.commit()
         return autre.id, create_access_token(str(autre.id))
     finally:

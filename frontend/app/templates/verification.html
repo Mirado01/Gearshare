@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titre %}Vérifier mon adresse — GearShare{% endblock %}
+{% block contenu %}
+  <div class="page-centree">
+    <p class="surtitre">Mon compte</p>
+    <h2>Vérifier mon adresse e-mail</h2>
+    <p class="chapo">{{ info }}</p>
+    <div class="panneau">
+      {% if message %}<p role="alert">{{ message }}</p>{% endif %}
+      {# EVOL-001 : aucun pattern, maxlength ni required : l'API seule juge le code (comme AC-13 de FEATURE-004).
+         Le code saisi n'est jamais réaffiché. #}
+      <form method="post" action="/verification">
+        <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+        <p class="champ">
+          <label for="email">Adresse e-mail</label>
+          <input type="text" id="email" name="email" value="{{ email }}" autocomplete="email">
+        </p>
+        <p class="champ">
+          <label for="code">Code reçu par e-mail (6 chiffres)</label>
+          <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code">
+        </p>
+        <p><button type="submit">Vérifier</button></p>
+      </form>
+    </div>
+    <div class="panneau">
+      <h3>Pas de code, ou code expiré ?</h3>
+      <form method="post" action="/verification/renvoi">
+        <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+        <p class="champ">
+          <label for="email-renvoi">Adresse e-mail</label>
+          <input type="text" id="email-renvoi" name="email" value="{{ email }}" autocomplete="email">
+        </p>
+        <p><button type="submit">Recevoir un nouveau code</button></p>
+      </form>
+    </div>
+    <p class="discret">Déjà vérifiée ? <a href="/connexion">Se connecter</a></p>
+  </div>
+{% endblock %}

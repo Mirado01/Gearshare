@@ -26,6 +26,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     email: Mapped[str] = mapped_column(String(EMAIL_LONGUEUR_MAX), nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    # EVOL-001 : NULL = adresse non vérifiée ; un compte non vérifié n'accède à aucune route protégée.
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

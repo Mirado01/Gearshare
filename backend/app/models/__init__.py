@@ -27,5 +27,6 @@ from app.models.user import User  # noqa: E402
 from app.models.item import Item  # noqa: E402
 from app.models.reservation import Reservation  # noqa: E402
 from app.models.review import Review  # noqa: E402
+from app.models.email_verification import EmailVerification  # noqa: E402
 
-__all__ = ["Base", "Item", "Reservation", "Review", "User"]
+__all__ = ["Base", "EmailVerification", "Item", "Reservation", "Review", "User"]

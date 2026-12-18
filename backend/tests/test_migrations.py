@@ -160,3 +160,24 @@ def test_alembic_config_pour_refuse_une_base_qui_n_est_pas_de_test(monkeypatch, 
     # When / Then la configuration Alembic est refusée avant d'être construite
     with pytest.raises(UnsafeTestDatabase):
         alembic_config_pour(url)
+
+
+def test_comptes_existants_marques_verifies_par_la_migration(engine, base_vide):
+    """EVOL-001, AC-15 : 0006 marque vérifiés les comptes déjà présents ; sa descente supprime la table
+    et la colonne sans toucher aux comptes (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    try:
+        # Given la base revenue à 0005 avec un compte existant
+        command.downgrade(config, "0005")
+        assert "email_verifications" not in inspect(engine).get_table_names()
+        assert "email_verified_at" not in {c["name"] for c in inspect(engine).get_columns("users")}
+        with engine.begin() as connexion:
+            connexion.execute(text("INSERT INTO users (email, password_hash) VALUES ('ancien@exemple.org', 'x')"))
+        # When 0006 est appliquée
+        command.upgrade(config, "head")
+    finally:
+        command.upgrade(config, "head")
+    # Then le compte existant est vérifié, et la table des codes existe
+    with engine.connect() as connexion:
+        assert connexion.execute(text("SELECT email_verified_at IS NOT NULL FROM users")).scalar_one() is True
+    assert "email_verifications" in inspect(engine).get_table_names()

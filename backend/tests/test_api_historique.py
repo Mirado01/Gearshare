@@ -17,7 +17,7 @@ from app.db import get_session_factory
 from app.dependencies import get_aujourd_hui
 from app.main import app
 from app.security.tokens import create_access_token
-from app.services import accounts
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 AUJOURD_HUI = date(2030, 6, 15)
 JOUR_DE_CREATION = AUJOURD_HUI - timedelta(days=100)
@@ -47,7 +47,7 @@ def _bearer(jeton: str) -> dict:
 def _etudiant(nom: str) -> dict:
     session = get_session_factory()()
     try:
-        compte = accounts.inscrire(session, f"{nom}@exemple.org", "Mot-de-passe-histo-42")
+        compte = inscrire_verifie(session, f"{nom}@exemple.org", "Mot-de-passe-histo-42")
         session.commit()
         return {"id": compte.id, "email": f"{nom}@exemple.org", "jeton": create_access_token(str(compte.id))}
     finally:

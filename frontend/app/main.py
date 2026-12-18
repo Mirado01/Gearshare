@@ -9,11 +9,11 @@ from pathlib import Path
 
 import httpx2
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.api_client import BackendIndisponible, ReponseInattendue, get_api_client, verifier_api
+from app.api_client import BackendIndisponible, CompteNonVerifie, ReponseInattendue, get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -59,9 +59,21 @@ async def page_erreur_interne(request: Request, exc: ReponseInattendue) -> HTMLR
     return templates.TemplateResponse(request, "erreur_interne.html", {}, status_code=502)
 
 
+@app.exception_handler(CompteNonVerifie)
+async def compte_non_verifie(request: Request, exc: CompteNonVerifie) -> RedirectResponse:
+    """EVOL-001 (AC-20) : la session appartient à un compte dont l'adresse n'est pas vérifiée. Traitement
+    central, pour toutes les pages : la session est effacée, et l'étudiant est envoyé vers la vérification."""
+    from app import session  # import local : même module que les pages
+
+    reponse = RedirectResponse("/verification?non_verifie=1", status_code=303)
+    session.effacer_session(reponse)
+    return reponse
+
+
 # Import en fin de module : pages_comptes utilise `templates`, défini ci-dessus.
-from app import pages_comptes, pages_historique, pages_materiel  # noqa: E402
+from app import pages_comptes, pages_historique, pages_materiel, pages_verification  # noqa: E402
 
 app.include_router(pages_comptes.router)
 app.include_router(pages_materiel.router)
 app.include_router(pages_historique.router)
+app.include_router(pages_verification.router)  # EVOL-001
