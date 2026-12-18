@@ -17,8 +17,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 
 from app.models.review import COMMENTAIRE_LONGUEUR_MAX, NOTE_MAX, NOTE_MIN
 from app.schemas.items import _sans_nul
-from app.schemas.reservations import IdentifiantObjet as IdentifiantReservation
 
+# Entier JSON strict : "5", 5.0 et true sont refusés en 422, pas convertis (AC-5 ; revue de la PR, I1).
+IdentifiantReservation = Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
 Note = Annotated[int, Field(strict=True, ge=NOTE_MIN, le=NOTE_MAX)]
 Commentaire = Annotated[
     str,

@@ -170,6 +170,7 @@ def test_deposer_avis_reservation_absente_404(client, scene):
         {"comment": ""}, {"comment": "   \t\n"}, {"comment": "\u00a0\u3000"}, {"comment": "é" * 1001},
         {"comment": "a\x00b"}, {"comment": 12},
         {"reservation_id": 0}, {"reservation_id": "un"}, {"reservation_id": 2**63}, {"reservation_id": None},
+        {"reservation_id": "RESERVATION_TEXTE"}, {"reservation_id": "RESERVATION_FLOTTANTE"}, {"reservation_id": True},
         {"author_id": 1}, {"borrower_id": 1}, {"item_id": 1},
     ],
     ids=[
@@ -177,11 +178,15 @@ def test_deposer_avis_reservation_absente_404(client, scene):
         "commentaire_vide", "commentaire_espaces", "commentaire_espaces_unicode", "commentaire_trop_long",
         "commentaire_nul", "commentaire_non_texte",
         "reservation_zero", "reservation_texte", "reservation_au_dela_de_bigint", "reservation_null",
+        "reservation_entier_en_texte", "reservation_flottante_entiere", "reservation_booleen",
         "champ_auteur", "champ_emprunteur", "champ_objet",
     ],
 )
 def test_deposer_avis_donnees_invalides_422(client, scene, engine, modification):
     corps = {"reservation_id": scene["termine"], "rating": 4, "comment": "Bien.", **modification}
+    # Identifiant valide écrit autrement qu'en entier JSON (revue de la PR, I1) : refusé, pas converti.
+    corps["reservation_id"] = {"RESERVATION_TEXTE": str(scene["termine"]),
+                               "RESERVATION_FLOTTANTE": float(scene["termine"])}.get(corps["reservation_id"], corps["reservation_id"])
     reponse = _deposer(client, scene["a"], corps)
     assert reponse.status_code == 422
     assert _nombre_d_avis(engine) == 0
