@@ -1,6 +1,6 @@
 # Runbook GearShare
 
-Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001) et des fonctionnalités. **État actuel : FEATURE-001, étape 7** (2026-12-17) : comptes, connexion, profil et déconnexion (voir « Comptes »). Ce qui suit vaut toujours : Les trois conteneurs démarrent et ont chacun un healthcheck. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic. Il expose `GET /health`, qui **interroge la base** (200 si elle répond, 503 sinon) et que surveille un healthcheck Docker. La suite pytest du backend tourne sur une base PostgreSQL de test isolée. Le frontend affiche une page d'accueil qui indique l'état de l'API, ou une page 503 si le backend est indisponible (voir « Frontend »).
+Ce document explique comment installer, démarrer, vérifier et dépanner l'application. Il est mis à jour à chaque étape du socle (PLAN-SOCLE-001) et des fonctionnalités. **État actuel : MVP complet, FEATURE-001 à FEATURE-006** (2026-12-18) : comptes, publication, recherche, réservation, historique et avis ; base à la révision `0005`. Ce qui suit vaut toujours : Les trois conteneurs démarrent et ont chacun un healthcheck. Au démarrage, le backend vérifie sa configuration puis applique les migrations Alembic. Il expose `GET /health`, qui **interroge la base** (200 si elle répond, 503 sinon) et que surveille un healthcheck Docker. La suite pytest du backend tourne sur une base PostgreSQL de test isolée. Le frontend affiche une page d'accueil qui indique l'état de l'API, ou une page 503 si le backend est indisponible (voir « Frontend »).
 
 ## Prérequis
 
@@ -107,7 +107,7 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "sel
 docker compose exec backend python -c "import socket; print(socket.gethostbyname('db'))"   # DNS Compose
 docker port $(docker compose ps -q db)                                # sortie vide : base non publiée
 docker compose logs -f backend                                        # journaux d'un service
-docker compose exec backend alembic current                           # révision appliquée : 0004 (head)
+docker compose exec backend alembic current                           # révision appliquée : 0005 (head)
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -l'            # bases : gearshare et gearshare_test
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'   # tables de l'application
 ```
@@ -221,6 +221,7 @@ docker compose exec backend alembic current
 - **`0002_users` (FEATURE-001) :** crée la table `users` et l'index unique `uq_users_email_lower` (e-mail sans casse). Elle s'applique toute seule au démarrage du backend. **Son `downgrade` (`alembic downgrade 0001`) supprime la table et tous les comptes** : ne jamais le lancer sur la base de l'application sans accord explicite. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`.
 - **`0003_items` (FEATURE-002) :** crée la table `items` (objets à prêter), sa clé étrangère vers `users`, ses contraintes CHECK et l'index `ix_items_owner_id`. Elle s'applique toute seule au prochain démarrage du backend (`docker compose up --build -d`) et ne touche pas aux comptes existants. **Son `downgrade` (`alembic downgrade 0002`) supprime la table et toutes les annonces** : jamais sur la base de l'application sans accord explicite. Il n'est exécuté que sur la base de test (`test_migration_0003_aller_retour`) et sur un clone de vérification.
 - **`0004_reservations` (FEATURE-004) :** crée l'extension `btree_gist` si elle manque (fournie avec PostgreSQL), puis la table `reservations` et sa contrainte d'exclusion contre les chevauchements. Elle s'applique au prochain démarrage du backend et ne touche ni aux comptes ni aux annonces. **Son `downgrade` (`alembic downgrade 0003`) supprime toutes les réservations** (l'extension reste) : jamais sur la base de l'application sans accord explicite.
+- **`0005_reviews` (FEATURE-006) :** crée la table `reviews` (un avis par emprunt, note 1 à 5, commentaire facultatif). Additive : elle s'applique au prochain démarrage du backend sans toucher aux autres tables. **Son `downgrade` (`alembic downgrade 0004`) supprime tous les avis** : jamais sur la base de l'application sans accord explicite ; exécuté seulement sur la base de test (`test_migration_0005_aller_retour`) et sur un clone de vérification.
 - **Propriétaire du fichier généré :** l'UID de `appuser` (1000). Vérifié le 2026-12-16 : il coïncide avec celui de notre poste. Sur un autre poste, un `chown` peut être nécessaire.
 
 ## Frontend : page d'accueil et page 503 (S4)
@@ -276,7 +277,7 @@ Le jeton est un secret : ne le collez ni dans un document ni dans un ticket.
 
 **Limite connue (ADR-005, ADR-007) :** la déconnexion efface le cookie du navigateur, mais **ne révoque pas le jeton**. Un jeton copié avant reste accepté par l'API jusqu'à son expiration (`JWT_EXPIRE_MINUTES`, 30 min par défaut). Constaté le 2026-12-17 sur un clone de vérification.
 
-## Matériel : publier, consulter, rechercher, réserver et historique (FEATURE-002 à FEATURE-005)
+## Matériel : publier, consulter, rechercher, réserver, historique et avis (FEATURE-002 à FEATURE-006)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).
 
@@ -289,6 +290,8 @@ Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md
 | `/materiel/{id}` (périodes réservées, FEATURE-004) | `GET /items/{id}/reservations` |
 | `POST /materiel/{id}/reservations` (FEATURE-004) | `POST /reservations` |
 | `/historique` (Mon historique, FEATURE-005 ; parcours : [user-flows/historique-des-prets.md](user-flows/historique-des-prets.md)) | `GET /users/me/borrowings` puis `GET /users/me/loans` |
+| `POST /historique/emprunts/{id}/avis` (FEATURE-006 ; parcours : [user-flows/laisser-un-avis.md](user-flows/laisser-un-avis.md)) | `POST /reviews` |
+| `/materiel/{id}` (partie « Avis », FEATURE-006) | `GET /items/{id}/reviews` |
 
 **Essayer l'API sans le frontend** (avec le `$JETON` obtenu comme ci-dessus ; l'annonce reste dans la base de l'application) :
 

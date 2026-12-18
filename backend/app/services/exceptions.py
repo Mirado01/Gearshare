@@ -47,3 +47,34 @@ class CreneauIndisponible(Exception):
 
     def __init__(self) -> None:
         super().__init__("créneau indisponible")
+
+
+# --- Avis (FEATURE-006) : traduites par le router en 404, 403 et 409 ---
+
+
+class ReservationIntrouvable(Exception):
+    """La réservation visée par l'avis n'existe pas (AC-6)."""
+
+    def __init__(self) -> None:
+        super().__init__("réservation introuvable")
+
+
+class PasVotreEmprunt(Exception):
+    """Seul l'emprunteur de la réservation peut laisser un avis (AC-2, D1)."""
+
+    def __init__(self) -> None:
+        super().__init__("pas votre emprunt")
+
+
+class EmpruntNonTermine(Exception):
+    """L'emprunt n'est pas terminé : sa date de fin n'est pas passée (AC-3)."""
+
+    def __init__(self) -> None:
+        super().__init__("emprunt non terminé")
+
+
+class AvisDejaDepose(Exception):
+    """Un avis existe déjà pour cet emprunt (AC-4, D4)."""
+
+    def __init__(self) -> None:
+        super().__init__("avis déjà déposé")

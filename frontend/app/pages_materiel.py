@@ -7,6 +7,7 @@ l'API (le frontend ne décode pas le jeton). Aucune règle de saisie ici : l'API
 
 import re
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import httpx2
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -17,6 +18,9 @@ from app.api_client import Refus, get_api_client
 from app.pages_comptes import MESSAGES, _formulaire, _refuse_csrf, _templates, _vers_la_connexion
 
 router = APIRouter()
+
+# Fuseau d'affichage de la date d'un avis (présentation : l'API envoie un instant UTC ; revue du plan F6, m4).
+PARIS = ZoneInfo("Europe/Paris")
 
 # Forme d'un identifiant d'annonce dans l'URL : entier ASCII de 1 à 19 chiffres, sans zéro initial.
 # Ce n'est pas une règle métier mais la forme d'une adresse : toute autre forme donne 404 sans appel.
@@ -144,7 +148,15 @@ def _afficher_annonce(
         return _vers_la_connexion(effacer=True)
     if periodes is Refus.INTROUVABLE:
         return _introuvable(request)
-    contexte = {"materiel": materiel, "periodes": periodes, "message": message, "saisie": saisie or {"debut": "", "fin": ""}}
+    avis = api_client.lire_avis(api, jeton, identifiant)  # FEATURE-006, AC-15 : mêmes chemins d'erreur
+    if avis is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if avis is Refus.INTROUVABLE:
+        return _introuvable(request)
+    contexte = {
+        "materiel": materiel, "periodes": periodes, "message": message, "saisie": saisie or {"debut": "", "fin": ""},
+        "avis": avis, "paris": PARIS,
+    }
     reponse = _formulaire(request, "materiel.html", contexte, statut)
     # Annonce réservée aux étudiants connectés : pas de cache (bouton Précédent après déconnexion ; m9).
     reponse.headers["Cache-Control"] = "no-store"

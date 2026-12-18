@@ -91,9 +91,11 @@ def _lire(client, chemin, etudiant, **params):
     return client.get(chemin, params=params, headers=_bearer(etudiant["jeton"]))
 
 
-def _emprunt(s, cle, objet, titre, debut, fin, statut, proprietaire):
+def _emprunt(s, cle, objet, titre, debut, fin, statut, proprietaire, has_review=False, can_review=False):
+    # FEATURE-006 (AC-8) : indicateurs d'avis, valeurs attendues écrites par le test (revue de la PR, m2).
     return {"id": s[cle], "item_id": s[objet], "item_title": titre, "start_date": _j(debut), "end_date": _j(fin),
-            "status": statut, "owner_email": s[proprietaire]["email"]}
+            "status": statut, "owner_email": s[proprietaire]["email"],
+            "has_review": has_review, "can_review": can_review}
 
 
 def _pret(s, cle, objet, titre, debut, fin, statut, emprunteur):
@@ -112,7 +114,7 @@ def test_mes_emprunts_200_contenu_et_tri(client, scene):
     assert reponse.json() == [
         _emprunt(scene, "r1", "perceuse", "Perceuse", -9, 21, "en_cours", "b"),
         _emprunt(scene, "r3", "tente", "Tente", 2, 3, "a_venir", "b"),
-        _emprunt(scene, "r2", "tente", "Tente", -5, -4, "terminee", "b"),
+        _emprunt(scene, "r2", "tente", "Tente", -5, -4, "terminee", "b", can_review=True),
     ]
     # And l'e-mail montré est celui de l'AUTRE partie (revue du plan, m2)
     assert all(e["owner_email"] != scene["a"]["email"] for e in reponse.json())
@@ -173,7 +175,8 @@ def test_parametre_utilisateur_ignore(client, scene):
 def test_aucun_champ_interne(client, scene):
     # When A lit ses deux listes ; Then seuls les champs prévus, aucun champ interne
     attendus = {
-        "/users/me/borrowings": {"id", "item_id", "item_title", "start_date", "end_date", "status", "owner_email"},
+        "/users/me/borrowings": {"id", "item_id", "item_title", "start_date", "end_date", "status", "owner_email",
+                                 "has_review", "can_review"},
         "/users/me/loans": {"id", "item_id", "item_title", "start_date", "end_date", "status", "borrower_email"},
     }
     for chemin, champs in attendus.items():
@@ -228,3 +231,27 @@ def test_historique_base_indisponible_503(base_injoignable, caplog, chemin):
     with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app) as client:
         reponse = client.get(chemin, headers=_bearer(create_access_token("1")))
     assert (reponse.status_code, reponse.json()) == (503, {"detail": "Service indisponible"})
+
+
+# --- FEATURE-006 : indicateurs d'avis (AC-8) ---
+
+
+def test_emprunts_indicateurs_d_avis(client, scene):
+    # Given r2 (terminé) sans avis : avis possible
+    corps = {e["id"]: (e["has_review"], e["can_review"]) for e in _lire(client, "/users/me/borrowings", scene["a"]).json()}
+    assert corps == {scene["r1"]: (False, False), scene["r3"]: (False, False), scene["r2"]: (False, True)}
+    # When A dépose un avis sur r2 ; Then « déposé », plus possible
+    assert client.post("/reviews", json={"reservation_id": scene["r2"], "rating": 4},
+                       headers=_bearer(scene["a"]["jeton"])).status_code == 201
+    corps = {e["id"]: (e["has_review"], e["can_review"]) for e in _lire(client, "/users/me/borrowings", scene["a"]).json()}
+    assert corps[scene["r2"]] == (True, False)
+
+
+def test_prets_inchanges(client, scene):
+    # Given un avis déposé sur r2 ; When B lit ses prêts ; Then exactement les champs de FEATURE-005 (revue du plan, m2)
+    depot = client.post("/reviews", json={"reservation_id": scene["r2"], "rating": 4}, headers=_bearer(scene["a"]["jeton"]))
+    assert depot.status_code == 201  # le « Given » est réel (revue de la PR, m3)
+    corps = _lire(client, "/users/me/loans", scene["b"]).json()
+    assert corps and all(
+        set(p) == {"id", "item_id", "item_title", "start_date", "end_date", "status", "borrower_email"} for p in corps
+    )

@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import event
 
 from app.repositories import reservations as depot
-from app.services import accounts, items, reservations
+from app.services import accounts, items, reservations, reviews
 
 AUJOURD_HUI = date(2030, 6, 15)
 JOUR_DE_CREATION = AUJOURD_HUI - timedelta(days=100)
@@ -110,6 +110,9 @@ def test_une_seule_requete_par_liste(session, engine, trio):
     _reserver(session, comptes["a"], objets["b1"], 1, 2)
     _reserver(session, comptes["a"], objets["c1"], 1, 2)
     _reserver(session, comptes["c"], objets["b2"], 1, 2)
+    # And un emprunt terminé de A avec avis (FEATURE-006, AC-8 : la jointure des avis ne coûte aucune requête)
+    reviews.deposer(session, comptes["a"], _reserver(session, comptes["a"], objets["b2"], -3, -2), 5, None, AUJOURD_HUI)
+    session.commit()
     session.expire_all()  # aucun objet en mémoire : un chargement paresseux serait une requête de plus
     requetes = []
 
@@ -119,11 +122,13 @@ def test_une_seule_requete_par_liste(session, engine, trio):
     event.listen(engine, "before_cursor_execute", compter)
     try:
         # When on lit chaque liste en accédant à tous les champs (revue du plan, I2)
-        for lire, compte in ((depot.emprunts_de, comptes["a"]), (depot.prets_de, comptes["b"])):
+        for lire, compte, nombre in ((depot.emprunts_de, comptes["a"], 3), (depot.prets_de, comptes["b"], 3)):
             requetes.clear()
             lignes = lire(session, compte)
-            assert len(lignes) == 2
+            assert len(lignes) == nombre
             assert all(ligne.item_title and ligne.autre_email for ligne in lignes)
+            if lire is depot.emprunts_de:
+                assert sorted(ligne.avis_depose for ligne in lignes) == [False, False, True]
             # Then une seule requête SQL, quel que soit le nombre d'objets et d'autres parties (AC-8)
             assert len(requetes) == 1
     finally:
@@ -135,3 +140,26 @@ def test_historiques_vides(session, trio):
     comptes, _ = trio
     assert reservations.emprunts(session, comptes["c"], AUJOURD_HUI) == []
     assert reservations.prets(session, comptes["c"], AUJOURD_HUI) == []
+
+
+# --- FEATURE-006 : indicateurs d'avis des emprunts (étape 2b ; AC-8) ---
+
+
+def test_indicateurs_d_avis_des_emprunts(session, trio):
+    # Given trois emprunts de A : terminé sans avis, terminé avec avis, en cours ; et un prêt de A à C
+    comptes, objets = trio
+    sans_avis = _reserver(session, comptes["a"], objets["b1"], -5, -4)
+    avec_avis = _reserver(session, comptes["a"], objets["b2"], -5, -4)
+    en_cours = _reserver(session, comptes["a"], objets["c1"], -1, 0)
+    _reserver(session, comptes["c"], objets["a1"], -5, -4)
+    reviews.deposer(session, comptes["a"], avec_avis, 4, None, AUJOURD_HUI)
+    session.commit()
+
+    # When on lit les emprunts de A
+    emprunts = {e.id: (e.has_review, e.can_review) for e in reservations.emprunts(session, comptes["a"], AUJOURD_HUI)}
+
+    # Then : avis possible seulement pour l'emprunt terminé sans avis ; « déposé » pour celui qui en a un
+    assert emprunts == {sans_avis: (False, True), avec_avis: (True, False), en_cours: (False, False)}
+    # And les prêts ne portent pas ces indicateurs (revue du plan, m2)
+    pret = reservations.prets(session, comptes["a"], AUJOURD_HUI)[0]
+    assert not hasattr(pret, "has_review") and not hasattr(pret, "can_review")

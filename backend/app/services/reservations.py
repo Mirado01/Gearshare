@@ -78,14 +78,27 @@ class EntreeHistorique:
     statut: Statut
 
 
-def _historique(lignes: list[depot.LigneHistorique], jour: date) -> list[EntreeHistorique]:
+@dataclass(frozen=True)
+class EntreeEmprunt(EntreeHistorique):
+    """Emprunt avec ses indicateurs d'avis (FEATURE-006, AC-8) : un avis est possible si l'emprunt est
+    terminé et sans avis. Les prêts restent des EntreeHistorique (revue du plan, m2)."""
+
+    has_review: bool
+    can_review: bool
+
+
+def _entree(l: depot.LigneHistorique, jour: date) -> EntreeHistorique:
+    s = statut(l.start_date, l.end_date, jour)
+    champs = (l.id, l.item_id, l.item_title, l.start_date, l.end_date, l.autre_email, s)
+    if isinstance(l, depot.LigneEmprunt):
+        return EntreeEmprunt(*champs, has_review=l.avis_depose, can_review=s == "terminee" and not l.avis_depose)
+    return EntreeHistorique(*champs)
+
+
+def _historique(lignes: list[depot.LigneHistorique], jour: date) -> list:
     """Ordre D5 : en cours, puis à venir (du plus proche), puis terminées (du plus récent) ;
     à début égal, id décroissant (revue du plan, I1)."""
-    entrees = [
-        EntreeHistorique(l.id, l.item_id, l.item_title, l.start_date, l.end_date, l.autre_email,
-                         statut(l.start_date, l.end_date, jour))
-        for l in lignes
-    ]
+    entrees = [_entree(l, jour) for l in lignes]
 
     def cle(e: EntreeHistorique) -> tuple[int, int, int]:
         debut = e.start_date.toordinal()
@@ -94,8 +107,8 @@ def _historique(lignes: list[depot.LigneHistorique], jour: date) -> list[EntreeH
     return sorted(entrees, key=cle)
 
 
-def emprunts(session: SessionBD, compte_id: int, jour: date) -> list[EntreeHistorique]:
-    """Emprunts du compte (AC-1), avec l'e-mail du propriétaire (D3)."""
+def emprunts(session: SessionBD, compte_id: int, jour: date) -> list[EntreeEmprunt]:
+    """Emprunts du compte (AC-1), avec l'e-mail du propriétaire (D3) et les indicateurs d'avis (F6)."""
     return _historique(depot.emprunts_de(session, compte_id), jour)
 
 

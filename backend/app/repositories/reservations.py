@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models.item import Item
 from app.models.reservation import CONTRAINTE_CRENEAU, Reservation
+from app.models.review import Review
 from app.models.user import User
 from app.repositories.exceptions import CreneauDejaPris
 
@@ -35,6 +36,11 @@ def creer(session: Session, item_id: int, emprunteur_id: int, debut: date, fin: 
             raise CreneauDejaPris() from erreur
         raise
     return reservation
+
+
+def par_id(session: Session, identifiant: int) -> Reservation | None:
+    """La réservation, ou None (FEATURE-006 : avis)."""
+    return session.get(Reservation, identifiant)
 
 
 def periodes_non_terminees(session: Session, item_id: int, jour: date) -> list[Reservation]:
@@ -62,9 +68,16 @@ class LigneHistorique:
     autre_email: str
 
 
-def _lignes(session: Session, requete) -> list[LigneHistorique]:
+@dataclass(frozen=True)
+class LigneEmprunt(LigneHistorique):
+    """Ligne d'emprunt, avec la présence d'un avis (FEATURE-006, AC-8). Les prêts n'en ont pas (m2)."""
+
+    avis_depose: bool
+
+
+def _lignes(session: Session, requete, type_ligne=LigneHistorique) -> list:
     requete = requete.order_by(Reservation.start_date.desc(), Reservation.id.desc())
-    return [LigneHistorique(*ligne) for ligne in session.execute(requete)]
+    return [type_ligne(*ligne) for ligne in session.execute(requete)]
 
 
 def _colonnes(autre):
@@ -73,11 +86,17 @@ def _colonnes(autre):
     ).join(Item, Item.id == Reservation.item_id)
 
 
-def emprunts_de(session: Session, compte_id: int) -> list[LigneHistorique]:
-    """Réservations faites PAR le compte, avec l'e-mail du propriétaire de l'objet."""
+def emprunts_de(session: Session, compte_id: int) -> list[LigneEmprunt]:
+    """Réservations faites PAR le compte, avec l'e-mail du propriétaire de l'objet et la présence d'un
+    avis : jointure EXTERNE sur reviews (au plus une ligne par réservation, UNIQUE), toujours une requête."""
     proprietaire = aliased(User)
-    requete = _colonnes(proprietaire).join(proprietaire, proprietaire.id == Item.owner_id)
-    return _lignes(session, requete.where(Reservation.borrower_id == compte_id))
+    requete = (
+        _colonnes(proprietaire)
+        .add_columns(Review.id.is_not(None))
+        .join(proprietaire, proprietaire.id == Item.owner_id)
+        .outerjoin(Review, Review.reservation_id == Reservation.id)
+    )
+    return _lignes(session, requete.where(Reservation.borrower_id == compte_id), LigneEmprunt)
 
 
 def prets_de(session: Session, compte_id: int) -> list[LigneHistorique]:
