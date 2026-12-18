@@ -20,9 +20,10 @@ def _inserer(engine, email, hache=HACHE):
 def test_colonnes_users_non_nulles(engine):
     # Given / When la table users inspectée
     colonnes = {c["name"]: c for c in inspect(engine).get_columns("users")}
-    # Then ses quatre colonnes existent et sont toutes NOT NULL (AC-15)
-    assert set(colonnes) == {"id", "email", "password_hash", "created_at"}
-    assert all(c["nullable"] is False for c in colonnes.values())
+    # Then ses quatre colonnes d'origine existent et sont NOT NULL (AC-15) ; EVOL-001 ajoute
+    # email_verified_at, seule colonne nullable (NULL = adresse non vérifiée)
+    assert set(colonnes) == {"id", "email", "password_hash", "created_at", "email_verified_at"}
+    assert [n for n, c in colonnes.items() if c["nullable"]] == ["email_verified_at"]
 
 
 def test_email_unique_sans_casse_en_base(engine, base_vide):
