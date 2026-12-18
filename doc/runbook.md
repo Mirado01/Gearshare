@@ -292,7 +292,7 @@ curl -s -w ' %{http_code}\n' -H 'content-type: application/json' \
   -d '{"email":"demo@exemple.org"}' 127.0.0.1:8000/verification-codes                      # 202 ou 429
 ```
 
-- **Configuration (`.env`) :** `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_STARTTLS`, et éventuellement `SMTP_USERNAME`/`SMTP_PASSWORD` (les deux ensemble). Elle est vérifiée au démarrage par `check_config`. Compose vise Mailpit par défaut (`mailpit:1025`, sans STARTTLS). En production : un vrai serveur, `SMTP_STARTTLS=true`, et des identifiants seulement dans `.env`.
+- **Configuration (`.env`) :** `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_STARTTLS`, et éventuellement `SMTP_USERNAME`/`SMTP_PASSWORD` (les deux ensemble, et seulement avec `SMTP_STARTTLS=true`). Elle est vérifiée au démarrage par `check_config`. Compose vise Mailpit par défaut (`mailpit:1025`, sans STARTTLS). En production : un vrai serveur, `SMTP_STARTTLS=true`, et des identifiants seulement dans `.env`.
 - **Comptes créés avant EVOL-001 :** la migration 0006 les a marqués vérifiés. Le retour arrière (`alembic downgrade 0005`) perd l'état de vérification ; après une nouvelle migration montante, **tous** les comptes sont vérifiés.
 - **Tests :** aucun e-mail réel n'est envoyé par la suite du backend. `conftest.py` fait échouer tout test qui ouvrirait une vraie connexion SMTP.
 

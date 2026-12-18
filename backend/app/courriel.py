@@ -15,7 +15,9 @@ from email.message import EmailMessage
 from app.config import get_settings
 
 # Délai de connexion et d'échange avec le serveur SMTP : au-delà, l'envoi est considéré comme impossible.
-DELAI_SMTP_S = 10
+# Il s'applique à CHAQUE opération (connexion, EHLO, STARTTLS, login, DATA, QUIT) : 6 × 2 s au pire, sous
+# le délai de 15 s que le frontend accorde aux requêtes qui envoient un e-mail (revue de la PR, I1).
+DELAI_SMTP_S = 2
 VALIDITE_MINUTES = 10
 SUJET = "Votre code de vérification GearShare"
 

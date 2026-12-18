@@ -2527,3 +2527,14 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - migration : `alembic downgrade 0005` (table supprimée), un compte inséré, `upgrade head` → « 6 comptes, 6 vérifiés » (limite documentée), 0 ligne de code ;
   - pile démontée par son seul nom de projet (`down -v` sur `gearshare-verif`) ; `gearshare_pgdata` est intact.
 - **Étape 8 :** ADR-010 ; révision marquée de FEATURE-001 § 5 ; `architecture.md`, `backend-donnees.md`, `user-flows/gerer-son-compte.md`, `runbook.md`, `doc/README.md` ; avancement du plan.
+- **Critique unique du diff final par le `reviewer`**, recopiée telle quelle dans `doc/reviews/PR-EVOL-001-review.md` : aucun problème critique, un important (I1), cinq mineurs (m1 à m5). Tous retenus :
+  - I1 : le délai SMTP (10 s par opération) dépassait le délai du frontend (5 s), donc une inscription réussie pouvait s'afficher comme un échec. Délai SMTP ramené à 2 s ; le frontend attend 15 s pour l'inscription et le renvoi.
+  - m2 : des identifiants SMTP sans STARTTLS sont désormais refusés au démarrage.
+  - m3 et m4 : tests renforcés (ancien code accepté après un renvoi en échec ; code connu absent du journal). Ils passent sans changement du code, qui était déjà correct.
+  - m1 et m5 : documentation corrigée (ADR-010, fiche, plan, runbook, `backend-donnees.md`).
+  - Tests au rouge avant correction : `test_delai_smtp_court`, `test_config_smtp_identifiants_sans_starttls_refuses`, et les deux cas de `test_requetes_avec_envoi_ont_un_delai_allonge` (frontend).
+- **Suites finales** (lancées l'une après l'autre) :
+  - frontend : `465 passed` ;
+  - backend : `532 passed, 1 error`. L'erreur est survenue à la mise en place de `test_api_reviews.py::test_deposer_avis_donnees_invalides_422[commentaire_nul]`. C'est le même fichier et la même nature que l'échec intermittent connu (`iat`, horloge WSL2), mais la cause n'a pas été rééditée cette fois. Relancé seul, le test paramétré complet donne `23 passed`.
+- `docker compose config --quiet` : OK. La pile isolée de vérification a été démontée ; aucun volume de travail n'a été touché.
+- **État :** branche `feature/evol-001-verification-email` prête pour la relecture humaine et la PR. Ni push, ni merge, ni `/retex` ; EVOL-002 n'est pas commencée.

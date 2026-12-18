@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     def identifiants_smtp_ensemble(self) -> "Settings":
         if (self.smtp_username is None) != (self.smtp_password is None):
             raise ValueError("SMTP_USERNAME et SMTP_PASSWORD vont ensemble (les deux ou aucun)")
+        # Revue de la PR EVOL-001 (m2) : des identifiants sans STARTTLS partiraient en clair.
+        if self.smtp_username is not None and not self.smtp_starttls:
+            raise ValueError("SMTP_USERNAME et SMTP_PASSWORD exigent SMTP_STARTTLS=true")
         return self
 
     @field_validator("database_url")

@@ -44,7 +44,7 @@ Jusqu'ici, n'importe qui pouvait créer un compte avec une adresse qui n'est pas
 
 - `POST /email-verifications` → **204** si la vérification réussit, **400** pour un code incorrect, expiré ou après trop de tentatives, **409** si le compte est déjà vérifié, **422** pour une donnée mal formée.
   - Une adresse inconnue reçoit le même 400 qu'un code faux.
-- `POST /verification-codes` → **202** avec un corps identique pour toute adresse (aucune énumération des comptes), **429** + `Retry-After` pour un renvoi trop rapide, **503** si l'envoi SMTP échoue.
+- `POST /verification-codes` → **202** avec un corps identique pour toute adresse. Les 429 et 503, et le temps de réponse (argon2 puis SMTP), révèlent toutefois qu'un compte non vérifié existe (fiche, R3 ; correction après la revue de la PR, m5) ; **429** + `Retry-After` pour un renvoi trop rapide, **503** si l'envoi SMTP échoue.
 
 ## Décision
 
@@ -66,6 +66,9 @@ Options 1a, 2a, 3 et 4a ; statuts du § 5. Points d'implémentation qui comptent
 
 - **R3 — Force brute répartie dans le temps.** Un attaquant peut faire 5 essais par code et redemander un code toutes les 60 s, soit environ 7 200 essais par jour sur 10⁶ combinaisons (≈ 0,7 % de chances par jour, en cumulé). Une limitation par adresse IP ou un plafond quotidien de renvois réduirait ce risque : il n'est pas prévu dans cette version (fiche, R3).
 - **R4 — Énumération par le 409.** `POST /email-verifications` répond 409 pour un compte vérifié, et 400 pour une adresse inconnue : on peut donc savoir qu'une adresse a un compte vérifié. `POST /users` le révèle déjà (409, FEATURE-001). Répondre 400 partout est un choix possible pour l'équipe (fiche, § 9).
+- **Délais.** Le backend abandonne une opération SMTP après 2 s ; le frontend attend 15 s pour l'inscription et le renvoi, et 5 s pour le reste (revue de la PR, I1). La connexion à la base (et, au renvoi, le verrou sur le compte) reste tenue pendant l'échange SMTP, une douzaine de secondes au pire : un serveur SMTP muet sous forte charge peut épuiser le pool (503). C'est une contrepartie de A1.
+- **Code envoyé avant la validation de la transaction** (revue de la PR, m1). Si la validation échoue après l'envoi, ou si le serveur répond mal au `QUIT` après avoir accepté le message, l'étudiant reçoit un code qui n'est pas enregistré. C'est rare, et un renvoi suffit pour s'en sortir.
+- **Identifiants SMTP sans STARTTLS refusés** au démarrage (revue de la PR, m2) : le mot de passe SMTP ne part jamais en clair. Mailpit, sans identifiants, fonctionne sans STARTTLS.
 - **Courriel perdu.** Sans outbox, un échec SMTP n'est pas rejoué : l'utilisateur doit redemander un code. C'est la contrepartie assumée de A1.
 - **Retour arrière de 0006.** Il perd l'état de vérification. Après une nouvelle migration montante, **tous** les comptes sont marqués vérifiés, y compris ceux qui ne l'étaient pas (constaté le 2026-12-18 sur la pile isolée : « 6 comptes, 6 vérifiés »).
 - **Horloge du conteneur sous WSL2.** Pendant la vérification réelle, l'horloge a reculé d'environ 2 s : un renvoi lancé après `sleep 61` a encore reçu 429 avec `Retry-After: 1`. Le comportement est correct (horloge du serveur). La même dérive explique l'échec intermittent `ImmatureSignatureError (iat)` de PyJWT, antérieur à EVOL-001 et reproduit sur `main` (voir le journal). Une tolérance (`leeway`) sur `iat` le corrigerait : c'est à décider par l'équipe, hors périmètre ici.

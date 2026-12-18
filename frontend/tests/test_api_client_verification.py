@@ -134,3 +134,27 @@ def test_gestionnaire_redirige_et_efface_la_session(backend_simule):
     assert (reponse.status_code, reponse.headers["location"]) == (303, "/verification?non_verifie=1")
     [efface] = set_cookies(reponse, "gearshare_session")
     assert "max-age=0" in efface.lower()
+
+
+# --- Délai des requêtes qui envoient un e-mail (revue de la PR EVOL-001, I1) ---
+
+
+@pytest.mark.parametrize(
+    ("appel", "statut"),
+    [(lambda api: api_client.inscrire(api, EMAIL, "Mot-de-passe-42"), 201),
+     (lambda api: api_client.renvoyer_code(api, EMAIL), 202)],
+    ids=["inscription", "renvoi"],
+)
+def test_requetes_avec_envoi_ont_un_delai_allonge(api, backend_simule, appel, statut):
+    # Given l'API qui envoie un e-mail pendant la requête (délai SMTP du backend : 2 s par opération)
+    backend_simule.repondre(_reponse(statut, {"id": 1, "email": EMAIL}))
+    appel(api)
+    # Then le frontend attend jusqu'à DELAI_ENVOI_SECONDES, sans abandonner une inscription réussie
+    delais = backend_simule.requetes[-1].extensions["timeout"]
+    assert delais["read"] == api_client.DELAI_ENVOI_SECONDES == 15
+
+
+def test_autres_requetes_gardent_le_delai_court(api, backend_simule):
+    backend_simule.repondre(_reponse(204))
+    api_client.verifier_email(api, EMAIL, "123456")
+    assert backend_simule.requetes[-1].extensions["timeout"]["read"] == api_client.DELAI_SECONDES

@@ -201,6 +201,23 @@ def test_renvoi_echec_smtp_503_ancien_code_valable_et_nouvel_essai_permis(client
     assert len(courriels) == 2
 
 
+
+def test_renvoi_echec_smtp_ancien_code_toujours_accepte(client, courriels, monkeypatch):
+    # Given un code reçu, puis un renvoi dont l'envoi échoue (503) (revue de la PR EVOL-001, m3)
+    from app import courriel
+    from app.courriel import EnvoiImpossible
+
+    code = _inscrire(client, courriels)
+
+    def panne(destinataire, code_envoye):
+        raise EnvoiImpossible()
+
+    monkeypatch.setattr(courriel, "envoyer_code", panne)
+    _a(60)
+    assert _renvoyer(client).status_code == 503
+    # When l'ancien code est saisi ; Then il est accepté (AC-10 : le code en cours reste valable)
+    assert _verifier(client, code).status_code == 204
+
 # --- AC-11, AC-12 : connexion et routes protégées ---
 
 

@@ -276,6 +276,6 @@
   - le renvoi révèle qu'un compte est **non vérifié** (429 ou 503).
 - **R4 — Course sur les tentatives ou le renvoi.** Verrou sur le compte (T2) et CHECK en base.
 - **R4 bis — Force brute dans la durée (limite connue)** [revue, I4] : avec 5 essais par code et un code par minute, un attaquant qui a inscrit l'adresse d'un tiers dispose d'environ 7 200 essais par jour. Cela fait environ 0,7 % de réussite par jour et environ 19 % en 30 jours, pendant que le tiers reçoit un e-mail par minute. La limitation globale (par adresse ou par IP) est au backlog.
-- **R5 — SMTP lent ou absent.** Délai de 10 s ; inscription maintenue, renvoi en 503.
+- **R5 — SMTP lent ou absent.** Délai de 2 s par opération (10 s dans la première version, corrigé après la revue de la PR, I1) ; frontend à 15 s pour l'inscription et le renvoi ; inscription maintenue, renvoi en 503.
 - **R6 — `.env` des postes sans `SMTP_*`.** Les valeurs par défaut de Compose visent Mailpit.
 - **R7 — Frontend : un 403 « non vérifié » lu comme une autre cause.** Il est reconnu en premier, dans `_envoyer`, par égalité exacte du corps (ADR-009).

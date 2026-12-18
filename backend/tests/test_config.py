@@ -322,3 +322,14 @@ def test_config_smtp_identifiants_vides_valent_absents(monkeypatch):
     monkeypatch.setenv("SMTP_PASSWORD", "")
     reglages = Settings()
     assert (reglages.smtp_username, reglages.smtp_password) == (None, None)
+
+
+def test_config_smtp_identifiants_sans_starttls_refuses(monkeypatch):
+    # Given des identifiants SMTP avec STARTTLS désactivé (revue de la PR EVOL-001, m2)
+    monkeypatch.setenv("SMTP_STARTTLS", "false")
+    monkeypatch.setenv("SMTP_USERNAME", "gearshare")
+    monkeypatch.setenv("SMTP_PASSWORD", "temoin-secret-smtp")
+    # When la configuration est lue ; Then refus : le mot de passe SMTP partirait en clair
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert "temoin-secret-smtp" not in str(erreur.value)

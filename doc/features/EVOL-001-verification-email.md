@@ -125,7 +125,7 @@
   - `accounts.inscrire` démarre la vérification ;
   - `accounts.authentifier` refuse un compte non vérifié, avec une exception métier ;
   - « maintenant » est passé en paramètre (dépendance `Maintenant` que les tests fixent, comme `Aujourdhui`).
-- **E-mail :** module `app/courriel.py` (infrastructure), avec `smtplib` de la bibliothèque standard, **aucune dépendance**. Délai de 10 s. Les exceptions SMTP et réseau deviennent `EnvoiImpossible`. Le module est remplacé par un faux dans les tests (aucun envoi réel).
+- **E-mail :** module `app/courriel.py` (infrastructure), avec `smtplib` de la bibliothèque standard, **aucune dépendance**. Délai de 2 s par opération SMTP (10 s à l'origine, réduit après la revue de la PR, I1). Les exceptions SMTP et réseau deviennent `EnvoiImpossible`. Le module est remplacé par un faux dans les tests (aucun envoi réel).
 - **API :**
   - `POST /email-verifications` (204, 400, 409, 422) et `POST /verification-codes` (202, 429, 503, 422) ;
   - `get_current_user` refuse le non vérifié en 403 ;
@@ -139,7 +139,7 @@
 - **Tests existants :** environ 35 créations de compte dans les tests du backend utilisent `accounts.inscrire` puis un jeton. Un utilitaire de test `inscrire_verifie` est ajouté, et ces appels l'utilisent ; seuls les tests propres à l'inscription gardent `inscrire`. Un faux expéditeur est installé pour **tous** les tests (fixture autouse), pour qu'aucun test ne tente un vrai envoi.
 - **Risques :**
   - **R1 :** régression générale si un appel existant crée un compte non vérifié. Couvert : les suites complètes passent.
-  - **R2 :** fuite du code dans un journal. Couvert : test avec `caplog` sur l'inscription, la vérification et l'échec SMTP.
+  - **R2 :** fuite du code dans un journal. Couvert : test `caplog` sur l'échec SMTP à l'inscription, avec un code connu (seul chemin qui journalise), et `grep` des journaux du backend lors de la vérification réelle (correction après la revue de la PR, m5).
   - **R3 — Énumération des adresses (limite connue)** [revue, I4] : l'inscription révèle déjà les adresses (FEATURE-001 I6). En plus :
     - la vérification révèle qu'un compte est **vérifié** (409, AC-6) ;
     - le renvoi révèle qu'un compte est **non vérifié** (429 ou 503).
@@ -148,7 +148,7 @@
     - 5 essais par code et un code par minute au plus, soit environ 7 200 essais par jour sur l'adresse d'un tiers qu'un attaquant aurait inscrite ;
     - cela fait environ 0,7 % de réussite par jour et environ 19 % en 30 jours, pendant que le tiers reçoit un e-mail par minute ;
     - la limitation globale (par adresse ou par IP) est au backlog.
-  - **R5 :** SMTP lent. Délai de 10 s, puis échec traité (AC-10).
+  - **R5 :** SMTP lent. Délai de 2 s par opération SMTP dans le backend ; le frontend attend jusqu'à 15 s pour l'inscription et le renvoi, pour ne pas afficher comme un échec une requête qui réussit (revue de la PR, I1) ; puis échec traité (AC-10).
   - **R6 :** `.env` existant sans `SMTP_*`. Les valeurs par défaut de Compose visent Mailpit, donc le démarrage reste possible.
 - **Taille : L.**
   - Migration avec reprise des données.

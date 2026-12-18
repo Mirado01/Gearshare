@@ -106,3 +106,10 @@ def test_envoi_impossible_ne_contient_pas_le_code(smtp):
     with pytest.raises(EnvoiImpossible) as leve:
         courriel.envoyer_code("etudiant@exemple.org", CODE)
     assert CODE not in str(leve.value) and leve.value.__cause__ is None
+
+
+def test_delai_smtp_court():
+    # Given le délai du frontend pour une requête qui envoie un e-mail (15 s, DELAI_ENVOI_SECONDES)
+    # Then le délai SMTP, appliqué à CHACUNE des 6 opérations au plus (connexion, EHLO, STARTTLS,
+    # login, DATA, QUIT), laisse une marge pour le hachage argon2 (revue de la PR EVOL-001, I1)
+    assert courriel.DELAI_SMTP_S * 6 <= 12

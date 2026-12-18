@@ -22,6 +22,10 @@ journal = logging.getLogger("gearshare.frontend.api")
 
 # S4-D4 Q1 : délai d'attente de 5 secondes (par phase : connexion, lecture, écriture, pool).
 DELAI_SECONDES = 5
+# EVOL-001 (revue de la PR, I1) : les requêtes pendant lesquelles l'API envoie un e-mail (inscription,
+# renvoi du code) attendent plus longtemps : délai SMTP du backend 2 s par opération, 6 opérations au
+# plus, plus le hachage argon2. Sinon une inscription réussie s'afficherait comme un échec.
+DELAI_ENVOI_SECONDES = 15
 
 
 def get_transport() -> httpx2.BaseTransport | None:
@@ -229,7 +233,9 @@ def _corps_json(reponse: httpx2.Response) -> dict:
 
 def inscrire(client: httpx2.Client, email: str, mot_de_passe: str) -> Refus | DonneesInvalides | None:
     """POST /users. None si le compte est créé (201) ; sinon le refus prévu (409, ou 422 détaillé)."""
-    reponse = _envoyer(client, "POST", "/users", json={"email": email, "password": mot_de_passe})
+    reponse = _envoyer(
+        client, "POST", "/users", json={"email": email, "password": mot_de_passe}, timeout=DELAI_ENVOI_SECONDES
+    )
     if reponse.status_code == 201:
         return None
     if reponse.status_code == 409:
@@ -646,7 +652,8 @@ def verifier_email(client: httpx2.Client, email: str, code: str) -> Refus | Donn
 def renvoyer_code(client: httpx2.Client, email: str) -> Refus | DonneesInvalides | None:
     """POST /verification-codes. None si la demande est acceptée (202, même réponse pour toute adresse)."""
     reponse = _envoyer(
-        client, "POST", "/verification-codes", corps_503_accepte=CORPS_ENVOI_IMPOSSIBLE, json={"email": email}
+        client, "POST", "/verification-codes", corps_503_accepte=CORPS_ENVOI_IMPOSSIBLE, json={"email": email},
+        timeout=DELAI_ENVOI_SECONDES,
     )
     if reponse.status_code == 202:
         return None

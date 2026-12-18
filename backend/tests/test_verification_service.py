@@ -196,6 +196,7 @@ def _envoi_en_panne(monkeypatch):
 
 def test_echec_smtp_a_l_inscription_compte_cree_et_journal_sans_code(session, monkeypatch, caplog):
     _envoi_en_panne(monkeypatch)
+    monkeypatch.setattr(verification, "_nouveau_code", lambda: "424242")  # code connu (revue PR, m4)
     with caplog.at_level(logging.DEBUG):
         compte = accounts.inscrire(session, EMAIL, MDP, maintenant=T0)
     session.commit()
@@ -204,7 +205,7 @@ def test_echec_smtp_a_l_inscription_compte_cree_et_journal_sans_code(session, mo
     assert _ligne(session, compte) is None
     journal = caplog.text
     assert "envoi du code de vérification impossible" in journal
-    assert EMAIL not in journal and not any(c.isdigit() and len(c) == 6 for c in journal.split())
+    assert EMAIL not in journal and "424242" not in journal
 
 
 def test_echec_smtp_a_l_inscription_puis_renvoi_immediat(session, monkeypatch, courriels):
