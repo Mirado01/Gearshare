@@ -100,6 +100,24 @@ def test_migration_0004_aller_retour(engine, base_vide):
     assert "reservations" in inspect(engine).get_table_names()
 
 
+def test_migration_0005_aller_retour(engine, base_vide):
+    """AC-10 (FEATURE-006) : 0005 crée la table reviews ; sa descente la supprime sans toucher reservations."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "reviews" in inspect(engine).get_table_names()
+    try:
+        # When retour à 0004 (destructif pour les avis : base de TEST uniquement)
+        command.downgrade(config, "0004")
+        tables = set(inspect(engine).get_table_names())
+        assert "reviews" not in tables and {"reservations", "items", "users"} <= tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0004"
+    finally:
+        command.upgrade(config, "head")
+    # Then après upgrade, la table et sa contrainte d'unicité sont recréées
+    assert "reviews" in inspect(engine).get_table_names()
+    assert {"uq_reviews_reservation_id"} == {u["name"] for u in inspect(engine).get_unique_constraints("reviews")}
+
+
 def test_modele_et_migration_concordent(engine):
     """Le modèle (Base.metadata) et le schéma créé par les migrations décrivent la même chose
     (revue du plan, m5) : une migration écrite à la main ne peut pas diverger du modèle."""

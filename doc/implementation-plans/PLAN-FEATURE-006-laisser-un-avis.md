@@ -113,3 +113,6 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 - **R5 :** la page de l'annonce fait un troisième appel : les tests existants de la page et de la réservation simulent ce chemin.
 
 ## 7. Avancement (rempli pendant l'implémentation)
+
+- [x] **Étape 0** — fiche, plan, critique du `reviewer` (0 C, 8 I, 11 m, toutes intégrées).
+- [x] **Étape 1** — table `reviews`, migration 0005. Tests écrits d'abord : rouges (`14 failed, 8 passed`, table absente), puis `22 passed` (`test_reviews_table.py`, `test_migrations.py`, dont l'aller-retour 0005 sur la base de test).
