@@ -345,7 +345,7 @@ _REFUS_RESERVATION = {
     409: Refus.CRENEAU_PRIS,
 }
 # Corps fixe du 422 « commence dans le passé », figé par le contrat (FEATURE-004, AC-5, testé mot pour
-# mot côté backend). Seule une égalité exacte le reconnaît : tout autre 422 reste « dates à vérifier ».
+# mot côté backend ; backend/app/routers/reservations.py, DATE_DANS_LE_PASSE). Seule une égalité exacte le reconnaît : tout autre 422 reste « dates à vérifier ».
 CORPS_DATE_PASSEE = {"detail": "La réservation ne peut pas commencer dans le passé"}
 
 

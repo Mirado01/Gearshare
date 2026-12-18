@@ -17,7 +17,7 @@ EMAIL = "a@exemple.org"
 MOT_DE_PASSE = "Mot-de-passe-temoin-42"
 
 
-def _erreur(loc, type_, ctx=None, msg="String should have at least 8 characters"):
+def _erreur(loc, type_, ctx=None, msg="message technique de l'API"):
     erreur = {"loc": loc, "type": type_, "msg": msg}
     if ctx is not None:
         erreur["ctx"] = ctx
@@ -48,21 +48,26 @@ def test_client_inscription_422_lit_champ_type_et_bornes(api, backend_simule):
 
 
 @pytest.mark.parametrize(
-    "fabrique",
+    ("fabrique", "attendu"),
     [
-        lambda r: httpx2.Response(422, content=b"pas du json"),
-        repondre(422, {"detail": "texte"}),
-        repondre(422, {"detail": [1, "x", {"loc": "body", "type": "t"}, {"loc": [], "type": "t"}, {"loc": ["a"], "type": 3}]}),
-        repondre(422, {"detail": [_erreur(["body", "password"], "string_too_short", {"min_length": "8", "pattern": "x"})]}),
+        (lambda r: httpx2.Response(422, content=b"pas du json"), ()),
+        (lambda r: httpx2.Response(422, content=b"null"), ()),
+        (repondre(422, [{"loc": ["body", "password"], "type": "t"}]), ()),
+        (repondre(422, {"detail": "texte"}), ()),
+        (repondre(422, {"detail": [1, "x", {"loc": "body", "type": "t"}, {"loc": [], "type": "t"},
+                                   {"loc": ["a"], "type": 3}, {"loc": ["body", 3], "type": "json_invalid"}]}), ()),
+        (repondre(422, {"detail": [_erreur(["body", "password"], "string_too_short", {"min_length": "8", "pattern": "x"})]}),
+         (ErreurChamp("password", "string_too_short"),)),
+        (repondre(422, {"detail": [_erreur(["body", "password"], "string_too_short", {"min_length": True})]}),
+         (ErreurChamp("password", "string_too_short"),)),
     ],
-    ids=["non_json", "detail_texte", "elements_mal_formes", "borne_non_entiere"],
+    ids=["non_json", "json_null", "racine_liste", "detail_texte", "elements_mal_formes", "borne_non_entiere", "borne_booleenne"],
 )
-def test_client_422_mal_forme_reste_un_refus_sans_detail(api, backend_simule, fabrique):
-    # Un corps inattendu ne provoque ni erreur ni lecture hasardeuse : les éléments mal formés sont ignorés
+def test_client_422_mal_forme_reste_un_refus_sans_detail(api, backend_simule, fabrique, attendu):
+    # Un corps inattendu ne provoque ni erreur ni lecture hasardeuse : les éléments mal formés sont
+    # ignorés, une borne qui n'est pas un entier aussi
     backend_simule.repondre(fabrique)
-    resultat = api_client.inscrire(api, EMAIL, MOT_DE_PASSE)
-    assert isinstance(resultat, DonneesInvalides)
-    assert all(e == ErreurChamp("password", "string_too_short") for e in resultat.erreurs)
+    assert api_client.inscrire(api, EMAIL, MOT_DE_PASSE) == DonneesInvalides(attendu)
 
 
 # --- Page d'inscription ---

@@ -141,6 +141,8 @@ def _refus_de_reservation(refus: Refus | DonneesInvalides) -> tuple[int, str]:
         fin_avant_debut = any(e.champ == "body" and e.type == "value_error" for e in refus.erreurs)
         return status.HTTP_422_UNPROCESSABLE_CONTENT, FIN_AVANT_DEBUT if fin_avant_debut else DATES_A_VERIFIER
     return MESSAGES_RESERVATION[refus]
+
+
 CONFIRMATION = "Votre réservation est confirmée."
 
 

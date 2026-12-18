@@ -18,6 +18,7 @@ router = APIRouter(tags=["reservations"])
 
 CRENEAU_DEJA_RESERVE = "Créneau déjà réservé"
 PROPRE_OBJET = "Vous ne pouvez pas réserver votre propre objet"
+# Corps fixe (FEATURE-004, AC-5) reconnu par égalité exacte par le frontend (api_client.CORPS_DATE_PASSEE).
 DATE_DANS_LE_PASSE = "La réservation ne peut pas commencer dans le passé"
 
 

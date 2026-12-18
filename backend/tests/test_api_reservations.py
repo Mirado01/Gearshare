@@ -162,9 +162,17 @@ def test_reserver_donnees_invalides_422(client, scene, engine, corps):
     reponse = client.post("/reservations", json=complet, headers=_bearer(scene["jeton"]))
     assert reponse.status_code == 422
     for erreur in reponse.json()["detail"]:
-        assert set(erreur) == {"loc", "type", "msg"}
+        assert set(erreur) == {"loc", "type", "msg"}  # aucune borne de longueur ici, donc jamais de ctx
     assert "demain" not in reponse.text and "2031-02-30" not in reponse.text
     assert _nombre(engine) == 0
+
+
+def test_reserver_fin_avant_debut_seule_erreur_du_modele_entier(client, scene):
+    # Contrat lu par le frontend (messages précis, 2026-12-18) : « fin avant début » est la SEULE
+    # erreur de loc ["body"] et de type value_error ; un autre validateur de modèle casserait ce test.
+    reponse = _reserver(client, scene["jeton"], scene["objet"], _j(5), _j(4))
+    assert reponse.status_code == 422
+    assert [(e["loc"], e["type"]) for e in reponse.json()["detail"]] == [(["body"], "value_error")]
 
 
 # --- Authentification (AC-6) ---

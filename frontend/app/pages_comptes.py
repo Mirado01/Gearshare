@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app import api_client, session
-from app.api_client import DonneesInvalides, Refus, get_api_client
+from app.api_client import DonneesInvalides, ErreurChamp, Refus, get_api_client
 
 router = APIRouter()
 
@@ -35,7 +35,7 @@ STATUTS = {
 }
 
 
-def _phrase_inscription(erreur) -> str | None:
+def _phrase_inscription(erreur: ErreurChamp) -> str | None:
     """Phrase d'une erreur de validation de l'inscription ; None si elle n'est pas reconnue."""
     if erreur.champ == "email":
         return "L'adresse e-mail n'est pas valide."
@@ -51,7 +51,9 @@ def _phrase_inscription(erreur) -> str | None:
 
 
 def message_inscription(refus: DonneesInvalides) -> str:
-    """Message d'un 422 de l'inscription : une phrase par erreur reconnue, sinon le message général."""
+    """Message d'un 422 de l'inscription : une phrase par erreur reconnue, sinon le message général.
+    Une erreur non reconnue accompagnant une erreur reconnue n'est pas signalée à part : le formulaire
+    n'envoie que l'adresse et le mot de passe, tous deux reconnus."""
     phrases = []
     for erreur in refus.erreurs:
         phrase = _phrase_inscription(erreur)
