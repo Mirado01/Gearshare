@@ -71,8 +71,9 @@ async def compte_non_verifie(request: Request, exc: CompteNonVerifie) -> Redirec
 
 
 # Import en fin de module : pages_comptes utilise `templates`, défini ci-dessus.
-from app import pages_comptes, pages_historique, pages_materiel  # noqa: E402
+from app import pages_comptes, pages_historique, pages_materiel, pages_verification  # noqa: E402
 
 app.include_router(pages_comptes.router)
 app.include_router(pages_materiel.router)
 app.include_router(pages_historique.router)
+app.include_router(pages_verification.router)  # EVOL-001

@@ -108,8 +108,11 @@ def inscription(
         return _refuse_csrf(request)
     refus = api_client.inscrire(api, email, mot_de_passe)
     if refus is None:
-        # T11 : confirmation par un paramètre fixe, jamais par un contenu fourni par l'utilisateur.
-        return RedirectResponse("/connexion?inscrit=1", status_code=status.HTTP_303_SEE_OTHER)
+        # EVOL-001 (AC-17) : le compte n'est pas encore vérifié ; direction la saisie du code. L'adresse,
+        # validée par l'API (201), préremplit le formulaire par un cookie, jamais par l'URL.
+        reponse = RedirectResponse("/verification", status_code=status.HTTP_303_SEE_OTHER)
+        session.poser_adresse(reponse, email)
+        return reponse
     if isinstance(refus, DonneesInvalides):
         message, statut = message_inscription(refus), status.HTTP_422_UNPROCESSABLE_CONTENT
     else:
@@ -122,9 +125,11 @@ def inscription(
 
 
 @router.get("/connexion", response_class=HTMLResponse)
-def page_connexion(request: Request, inscrit: str = "") -> HTMLResponse:
+def page_connexion(request: Request, inscrit: str = "", verifie: str = "") -> HTMLResponse:
     # Seule la valeur « 1 » affiche la confirmation fixe ; rien de la requête n'est réaffiché (T11).
-    return _formulaire(request, "connexion.html", {"email": "", "message": None, "inscrit": inscrit == "1"})
+    # EVOL-001 : « verifie=1 » après une vérification réussie (AC-18).
+    contexte = {"email": "", "message": None, "inscrit": inscrit == "1", "verifie": verifie == "1"}
+    return _formulaire(request, "connexion.html", contexte)
 
 
 @router.post("/connexion", response_class=HTMLResponse)
@@ -138,6 +143,11 @@ def connexion(
     if not session.csrf_valide(request, csrf):
         return _refuse_csrf(request)
     resultat = api_client.se_connecter(api, email, mot_de_passe)
+    if resultat is Refus.NON_VERIFIE:
+        # EVOL-001 (AC-19) : mot de passe juste, adresse non vérifiée ; aucune session posée.
+        reponse = RedirectResponse("/verification?non_verifie=1", status_code=status.HTTP_303_SEE_OTHER)
+        session.poser_adresse(reponse, email)
+        return reponse
     if isinstance(resultat, Refus):
         contexte = {"email": email, "message": MESSAGES[resultat], "inscrit": False}
         return _formulaire(request, "connexion.html", contexte, STATUTS[resultat])

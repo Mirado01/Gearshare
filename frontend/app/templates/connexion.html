@@ -7,6 +7,7 @@
     <p class="chapo">Retrouvez vos annonces, vos réservations et vos avis.</p>
     <div class="panneau">
       {% if inscrit %}<p role="status">Compte créé. Vous pouvez vous connecter.</p>{% endif %}
+      {% if verifie %}<p role="status">Adresse vérifiée : vous pouvez vous connecter.</p>{% endif %}
       {% if message %}<p role="alert">{{ message }}</p>{% endif %}
       <form method="post" action="/connexion">
       {% set autocomplete_mdp = "current-password" %}

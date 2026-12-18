@@ -24,7 +24,7 @@ def test_page_inscription_contient_un_jeton_csrf(client, backend_simule):
     assert backend_simule.requetes == []
 
 
-def test_inscription_reussie_redirige_vers_la_connexion(client, backend_simule):
+def test_inscription_reussie_redirige_vers_la_verification(client, backend_simule):
     # Given la page d'inscription affichée, et l'API qui crée le compte
     csrf = jeton_csrf(client, "/inscription")
     backend_simule.repondre(repondre(201, {"id": 1, "email": EMAIL}))
@@ -34,9 +34,10 @@ def test_inscription_reussie_redirige_vers_la_connexion(client, backend_simule):
         "/inscription", data={"csrf": csrf, "email": EMAIL, "mot_de_passe": MOT_DE_PASSE}, follow_redirects=False
     )
 
-    # Then 303 vers /connexion?inscrit=1 (Post/Redirect/Get), après un POST JSON vers /users
+    # Then 303 (Post/Redirect/Get), après un POST JSON vers /users. EVOL-001 (AC-17) : vers la page de
+    # vérification de l'adresse, et non plus vers /connexion?inscrit=1 (seule assertion modifiée)
     assert reponse.status_code == 303
-    assert reponse.headers["location"] == "/connexion?inscrit=1"
+    assert reponse.headers["location"] == "/verification"
     assert len(backend_simule.requetes) == 1
     requete = backend_simule.requetes[0]
     assert (requete.method, requete.url.path) == ("POST", "/users")

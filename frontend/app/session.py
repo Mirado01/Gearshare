@@ -88,3 +88,26 @@ def csrf_valide(requete: Request, champ: str | None) -> bool:
     if not cookie or not champ:
         return False
     return secrets.compare_digest(cookie.encode(), champ.encode())
+
+
+# --- Préremplissage de la vérification (EVOL-001, AC-17 et AC-19 ; fiche, option 7.5 a) ---
+# L'adresse passe par un cookie HttpOnly de 30 min, jamais par l'URL (journaux d'accès, historique).
+# Il ne sert qu'à préremplir le formulaire : l'API juge l'adresse et le code.
+
+COOKIE_ADRESSE = "gearshare_verif_email"
+DUREE_ADRESSE_S = 30 * 60
+
+
+def poser_adresse(reponse: Response, email: str) -> None:
+    reponse.set_cookie(
+        COOKIE_ADRESSE, email, max_age=DUREE_ADRESSE_S, path="/", httponly=True, samesite="lax",
+        secure=get_settings().cookie_secure,
+    )
+
+
+def effacer_adresse(reponse: Response) -> None:
+    reponse.delete_cookie(COOKIE_ADRESSE, path="/", httponly=True, samesite="lax", secure=get_settings().cookie_secure)
+
+
+def lire_adresse(requete: Request) -> str:
+    return requete.cookies.get(COOKIE_ADRESSE, "")
