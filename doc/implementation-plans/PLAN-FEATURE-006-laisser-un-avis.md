@@ -117,3 +117,4 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 - [x] **Étape 0** — fiche, plan, critique du `reviewer` (0 C, 8 I, 11 m, toutes intégrées).
 - [x] **Étape 1** — table `reviews`, migration 0005. Tests écrits d'abord : rouges (`14 failed, 8 passed`, table absente), puis `22 passed` (`test_reviews_table.py`, `test_migrations.py`, dont l'aller-retour 0005 sur la base de test).
 - [x] **Étape 2a** — repository et service des avis. Tests écrits d'abord : erreur de collecte (modules absents), puis `24 passed` avec `test_architecture.py` (le service n'importe pas SQLAlchemy).
+- [x] **Étape 2b** — indicateurs d'avis des emprunts. Tests d'abord : `2 failed` (attribut absent), puis `44 passed` avec les tests de service des avis et de l'API d'historique (inchangée à ce stade : les nouveaux champs ne sont pas encore exposés).
