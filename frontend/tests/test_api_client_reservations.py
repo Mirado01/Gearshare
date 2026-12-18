@@ -123,3 +123,46 @@ def test_api_indisponible(api, backend_simule):
     backend_simule.repondre(_reponse(503))
     with pytest.raises(BackendIndisponible):
         api_client.reserver(api, JETON, 5, "2030-01-10", "2030-01-12")
+
+
+# --- lire_suggestions (EVOL-005, étape 3 ; AC-14, partie client) ---
+
+
+def test_lire_suggestions_nominal(api, backend_simule):
+    # Given une API qui renvoie une plage libre
+    backend_simule.repondre(_reponse(200, [{"start_date": "2030-01-01", "end_date": "2030-01-09"}]))
+    # When le frontend lit les suggestions
+    resultat = api_client.lire_suggestions(api, JETON, 5)
+    # Then GET /items/5/suggestions avec Bearer, et la plage décodée
+    [requete] = backend_simule.requetes
+    assert (requete.method, requete.url.path, requete.headers["authorization"]) == ("GET", "/items/5/suggestions", f"Bearer {JETON}")
+    assert resultat == [Periode(debut=date(2030, 1, 1), fin=date(2030, 1, 9))]
+
+
+def test_lire_suggestions_401_session_refusee(api, backend_simule):
+    backend_simule.repondre(_reponse(401))
+    assert api_client.lire_suggestions(api, JETON, 5) is Refus.SESSION_REFUSEE
+
+
+@pytest.mark.parametrize("statut", [404, 422])
+def test_lire_suggestions_404_et_422_introuvable(api, backend_simule, statut):
+    backend_simule.repondre(_reponse(statut))
+    assert api_client.lire_suggestions(api, JETON, 5) is Refus.INTROUVABLE
+
+
+@pytest.mark.parametrize(
+    "fabrique",
+    [_reponse(500), _reponse(200, {"start_date": "x"}), _reponse(200, [{"start_date": "2030-13-01", "end_date": "2030-01-02"}]),
+     _reponse(200, [{"start_date": "2030-01-01"}])],
+    ids=["500", "objet_au_lieu_de_liste", "date_impossible", "cle_absente"],
+)
+def test_lire_suggestions_hors_contrat_502(api, backend_simule, fabrique):
+    backend_simule.repondre(fabrique)
+    with pytest.raises(ReponseInattendue):
+        api_client.lire_suggestions(api, JETON, 5)
+
+
+def test_lire_suggestions_503(api, backend_simule):
+    backend_simule.repondre(_reponse(503))
+    with pytest.raises(BackendIndisponible):
+        api_client.lire_suggestions(api, JETON, 5)

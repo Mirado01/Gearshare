@@ -371,9 +371,20 @@ def reserver(client: httpx2.Client, jeton: str, item_id: int, debut: str, fin: s
 def lire_periodes(client: httpx2.Client, jeton: str, item_id: int) -> list[Periode] | Refus:
     """GET /items/{id}/reservations. Périodes réservées à venir ; SESSION_REFUSEE (401) ;
     INTROUVABLE (404, ou 422 : identifiant que l'API refuse)."""
+    return _lire_des_periodes(client, jeton, f"/items/{item_id}/reservations")
+
+
+def lire_suggestions(client: httpx2.Client, jeton: str, item_id: int) -> list[Periode] | Refus:
+    """GET /items/{id}/suggestions (EVOL-005). Plages libres calculées par l'API, mêmes refus que
+    lire_periodes. Le frontend ne calcule aucune date."""
+    return _lire_des_periodes(client, jeton, f"/items/{item_id}/suggestions")
+
+
+def _lire_des_periodes(client: httpx2.Client, jeton: str, chemin: str) -> list[Periode] | Refus:
+    """Lecture commune d'une liste [{start_date, end_date}] (EVOL-005 : extraite de lire_periodes)."""
     if not _FORME_JETON.fullmatch(jeton):
         return Refus.SESSION_REFUSEE
-    reponse = _envoyer(client, "GET", f"/items/{item_id}/reservations", headers=_entetes(jeton))
+    reponse = _envoyer(client, "GET", chemin, headers=_entetes(jeton))
     if reponse.status_code == 401:
         return Refus.SESSION_REFUSEE
     if reponse.status_code in (404, 422):
