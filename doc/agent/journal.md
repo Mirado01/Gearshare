@@ -2485,3 +2485,14 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Étape 5 :** `architecture.md`, `backend-donnees.md`, `runbook.md`, `user-flows/reserver-du-materiel.md`, ainsi que le statut de la fiche et l'avancement du plan.
 - **Revue de la PR par le `reviewer` : non lancée.** L'équipe a demandé « sans nouvelle critique générale ». La question lui est posée, car CLAUDE.md (point 5) prévoit cette critique avant la PR.
 - Ni push, ni merge, ni `/retex`.
+
+## 2026-12-18 — EVOL-005 : critique du diff par le `reviewer`, branche prête pour la PR
+
+- **Demande de l'équipe :**
+  - une seule critique, limitée au diff `main...feature/suggestions-disponibilites` ;
+  - seulement les vrais problèmes, sans refactorisation ;
+  - suites non relancées ;
+  - si aucun problème important n'est trouvé, la branche est prête pour la PR.
+- **Résultat :** aucun problème critique ni important (`doc/reviews/PR-EVOL-005-review.md`). Une observation, pour information seulement : un non connecté qui suit un lien de suggestion perd le préremplissage après la redirection vers `/connexion`. Ce comportement existait déjà ; il n'est pas corrigé.
+- **Vérifications :** aucune correction de code ; les suites ne sont pas relancées. Les derniers résultats restent ceux de l'implémentation : backend `443 passed`, frontend `428 passed`.
+- **État :** branche prête pour la PR. Ni push, ni merge : la fusion est faite par l'équipe.
