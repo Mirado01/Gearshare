@@ -91,11 +91,11 @@ def _lire(client, chemin, etudiant, **params):
     return client.get(chemin, params=params, headers=_bearer(etudiant["jeton"]))
 
 
-def _emprunt(s, cle, objet, titre, debut, fin, statut, proprietaire, has_review=False):
-    # FEATURE-006 (AC-8) : indicateurs d'avis ; un avis est possible si l'emprunt est terminé et sans avis.
+def _emprunt(s, cle, objet, titre, debut, fin, statut, proprietaire, has_review=False, can_review=False):
+    # FEATURE-006 (AC-8) : indicateurs d'avis, valeurs attendues écrites par le test (revue de la PR, m2).
     return {"id": s[cle], "item_id": s[objet], "item_title": titre, "start_date": _j(debut), "end_date": _j(fin),
             "status": statut, "owner_email": s[proprietaire]["email"],
-            "has_review": has_review, "can_review": statut == "terminee" and not has_review}
+            "has_review": has_review, "can_review": can_review}
 
 
 def _pret(s, cle, objet, titre, debut, fin, statut, emprunteur):
@@ -114,7 +114,7 @@ def test_mes_emprunts_200_contenu_et_tri(client, scene):
     assert reponse.json() == [
         _emprunt(scene, "r1", "perceuse", "Perceuse", -9, 21, "en_cours", "b"),
         _emprunt(scene, "r3", "tente", "Tente", 2, 3, "a_venir", "b"),
-        _emprunt(scene, "r2", "tente", "Tente", -5, -4, "terminee", "b"),
+        _emprunt(scene, "r2", "tente", "Tente", -5, -4, "terminee", "b", can_review=True),
     ]
     # And l'e-mail montré est celui de l'AUTRE partie (revue du plan, m2)
     assert all(e["owner_email"] != scene["a"]["email"] for e in reponse.json())
@@ -249,7 +249,8 @@ def test_emprunts_indicateurs_d_avis(client, scene):
 
 def test_prets_inchanges(client, scene):
     # Given un avis déposé sur r2 ; When B lit ses prêts ; Then exactement les champs de FEATURE-005 (revue du plan, m2)
-    client.post("/reviews", json={"reservation_id": scene["r2"], "rating": 4}, headers=_bearer(scene["a"]["jeton"]))
+    depot = client.post("/reviews", json={"reservation_id": scene["r2"], "rating": 4}, headers=_bearer(scene["a"]["jeton"]))
+    assert depot.status_code == 201  # le « Given » est réel (revue de la PR, m3)
     corps = _lire(client, "/users/me/loans", scene["b"]).json()
     assert corps and all(
         set(p) == {"id", "item_id", "item_title", "start_date", "end_date", "status", "borrower_email"} for p in corps

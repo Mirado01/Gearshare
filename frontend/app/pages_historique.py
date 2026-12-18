@@ -7,8 +7,6 @@ par refus. Le statut et les indicateurs d'avis viennent de l'API : le frontend n
 et ne décide pas si un avis est possible (FEATURE-005 AC-12 ; FEATURE-006 AC-12).
 """
 
-import re
-
 import httpx2
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response

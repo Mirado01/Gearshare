@@ -156,9 +156,22 @@ def test_avis_de_l_objet_seulement_les_siens_et_ordonnes(session, scene):
     _deposer(session, comptes["a"], r3, 1, "Tente.")
     # When on lit les avis de la perceuse
     resultat = reviews.avis_de_l_objet(session, objets["perceuse"])
-    # Then seulement les siens, du plus récent (à date égale dans la transaction : id décroissant)
+    # Then seulement les siens, du plus récent au plus ancien
     assert [a.id for a in resultat.avis] == [recent.id, ancien.id]
     assert (resultat.nombre, resultat.moyenne) == (2, 4.5)
+
+
+def test_avis_de_meme_date_par_id_decroissant(session, scene):
+    # Given deux avis déposés dans UNE transaction : now() leur donne le même created_at (revue de la PR, m1)
+    comptes, objets = scene
+    r1 = _reserver(session, comptes["a"], objets["perceuse"], -20, -18)
+    r2 = _reserver(session, comptes["c"], objets["perceuse"], -3, -1)
+    premier = reviews.deposer(session, comptes["a"], r1, 4, None, AUJOURD_HUI)
+    second = reviews.deposer(session, comptes["c"], r2, 5, None, AUJOURD_HUI)
+    session.commit()
+    assert premier.created_at == second.created_at
+    # When / Then l'id décroissant départage
+    assert [a.id for a in reviews.avis_de_l_objet(session, objets["perceuse"]).avis] == [second.id, premier.id]
 
 
 def test_avis_objet_sans_avis(session, scene):

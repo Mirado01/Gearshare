@@ -91,6 +91,9 @@ Non renseignées par l'équipe (fonctionnalité officielle).
 - **Anonymat relatif [rF6, I4] :** l'auteur d'un avis est anonyme pour les autres étudiants, mais le propriétaire peut le déduire : il voit dans « Mes prêts » l'e-mail et les dates de chaque emprunteur (FEATURE-005, D3). Seule la date du dépôt (sans heure) est affichée.
 - **404 avant 403 [rF6, m7] :** un étudiant peut savoir si une réservation d'identifiant N existe (404 ou 403), sans rien apprendre d'autre ; même ordre que FEATURE-004.
 - **Identifiant au-delà de BIGINT dans l'URL du frontend [rF6, m5] :** l'API répond 422, le frontend affiche « Avis invalide » au lieu de la page 404 ; aucune donnée n'est exposée.
+- **Envois simultanés [rPR6, m4] :** garantis par la contrainte UNIQUE (testée en base) et par l'absence de lecture préalable dans le service ; aucun test ne lance deux sessions concurrentes.
+- **Refus de réservation et avis [rPR6, m9] :** après un refus de réservation, la page de l'annonce relit aussi les avis ; une erreur sur cette lecture (401, 503) remplace alors le message de refus.
+- **Dette notée, non traitée [rPR6, m6-m8] :** choix des indicateurs par nom de champ dans le client, typage des listes d'historique, import de noms privés entre pages ; sans effet sur le comportement.
 - **Date du jour :** la règle « emprunt terminé » est vérifiée par le service avec la date de Paris, pas par la base : une contrainte CHECK ne peut pas dépendre du jour courant, et un déclencheur dupliquerait la règle de date de FEATURE-005. Les autres invariants (unicité, bornes, clé étrangère, auteur déduit) sont garantis en base.
 
 ## 8. MVP et itérations
