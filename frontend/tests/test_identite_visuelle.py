@@ -31,13 +31,21 @@ def test_fichier_statique_absent_404(client):
     assert client.get("/static/absent.css").status_code == 404
 
 
+def test_traversee_de_chemin_refusee(client):
+    # « .. » encodé : httpx normaliserait un « .. » littéral avant l'envoi (revue de la PR, 11)
+    for chemin in ("/static/%2e%2e/main.py", "/static/..%2fmain.py", "/static/%2e%2e/%2e%2e/requirements.txt"):
+        assert client.get(chemin).status_code == 404, chemin
+
+
 def test_pages_chargent_le_style_et_sont_adaptees_au_mobile(client, backend_simule):
     # Given une page de formulaire (sans appel) et l'accueil (backend disponible)
     backend_simule.repondre(repondre(200, {"status": "ok", "database": "ok"}))
     for chemin in ("/connexion", "/inscription", "/"):
         page = client.get(chemin).text
         # Then la feuille de style, le viewport mobile et tous les liens de navigation existants
-        assert '<link rel="stylesheet" href="/static/gearshare.css">' in page
+        assert 'href="/static/gearshare.css?v=1"' in page
+        # Aucune ressource tierce dans les pages : ni script, ni feuille, ni police externes
+        assert "<script" not in page and not re.search(r'(src|href)="(https?:)?//', page)
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
         for lien in LIENS_NAVIGATION:
             assert f'href="{lien}"' in page, (chemin, lien)

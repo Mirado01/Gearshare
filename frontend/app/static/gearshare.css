@@ -1,8 +1,8 @@
 /* GearShare — identité visuelle (feature/identite-visuelle, 2026-12-18).
    Inspiration : esthétique épurée et monochrome (grands titres, espaces généreux, grilles de cartes,
    boutons sobres). Aucune police externe : pile système, servie sans appel réseau tiers.
-   Feuille externe : les pages ne contiennent aucun mot de style (les tests vérifient l'absence
-   d'attributs de validation dans le HTML). */
+   Les gabarits n'utilisent que des classes ; seule exception, « white-space: pre-line » en ligne
+   pour les textes multilignes, que des tests existants vérifient. */
 
 :root {
   --encre: #111111;
@@ -25,7 +25,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
 
 body {
   margin: 0;
@@ -88,7 +88,8 @@ a:hover { color: var(--encre-douce); }
 
 /* --- Contenu --- */
 
-main { flex: 1; padding-top: 48px; padding-bottom: 72px; }
+/* main porte aussi .conteneur, dont le padding latéral écraserait un padding vertical d'élément. */
+main.conteneur { flex: 1; padding-top: 48px; padding-bottom: 72px; }
 
 h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.15; letter-spacing: -.03em; font-weight: 700; margin: 0 0 12px; }
 h3 { font-size: 1.15rem; letter-spacing: -.01em; margin: 40px 0 14px; }
@@ -106,7 +107,11 @@ h3 { font-size: 1.15rem; letter-spacing: -.01em; margin: 40px 0 14px; }
   box-shadow: var(--ombre);
 }
 .panneau > h3:first-child { margin-top: 0; }
+.panneau form > p:last-child, .panneau > p:last-child { margin-bottom: 0; }
 .panneau-etroit { max-width: 480px; }
+.panneau-moyen { max-width: 680px; }
+.sans-marge { margin: 0; }
+.resultats { margin-top: 28px; }
 .page-centree { max-width: 480px; margin: 24px auto 0; }
 
 .grille-cartes {
@@ -129,7 +134,6 @@ h3 { font-size: 1.15rem; letter-spacing: -.01em; margin: 40px 0 14px; }
 }
 .carte:hover { box-shadow: var(--ombre); transform: translateY(-2px); }
 .carte-titre { font-weight: 650; font-size: 1.05rem; letter-spacing: -.01em; text-decoration: none; }
-.carte-titre::after { content: " →"; color: var(--gris); }
 .carte-texte { color: var(--gris); margin: 0; font-size: .95rem; }
 
 /* --- Formulaires --- */
@@ -147,7 +151,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="da
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 textarea { resize: vertical; min-height: 6rem; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px rgba(17, 17, 17, .12); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px rgba(17, 17, 17, .35); }
 
 button, .bouton {
   display: inline-flex;
@@ -172,7 +176,9 @@ button:hover, .bouton:hover { background: var(--encre-douce); color: var(--papie
 
 .ligne-recherche { display: flex; gap: 10px; align-items: flex-end; }
 .ligne-recherche .champ { flex: 1; margin: 0; }
-.ligne-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ligne-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.annonce-cote .ligne-dates { grid-template-columns: minmax(0, 1fr); gap: 0; }
+input, select, textarea { min-width: 0; }
 
 /* --- Messages d'état --- */
 
@@ -216,14 +222,19 @@ button:hover, .bouton:hover { background: var(--encre-douce); color: var(--papie
 
 /* --- Annonce --- */
 
-.annonce { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: start; }
-.annonce-cote { position: sticky; top: 96px; }
+/* Ordre du HTML : description, réservation, avis. Sur grand écran la réservation occupe la colonne
+   de droite sur deux rangées ; sur mobile, l'ordre naturel place la réservation (et son message)
+   avant la liste des avis. */
+.annonce { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; grid-template-areas: "desc cote" "avis cote"; column-gap: 40px; align-items: start; }
+.annonce-description { grid-area: desc; }
+.annonce-cote { grid-area: cote; }
+.annonce-avis { grid-area: avis; }
 .liste-simple { list-style: none; padding: 0; margin: 0; }
 .liste-simple li { padding: 12px 0; border-bottom: 1px solid var(--ligne); }
 .liste-simple li:last-child { border-bottom: 0; }
 .periodes { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .periodes li { font-size: .88rem; background: var(--fond); border: 1px solid var(--ligne); border-radius: 999px; padding: 4px 12px; }
-.note-moyenne { font-size: 1.05rem; font-weight: 600; }
+.note-moyenne { font-size: 1.05rem; font-weight: 600; margin-top: 0; }
 .avis-note { font-weight: 700; }
 .avis-texte { margin: 6px 0 0; color: var(--encre-douce); }
 .liens-bas { margin-top: 32px; color: var(--gris); }
@@ -254,17 +265,17 @@ dd { margin: 0; font-weight: 600; word-break: break-word; }
 /* --- Mobile --- */
 
 @media (max-width: 860px) {
-  .annonce { grid-template-columns: 1fr; }
-  .annonce-cote { position: static; }
+  .annonce { grid-template-columns: minmax(0, 1fr); grid-template-areas: "desc" "cote" "avis"; }
+  .annonce-cote { margin-top: 24px; }
   .etapes { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {
   .conteneur { padding: 0 16px; }
   .entete { position: static; }
-  .entete-interieur { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 0; }
-  .nav-liens { gap: 2px 14px; font-size: .88rem; }
-  main { padding-top: 28px; padding-bottom: 48px; }
+  .entete-interieur { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 14px; padding-bottom: 14px; }
+  .nav-liens { gap: 4px 16px; font-size: .88rem; }
+  main.conteneur { padding-top: 28px; padding-bottom: 48px; }
   .panneau { padding: 20px; }
   .ligne-recherche { flex-direction: column; align-items: stretch; }
   .ligne-dates { grid-template-columns: 1fr; }
@@ -272,4 +283,11 @@ dd { margin: 0; font-weight: 600; word-break: break-word; }
   .formulaire-avis .champ-large { grid-column: 1; }
   button, .bouton { width: 100%; }
   .actions .bouton { width: auto; flex: 1; }
+}
+
+/* --- Mouvement réduit --- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .carte:hover { transform: none; }
 }

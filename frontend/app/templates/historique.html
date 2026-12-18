@@ -32,7 +32,7 @@
       </div>
       <p class="historique-details">du {{ e.debut.strftime("%d/%m/%Y") }} au {{ e.fin.strftime("%d/%m/%Y") }} · {{ role }} : {{ e.contact }}</p>
       {% if emprunts %}
-        {% if e.avis_depose %}<p class="avis-depose">✓ Avis déposé</p>{% elif e.avis_possible %}{{ formulaire_avis(e) }}{% endif %}
+        {% if e.avis_depose %}<p class="avis-depose"><span aria-hidden="true">✓</span> Avis déposé</p>{% elif e.avis_possible %}{{ formulaire_avis(e) }}{% endif %}
       {% endif %}
     </li>
   {% endfor %}

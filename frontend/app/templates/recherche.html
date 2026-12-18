@@ -16,7 +16,7 @@
       </div>
     </form>
   </div>
-  <div style="margin-top: 28px">
+  <div class="resultats">
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
   {% if resultats is not none %}
     {% if resultats %}
@@ -31,10 +31,12 @@
     {% else %}
       <p class="discret">Aucune annonce ne correspond à votre recherche.</p>
     {% endif %}
+    {% if lien_precedent or lien_suivant %}
     <p class="actions">
       {% if lien_precedent %}<a class="bouton bouton-secondaire" href="{{ lien_precedent }}">Résultats précédents</a>{% endif %}
       {% if lien_suivant %}<a class="bouton bouton-secondaire" href="{{ lien_suivant }}">Résultats suivants</a>{% endif %}
     </p>
+    {% endif %}
   {% endif %}
   </div>
 {% endblock %}

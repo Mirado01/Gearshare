@@ -4,7 +4,7 @@
   <p class="surtitre">Prêter</p>
   <h2>Publier du matériel à prêter</h2>
   <p class="chapo">Un titre clair et une description précise aident les autres étudiants à trouver votre objet.</p>
-  <div class="panneau" style="max-width: 680px">
+  <div class="panneau panneau-moyen">
     {% if message %}<p role="alert">{{ message }}</p>{% endif %}
     {# Aucun attribut de validation : l'API décide des règles de saisie (AC-12). #}
     <form method="post" action="/materiel">

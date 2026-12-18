@@ -4,28 +4,10 @@
   <p class="surtitre">Annonce</p>
   <h2>{{ materiel.titre }}</h2>
   <div class="annonce">
-    <div>
+    <div class="annonce-description">
       <div class="panneau">
         {# Sauts de ligne conservés par CSS : jamais |safe, Markup ni nl2br (revue du plan, m8). #}
-        <p style="white-space: pre-line; margin: 0">{{ materiel.description }}</p>
-      </div>
-
-      <h3>Avis</h3>
-      {# FEATURE-006 (AC-15) : moyenne calculée par l'API, affichée avec une décimale ; auteurs anonymes (D3). #}
-      <div class="panneau">
-      {% if avis.nombre %}
-        <p class="note-moyenne">Note moyenne : {{ "%.1f"|format(avis.moyenne)|replace(".", ",") }} / 5 ({{ avis.nombre }} avis)</p>
-        <ul class="liste-simple">
-        {% for a in avis.avis %}
-          <li>
-            <span class="avis-note">{{ a.note }} / 5</span> <span class="discret">— le {{ a.date.astimezone(paris).strftime("%d/%m/%Y") }}</span>
-            {% if a.commentaire %}<p class="avis-texte" style="white-space: pre-line">{{ a.commentaire }}</p>{% endif %}
-          </li>
-        {% endfor %}
-        </ul>
-      {% else %}
-        <p class="discret" style="margin: 0">Aucun avis pour le moment.</p>
-      {% endif %}
+        <p class="sans-marge" style="white-space: pre-line">{{ materiel.description }}</p>
       </div>
     </div>
 
@@ -57,10 +39,30 @@
           {% endfor %}
           </ul>
         {% else %}
-          <p class="discret" style="margin: 0">Aucune réservation à venir.</p>
+          <p class="discret sans-marge">Aucune réservation à venir.</p>
         {% endif %}
       </div>
     </aside>
+
+    <section class="annonce-avis">
+      <h3>Avis</h3>
+      {# FEATURE-006 (AC-15) : moyenne calculée par l'API, affichée avec une décimale ; auteurs anonymes (D3). #}
+      <div class="panneau">
+      {% if avis.nombre %}
+        <p class="note-moyenne">Note moyenne : {{ "%.1f"|format(avis.moyenne)|replace(".", ",") }} / 5 ({{ avis.nombre }} avis)</p>
+        <ul class="liste-simple">
+        {% for a in avis.avis %}
+          <li>
+            <span class="avis-note">{{ a.note }} / 5</span> <span class="discret">— le {{ a.date.astimezone(paris).strftime("%d/%m/%Y") }}</span>
+            {% if a.commentaire %}<p class="avis-texte" style="white-space: pre-line">{{ a.commentaire }}</p>{% endif %}
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        <p class="discret sans-marge">Aucun avis pour le moment.</p>
+      {% endif %}
+      </div>
+    </section>
   </div>
   <p class="liens-bas"><a href="/materiel">Retour à la recherche</a> · <a href="/materiel/nouveau">Publier un autre objet</a></p>
 {% endblock %}
