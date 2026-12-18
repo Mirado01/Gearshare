@@ -16,6 +16,22 @@
     <p>Aucune réservation à venir.</p>
   {% endif %}
 
+  <h3>Avis</h3>
+  {# FEATURE-006 (AC-15) : moyenne calculée par l'API, affichée avec une décimale ; auteurs anonymes (D3). #}
+  {% if avis.nombre %}
+    <p>Note moyenne : {{ "%.1f"|format(avis.moyenne)|replace(".", ",") }} / 5 ({{ avis.nombre }} avis)</p>
+    <ul>
+    {% for a in avis.avis %}
+      <li>
+        <strong>{{ a.note }} / 5</strong> — le {{ a.date.astimezone(paris).strftime("%d/%m/%Y") }}
+        {% if a.commentaire %}<p style="white-space: pre-line">{{ a.commentaire }}</p>{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p>Aucun avis pour le moment.</p>
+  {% endif %}
+
   <h3>Réserver</h3>
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
   {# Jours de début et de fin inclus. Aucun min, max ni required : l'API juge les dates (AC-13). #}

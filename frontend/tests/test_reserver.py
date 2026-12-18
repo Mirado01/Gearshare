@@ -17,6 +17,7 @@ def _api(reservation=None, objet=None, periodes=None):
         "/items/5": objet or repondre(200, OBJET),
         "/items/5/reservations": periodes or repondre(200, PERIODES),
         "/reservations": reservation or repondre(201, RESERVATION),
+        "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),  # FEATURE-006
     })
 
 
