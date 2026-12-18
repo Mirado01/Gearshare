@@ -100,6 +100,51 @@ class Refus(Enum):
     CRENEAU_PRIS = "creneau_pris"  # 409 à la réservation (FEATURE-004)
     PAS_VOTRE_EMPRUNT = "pas_votre_emprunt"  # 403 au dépôt d'un avis (FEATURE-006)
     AVIS_IMPOSSIBLE = "avis_impossible"  # 409 au dépôt d'un avis : non terminé ou déjà déposé (FEATURE-006)
+    DATE_PASSEE = "date_passee"  # 422 à la réservation, corps fixe de FEATURE-004 AC-5 (messages précis)
+
+
+# --- Erreurs structurées d'un 422 (messages précis, 2026-12-18) ---
+# L'API décrit chaque erreur de validation par loc, type et, pour une longueur, la borne (ctx). Le
+# client n'en garde que des codes : le champ (dernier élément de loc), le type et les bornes entières.
+# Le msg de l'API (technique, en anglais) n'est jamais relayé. Un corps mal formé donne un refus sans
+# détail, jamais une erreur : c'est la page qui choisira alors un message général.
+
+
+@dataclass(frozen=True)
+class ErreurChamp:
+    champ: str
+    type: str
+    min_length: int | None = None
+    max_length: int | None = None
+
+
+@dataclass(frozen=True)
+class DonneesInvalides:
+    erreurs: tuple[ErreurChamp, ...]
+
+
+def _borne(ctx: object, cle: str) -> int | None:
+    valeur = ctx.get(cle) if isinstance(ctx, dict) else None
+    return valeur if type(valeur) is int else None
+
+
+def _donnees_invalides(reponse: httpx2.Response) -> DonneesInvalides:
+    try:
+        detail = reponse.json().get("detail")
+    except (ValueError, AttributeError):
+        return DonneesInvalides(())
+    if not isinstance(detail, list):
+        return DonneesInvalides(())
+    erreurs = []
+    for e in detail:
+        if not isinstance(e, dict):
+            continue
+        loc, type_ = e.get("loc"), e.get("type")
+        if not (isinstance(loc, list) and loc and isinstance(loc[-1], str) and isinstance(type_, str)):
+            continue
+        ctx = e.get("ctx")
+        erreurs.append(ErreurChamp(loc[-1], type_, _borne(ctx, "min_length"), _borne(ctx, "max_length")))
+    return DonneesInvalides(tuple(erreurs))
 
 
 @dataclass(frozen=True)
@@ -140,15 +185,15 @@ def _corps_json(reponse: httpx2.Response) -> dict:
     return corps
 
 
-def inscrire(client: httpx2.Client, email: str, mot_de_passe: str) -> Refus | None:
-    """POST /users. None si le compte est créé (201) ; sinon le refus prévu (409, 422)."""
+def inscrire(client: httpx2.Client, email: str, mot_de_passe: str) -> Refus | DonneesInvalides | None:
+    """POST /users. None si le compte est créé (201) ; sinon le refus prévu (409, ou 422 détaillé)."""
     reponse = _envoyer(client, "POST", "/users", json={"email": email, "password": mot_de_passe})
     if reponse.status_code == 201:
         return None
     if reponse.status_code == 409:
         return Refus.EMAIL_DEJA_UTILISE
     if reponse.status_code == 422:
-        return Refus.DONNEES_INVALIDES
+        return _donnees_invalides(reponse)
     raise _inattendue(f"statut {reponse.status_code}")
 
 
@@ -298,11 +343,13 @@ _REFUS_RESERVATION = {
     403: Refus.PROPRE_OBJET,
     404: Refus.INTROUVABLE,
     409: Refus.CRENEAU_PRIS,
-    422: Refus.DONNEES_INVALIDES,
 }
+# Corps fixe du 422 « commence dans le passé », figé par le contrat (FEATURE-004, AC-5, testé mot pour
+# mot côté backend). Seule une égalité exacte le reconnaît : tout autre 422 reste « dates à vérifier ».
+CORPS_DATE_PASSEE = {"detail": "La réservation ne peut pas commencer dans le passé"}
 
 
-def reserver(client: httpx2.Client, jeton: str, item_id: int, debut: str, fin: str) -> Refus | None:
+def reserver(client: httpx2.Client, jeton: str, item_id: int, debut: str, fin: str) -> Refus | DonneesInvalides | None:
     """POST /reservations. None si la réservation est confirmée (201) ; sinon le refus prévu."""
     if not _FORME_JETON.fullmatch(jeton):
         return Refus.SESSION_REFUSEE
@@ -310,6 +357,12 @@ def reserver(client: httpx2.Client, jeton: str, item_id: int, debut: str, fin: s
     reponse = _envoyer(client, "POST", "/reservations", json=corps, headers=_entetes(jeton))
     if reponse.status_code in _REFUS_RESERVATION:
         return _REFUS_RESERVATION[reponse.status_code]
+    if reponse.status_code == 422:
+        try:
+            date_passee = reponse.json() == CORPS_DATE_PASSEE
+        except ValueError:
+            date_passee = False
+        return Refus.DATE_PASSEE if date_passee else _donnees_invalides(reponse)
     if reponse.status_code != 201:
         raise _inattendue(f"statut {reponse.status_code}")
     return None

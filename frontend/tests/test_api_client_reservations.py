@@ -7,7 +7,7 @@ import httpx2
 import pytest
 
 from app import api_client
-from app.api_client import BackendIndisponible, Periode, Refus, ReponseInattendue
+from app.api_client import BackendIndisponible, DonneesInvalides, Periode, Refus, ReponseInattendue
 from app.config import get_settings
 
 JETON = "jeton.temoin.signe"
@@ -46,11 +46,31 @@ def test_reserver_transmet_les_dates_telles_quelles(api, backend_simule):
 @pytest.mark.parametrize(
     ("statut", "attendu"),
     [(401, Refus.SESSION_REFUSEE), (403, Refus.PROPRE_OBJET), (404, Refus.INTROUVABLE),
-     (409, Refus.CRENEAU_PRIS), (422, Refus.DONNEES_INVALIDES)],
+     (409, Refus.CRENEAU_PRIS)],
 )
 def test_reserver_refus_prevus(api, backend_simule, statut, attendu):
     backend_simule.repondre(_reponse(statut))
     assert api_client.reserver(api, JETON, 5, "2030-01-10", "2030-01-12") is attendu
+
+
+def test_reserver_422_date_dans_le_passe(api, backend_simule):
+    # Corps fixe du contrat (FEATURE-004, AC-5) → refus distinct, pour un message précis
+    backend_simule.repondre(_reponse(422, {"detail": "La réservation ne peut pas commencer dans le passé"}))
+    assert api_client.reserver(api, JETON, 5, "2020-01-10", "2020-01-12") is Refus.DATE_PASSEE
+
+
+def test_reserver_422_validation_relaie_les_erreurs(api, backend_simule):
+    corps = {"detail": [{"loc": ["body"], "type": "value_error", "msg": "Value error, la date de fin précède la date de début"}]}
+    backend_simule.repondre(_reponse(422, corps))
+    assert api_client.reserver(api, JETON, 5, "2030-01-12", "2030-01-10") == DonneesInvalides(
+        (api_client.ErreurChamp("body", "value_error"),)
+    )
+
+
+def test_reserver_422_autre_texte_n_est_pas_la_date_passee(api, backend_simule):
+    # Tout autre corps texte n'est PAS reconnu comme la règle du passé : message général
+    backend_simule.repondre(_reponse(422, {"detail": "x"}))
+    assert api_client.reserver(api, JETON, 5, "2030-01-10", "2030-01-12") == DonneesInvalides(())
 
 
 @pytest.mark.parametrize("fabrique", [_reponse(500), _reponse(400)], ids=["500", "400"])

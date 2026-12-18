@@ -81,9 +81,9 @@ def test_reserver_redirige_puis_confirme(client, backend_simule):
 
 @pytest.mark.parametrize(
     ("statut", "message"),
-    [(409, "Ce créneau est déjà réservé : choisissez d'autres dates."),
-     (422, "Dates invalides : vérifiez-les puis réessayez."),
-     (403, "Vous ne pouvez pas réserver votre propre objet.")],
+    [(409, "Ce créneau chevauche une réservation existante."),
+     (422, "Veuillez vérifier les dates saisies."),
+     (403, "Vous ne pouvez pas réserver votre propre matériel.")],
 )
 def test_reserver_refus_reaffiche_l_annonce(client, backend_simule, statut, message):
     csrf = _annonce_affichee(client, backend_simule, reservation=repondre(statut))

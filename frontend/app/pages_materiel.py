@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app import api_client, session
-from app.api_client import Refus, get_api_client
+from app.api_client import DonneesInvalides, Refus, get_api_client
 from app.pages_comptes import MESSAGES, _formulaire, _refuse_csrf, _templates, _vers_la_connexion
 
 router = APIRouter()
@@ -123,11 +123,24 @@ def publier(
 
 # --- Page de l'annonce (FEATURE-002, AC-11) et réservation (FEATURE-004, AC-10 à AC-13) ---
 
+# Messages choisis d'après les codes de l'API (statut, corps fixe du 422 « passé », type de l'erreur
+# de validation) : aucune règle n'est jugée ici, aucun texte de l'API n'est réaffiché (2026-12-18).
 MESSAGES_RESERVATION = {
-    Refus.CRENEAU_PRIS: (status.HTTP_409_CONFLICT, "Ce créneau est déjà réservé : choisissez d'autres dates."),
-    Refus.DONNEES_INVALIDES: (status.HTTP_422_UNPROCESSABLE_CONTENT, "Dates invalides : vérifiez-les puis réessayez."),
-    Refus.PROPRE_OBJET: (status.HTTP_403_FORBIDDEN, "Vous ne pouvez pas réserver votre propre objet."),
+    Refus.CRENEAU_PRIS: (status.HTTP_409_CONFLICT, "Ce créneau chevauche une réservation existante."),
+    Refus.PROPRE_OBJET: (status.HTTP_403_FORBIDDEN, "Vous ne pouvez pas réserver votre propre matériel."),
+    Refus.DATE_PASSEE: (status.HTTP_422_UNPROCESSABLE_CONTENT, "La date de début doit être aujourd'hui ou ultérieure."),
 }
+FIN_AVANT_DEBUT = "La date de fin doit être identique ou postérieure à la date de début."
+DATES_A_VERIFIER = "Veuillez vérifier les dates saisies."
+
+
+def _refus_de_reservation(refus: Refus | DonneesInvalides) -> tuple[int, str]:
+    if isinstance(refus, DonneesInvalides):
+        # Erreur du modèle entier (loc ["body"], value_error) : seul le contrôle « fin avant début »
+        # de ReservationCreate la produit ; tout le reste (date absente, mal formée…) : dates à vérifier.
+        fin_avant_debut = any(e.champ == "body" and e.type == "value_error" for e in refus.erreurs)
+        return status.HTTP_422_UNPROCESSABLE_CONTENT, FIN_AVANT_DEBUT if fin_avant_debut else DATES_A_VERIFIER
+    return MESSAGES_RESERVATION[refus]
 CONFIRMATION = "Votre réservation est confirmée."
 
 
@@ -203,5 +216,5 @@ def reserver(
         return _vers_la_connexion(effacer=True)
     if resultat is Refus.INTROUVABLE:
         return _introuvable(request)
-    statut, message = MESSAGES_RESERVATION[resultat]
+    statut, message = _refus_de_reservation(resultat)
     return _afficher_annonce(request, api, jeton, int(identifiant), statut, message, {"debut": debut, "fin": fin})
