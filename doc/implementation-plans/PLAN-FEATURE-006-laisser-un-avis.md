@@ -119,3 +119,4 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 - [x] **Étape 2a** — repository et service des avis. Tests écrits d'abord : erreur de collecte (modules absents), puis `24 passed` avec `test_architecture.py` (le service n'importe pas SQLAlchemy).
 - [x] **Étape 2b** — indicateurs d'avis des emprunts. Tests d'abord : `2 failed` (attribut absent), puis `44 passed` avec les tests de service des avis et de l'API d'historique (inchangée à ce stade : les nouveaux champs ne sont pas encore exposés).
 - [x] **Étape 3** — API. Tests d'abord : `52 failed, 12 passed` (routes et champs absents), puis `64 passed` ; suite backend complète : `408 passed`.
+- [x] **Étape 4** — client des avis. Tests d'abord : erreur de collecte (`Avis`, `AvisObjet` absents), puis `65 passed` ; suite frontend : `343 passed` après ajout des indicateurs aux réponses simulées de `test_historique.py`.

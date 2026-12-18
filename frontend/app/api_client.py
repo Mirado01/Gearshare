@@ -7,7 +7,7 @@ pour les tests (T1) : le client lui-même est toujours construit ici.
 
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
@@ -98,6 +98,8 @@ class Refus(Enum):
     INTROUVABLE = "introuvable"  # 404, ou 422 sur un identifiant que l'API refuse (FEATURE-002)
     PROPRE_OBJET = "propre_objet"  # 403 à la réservation de son propre objet (FEATURE-004)
     CRENEAU_PRIS = "creneau_pris"  # 409 à la réservation (FEATURE-004)
+    PAS_VOTRE_EMPRUNT = "pas_votre_emprunt"  # 403 au dépôt d'un avis (FEATURE-006)
+    AVIS_IMPOSSIBLE = "avis_impossible"  # 409 au dépôt d'un avis : non terminé ou déjà déposé (FEATURE-006)
 
 
 @dataclass(frozen=True)
@@ -353,6 +355,9 @@ class EntreeHistorique:
     fin: date
     statut: str
     contact: str  # e-mail de l'autre partie (D3)
+    # FEATURE-006 (AC-12) : indicateurs reçus de l'API pour les emprunts ; toujours faux pour les prêts.
+    avis_depose: bool = False
+    avis_possible: bool = False
 
 
 def _entier(valeur: object) -> int:
@@ -367,10 +372,20 @@ def _texte(valeur: object) -> str:
     return valeur
 
 
+def _booleen(valeur: object) -> bool:
+    if not isinstance(valeur, bool):
+        raise TypeError("booléen attendu")
+    return valeur
+
+
 def _entree(element: object, champ_contact: str) -> EntreeHistorique:
     if not isinstance(element, dict) or element.get("status") not in STATUTS:
         raise ValueError("entrée hors contrat")
+    indicateurs = {}
+    if champ_contact == "owner_email":  # emprunts : indicateurs d'avis obligatoires (FEATURE-006)
+        indicateurs = {"avis_depose": _booleen(element["has_review"]), "avis_possible": _booleen(element["can_review"])}
     return EntreeHistorique(
+        **indicateurs,
         id=_entier(element["id"]),
         item_id=_entier(element["item_id"]),
         titre=_texte(element["item_title"]),
@@ -409,3 +424,91 @@ def lire_emprunts(client: httpx2.Client, jeton: str) -> list[EntreeHistorique] |
 def lire_prets(client: httpx2.Client, jeton: str) -> list[EntreeHistorique] | Refus:
     """GET /users/me/loans : réservations sur mes objets, contact = emprunteur ; SESSION_REFUSEE (401)."""
     return _lire_historique(client, jeton, "/users/me/loans", "borrower_email")
+
+
+# --- FEATURE-006 : avis (étape 4) ---
+# Le frontend ne juge ni la note ni le commentaire : il traduit seulement leur format (AC-13).
+
+# Forme d'une note à convertir en entier JSON : chiffres ASCII, longueur bornée (revue du plan, I5).
+# Toute autre valeur est transmise telle quelle : l'API la refuse en 422, sans exception ici.
+_NOTE = re.compile(r"-?[0-9]{1,3}")
+
+_REFUS_AVIS = {
+    401: Refus.SESSION_REFUSEE,
+    403: Refus.PAS_VOTRE_EMPRUNT,
+    404: Refus.INTROUVABLE,
+    409: Refus.AVIS_IMPOSSIBLE,
+    422: Refus.DONNEES_INVALIDES,
+}
+
+
+def deposer_avis(client: httpx2.Client, jeton: str, reservation_id: int, note: str, commentaire: str) -> Refus | None:
+    """POST /reviews. None si l'avis est enregistré (201) ; sinon le refus prévu.
+    Sauts de ligne CRLF du textarea → LF ; commentaire vide → non transmis (revue du plan, m6)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    corps: dict = {"reservation_id": reservation_id, "rating": int(note) if _NOTE.fullmatch(note) else note}
+    commentaire = commentaire.replace("\r\n", "\n")
+    if commentaire:
+        corps["comment"] = commentaire
+    reponse = _envoyer(client, "POST", "/reviews", json=corps, headers=_entetes(jeton))
+    if reponse.status_code in _REFUS_AVIS:
+        return _REFUS_AVIS[reponse.status_code]
+    if reponse.status_code != 201:
+        raise _inattendue(f"statut {reponse.status_code}")
+    return None
+
+
+@dataclass(frozen=True)
+class Avis:
+    id: int
+    note: int
+    commentaire: str | None
+    date: datetime  # instant du dépôt, avec fuseau (affiché à Paris par la page)
+
+
+@dataclass(frozen=True)
+class AvisObjet:
+    nombre: int
+    moyenne: float | None
+    avis: list[Avis]
+
+
+def _avis(element: object) -> Avis:
+    if not isinstance(element, dict):
+        raise TypeError("avis hors contrat")
+    commentaire = element["comment"]
+    if commentaire is not None and not isinstance(commentaire, str):
+        raise TypeError("commentaire hors contrat")
+    instant = datetime.fromisoformat(_texte(element["created_at"]))
+    if instant.tzinfo is None:
+        raise ValueError("date sans fuseau")
+    return Avis(id=_entier(element["id"]), note=_entier(element["rating"]), commentaire=commentaire, date=instant)
+
+
+def lire_avis(client: httpx2.Client, jeton: str, item_id: int) -> AvisObjet | Refus:
+    """GET /items/{id}/reviews. Avis de l'objet ; SESSION_REFUSEE (401) ; INTROUVABLE (404, ou 422 :
+    identifiant que l'API refuse). Nombre incohérent avec la liste → hors contrat (revue du plan, m9)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "GET", f"/items/{item_id}/reviews", headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code in (404, 422):
+        return Refus.INTROUVABLE
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    corps = _corps_json(reponse)
+    try:
+        moyenne, elements = corps["average"], corps["reviews"]
+        if moyenne is not None and (isinstance(moyenne, bool) or not isinstance(moyenne, (int, float))):
+            raise TypeError("moyenne hors contrat")
+        if not isinstance(elements, list):
+            raise TypeError("avis hors contrat")
+        avis = [_avis(element) for element in elements]
+        nombre = _entier(corps["count"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _inattendue("corps inattendu (statut 200)") from exc
+    if nombre != len(avis):
+        raise _inattendue("corps inattendu (statut 200)")
+    return AvisObjet(nombre=nombre, moyenne=None if moyenne is None else float(moyenne), avis=avis)

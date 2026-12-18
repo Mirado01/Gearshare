@@ -7,7 +7,8 @@ from aides_formulaires import JETON, repondre, selon_chemin, set_cookies
 EMPRUNTS = "/users/me/borrowings"
 PRETS = "/users/me/loans"
 EMPRUNT = {"id": 3, "item_id": 5, "item_title": "Perceuse <b>pro</b>", "start_date": "2030-01-10",
-           "end_date": "2030-01-12", "status": "en_cours", "owner_email": "b@exemple.org"}
+           "end_date": "2030-01-12", "status": "en_cours", "owner_email": "b@exemple.org",
+           "has_review": False, "can_review": False}
 PRET = {"id": 4, "item_id": 6, "item_title": "Tente", "start_date": "2030-02-01", "end_date": "2030-02-03",
         "status": "terminee", "borrower_email": "c@exemple.org"}
 

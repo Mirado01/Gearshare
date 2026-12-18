@@ -11,7 +11,7 @@ from app.config import get_settings
 
 JETON = "jeton.temoin.signe"
 EMPRUNT = {"id": 3, "item_id": 5, "item_title": "Perceuse", "start_date": "2030-01-10", "end_date": "2030-01-12",
-           "status": "en_cours", "owner_email": "b@exemple.org"}
+           "status": "en_cours", "owner_email": "b@exemple.org", "has_review": False, "can_review": False}
 PRET = {"id": 4, "item_id": 6, "item_title": "Tente", "start_date": "2030-02-01", "end_date": "2030-02-01",
         "status": "a_venir", "borrower_email": "c@exemple.org"}
 LECTURES = {"lire_emprunts": ("/users/me/borrowings", EMPRUNT), "lire_prets": ("/users/me/loans", PRET)}
@@ -104,3 +104,35 @@ def test_historique_api_indisponible(api, backend_simule):
     backend_simule.repondre(_reponse(503))
     with pytest.raises(BackendIndisponible):
         api_client.lire_prets(api, JETON)
+
+
+# --- FEATURE-006 : indicateurs d'avis des emprunts (AC-8, AC-12) ---
+
+
+def test_emprunts_indicateurs_lus(api, backend_simule):
+    # Given deux emprunts : l'un avec avis, l'autre où un avis est possible
+    backend_simule.repondre(_reponse(200, [{**EMPRUNT, "has_review": True}, {**EMPRUNT, "id": 9, "can_review": True}]))
+    # When / Then les indicateurs reçus sont repris tels quels
+    resultat = api_client.lire_emprunts(api, JETON)
+    assert [(e.id, e.avis_depose, e.avis_possible) for e in resultat] == [(3, True, False), (9, False, True)]
+
+
+@pytest.mark.parametrize(
+    "corps",
+    [
+        pytest.param({k: v for k, v in EMPRUNT.items() if k != "can_review"}, id="indicateur_absent"),
+        pytest.param({**EMPRUNT, "has_review": "false"}, id="indicateur_texte"),
+        pytest.param({**EMPRUNT, "can_review": 1}, id="indicateur_entier"),
+    ],
+)
+def test_emprunts_indicateur_absent_hors_contrat(api, backend_simule, corps):
+    backend_simule.repondre(_reponse(200, [corps]))
+    with pytest.raises(ReponseInattendue):
+        api_client.lire_emprunts(api, JETON)
+
+
+def test_prets_sans_indicateurs(api, backend_simule):
+    # Given un prêt (aucun indicateur dans le contrat) ; Then lu sans avis possible
+    backend_simule.repondre(_reponse(200, [PRET]))
+    [pret] = api_client.lire_prets(api, JETON)
+    assert (pret.avis_depose, pret.avis_possible) == (False, False)
