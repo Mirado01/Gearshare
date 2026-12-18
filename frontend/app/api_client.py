@@ -101,6 +101,29 @@ class Refus(Enum):
     PAS_VOTRE_EMPRUNT = "pas_votre_emprunt"  # 403 au dépôt d'un avis (FEATURE-006)
     AVIS_IMPOSSIBLE = "avis_impossible"  # 409 au dépôt d'un avis : non terminé ou déjà déposé (FEATURE-006)
     DATE_PASSEE = "date_passee"  # 422 à la réservation, corps fixe de FEATURE-004 AC-5 (messages précis)
+    # EVOL-001 : vérification de l'adresse (corps fixes reconnus par égalité exacte, ADR-009)
+    NON_VERIFIE = "non_verifie"  # 403 à la connexion : mot de passe juste, adresse non vérifiée
+    CODE_INCORRECT = "code_incorrect"  # 400
+    TROP_DE_TENTATIVES = "trop_de_tentatives"  # 400
+    CODE_EXPIRE = "code_expire"  # 400
+    CODE_REFUSE = "code_refuse"  # autre 400 : message de secours
+    DEJA_VERIFIEE = "deja_verifiee"  # 409
+    RENVOI_TROP_RAPIDE = "renvoi_trop_rapide"  # 429
+    ENVOI_IMPOSSIBLE = "envoi_impossible"  # 503 de l'envoi du code (corps exact), pas de la base
+
+
+class CompteNonVerifie(Exception):
+    """EVOL-001 (AC-20) : l'API refuse la session car l'adresse n'est pas vérifiée (403, corps exact).
+    Levée par _envoyer pour toute requête AUTHENTIFIÉE ; traitée centralement par app/main.py."""
+
+
+CORPS_NON_VERIFIE = {"detail": "Adresse e-mail non vérifiée"}
+CORPS_ENVOI_IMPOSSIBLE = {"detail": "Envoi du code impossible, réessayez plus tard"}
+CODES_400 = {
+    "Code incorrect": Refus.CODE_INCORRECT,
+    "Trop de tentatives : demandez un nouveau code": Refus.TROP_DE_TENTATIVES,
+    "Code expiré : demandez un nouveau code": Refus.CODE_EXPIRE,
+}
 
 
 # --- Erreurs structurées d'un 422 (messages précis, 2026-12-18) ---
@@ -164,14 +187,33 @@ def _inattendue(cause: str) -> ReponseInattendue:
     return ReponseInattendue()
 
 
-def _envoyer(client: httpx2.Client, methode: str, chemin: str, **options) -> httpx2.Response:
-    """Envoie la requête ; erreur de transport ou 503 de l'API → BackendIndisponible (AC-16, T12)."""
+def _corps_egal(reponse: httpx2.Response, attendu: dict) -> bool:
+    try:
+        return reponse.json() == attendu
+    except ValueError:
+        return False
+
+
+def _envoyer(
+    client: httpx2.Client, methode: str, chemin: str, corps_503_accepte: dict | None = None, **options
+) -> httpx2.Response:
+    """Envoie la requête ; erreur de transport ou 503 de l'API → BackendIndisponible (AC-16, T12).
+
+    EVOL-001 : un 503 dont le corps vaut exactement `corps_503_accepte` est rendu à l'appelant (échec
+    de l'envoi du code, pas de la base) ; un 403 « adresse non vérifiée » sur une requête authentifiée
+    lève CompteNonVerifie (AC-20 ; revue du plan, I3 : la connexion, sans jeton, le traite elle-même)."""
     try:
         reponse = client.request(methode, chemin, **options)
     except httpx2.RequestError as exc:
         raise _indisponible(type(exc).__name__) from exc
     if reponse.status_code == 503:
+        if corps_503_accepte is not None and _corps_egal(reponse, corps_503_accepte):
+            return reponse
         raise _indisponible("statut 503")
+    if reponse.status_code == 403 and "Authorization" in (options.get("headers") or {}) and _corps_egal(
+        reponse, CORPS_NON_VERIFIE
+    ):
+        raise CompteNonVerifie()
     return reponse
 
 
@@ -202,6 +244,8 @@ def se_connecter(client: httpx2.Client, email: str, mot_de_passe: str) -> str | 
     reponse = _envoyer(client, "POST", "/auth/login", json={"email": email, "password": mot_de_passe})
     if reponse.status_code == 401:
         return Refus.IDENTIFIANTS_REFUSES
+    if reponse.status_code == 403 and _corps_egal(reponse, CORPS_NON_VERIFIE):
+        return Refus.NON_VERIFIE  # EVOL-001 (AC-19)
     if reponse.status_code == 422:
         return Refus.DONNEES_INVALIDES
     if reponse.status_code != 200:
@@ -578,3 +622,38 @@ def lire_avis(client: httpx2.Client, jeton: str, item_id: int) -> AvisObjet | Re
     if nombre != len(avis) or (nombre == 0) != (moyenne is None):
         raise _inattendue("corps inattendu (statut 200)")
     return AvisObjet(nombre=nombre, moyenne=None if moyenne is None else float(moyenne), avis=avis)
+
+
+# --- EVOL-001 : vérification de l'adresse (étape 6) ---
+# Routes publiques : aucun jeton. Le code saisi est transmis tel quel ; l'API seule le juge.
+
+
+def verifier_email(client: httpx2.Client, email: str, code: str) -> Refus | DonneesInvalides | None:
+    """POST /email-verifications. None si l'adresse est vérifiée (204) ; sinon le refus prévu."""
+    reponse = _envoyer(client, "POST", "/email-verifications", json={"email": email, "code": code})
+    if reponse.status_code == 204:
+        return None
+    if reponse.status_code == 400:
+        detail = _corps_json(reponse).get("detail")
+        return CODES_400.get(detail, Refus.CODE_REFUSE) if isinstance(detail, str) else Refus.CODE_REFUSE
+    if reponse.status_code == 409:
+        return Refus.DEJA_VERIFIEE
+    if reponse.status_code == 422:
+        return _donnees_invalides(reponse)
+    raise _inattendue(f"statut {reponse.status_code}")
+
+
+def renvoyer_code(client: httpx2.Client, email: str) -> Refus | DonneesInvalides | None:
+    """POST /verification-codes. None si la demande est acceptée (202, même réponse pour toute adresse)."""
+    reponse = _envoyer(
+        client, "POST", "/verification-codes", corps_503_accepte=CORPS_ENVOI_IMPOSSIBLE, json={"email": email}
+    )
+    if reponse.status_code == 202:
+        return None
+    if reponse.status_code == 429:
+        return Refus.RENVOI_TROP_RAPIDE
+    if reponse.status_code == 503:
+        return Refus.ENVOI_IMPOSSIBLE
+    if reponse.status_code == 422:
+        return _donnees_invalides(reponse)
+    raise _inattendue(f"statut {reponse.status_code}")
