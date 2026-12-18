@@ -81,6 +81,8 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 
 ## 4. Traçabilité AC → tests
 
+_Tableau prévisionnel. Les noms réels des tests, dont certains diffèrent (tests regroupés ou renommés), sont dans la fiche, § 10._
+
 | AC | Tests |
 |---|---|
 | AC-1 | `test_deposer_nominal_rattache_a_la_reservation`, `test_deposer_fin_hier_accepte`, `test_deposer_avis_201`, `test_deposer_avis_sans_commentaire_201` |
@@ -122,3 +124,5 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 - [x] **Étape 4** — client des avis. Tests d'abord : erreur de collecte (`Avis`, `AvisObjet` absents), puis `65 passed` ; suite frontend : `343 passed` après ajout des indicateurs aux réponses simulées de `test_historique.py`.
 - [x] **Étape 5** — pages. Tests d'abord : `30 failed, 41 passed` (route, partie « Avis » et troisième lecture absentes), puis suite frontend `374 passed`. Erreur de l'agent corrigée avant le commit : une assertion de `test_deposer_succes_303_puis_message` comparait les octets JSON « ou » le corps décodé ; remplacée par la seule comparaison du corps décodé.
 - [x] **Étape 6** — parcours `laisser-un-avis.md`, architecture, modèle de données, runbook (migration 0005, pages et routes).
+- [x] **Revue de la PR** (`doc/reviews/PR-FEATURE-006-review.md`) : 0 C, 2 I, 10 m. I1 et I2 corrigés par deux commits `fix:` distincts, tests rouges d'abord ; m1, m2, m3, m5 corrigés ; m4, m9 documentés ; m6 à m8 écartés (refactorisations secondaires).
+- [x] **Vérification globale** : backend `412 passed` (couverture 99 %), frontend `376 passed` (99 %), une exécution chacune ; clone `gearshare-verif` neuf : `0005 (head)`, parcours de bout en bout `50 / 50`. Rapport : `doc/agent/verification-FEATURE-006-et-MVP.md`.

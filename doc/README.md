@@ -21,14 +21,12 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
 8. [`architecture/`](architecture/) : [les trois services, leurs responsabilités et leurs réseaux](architecture/architecture.md) ; [backend : couches, comptes, objets, accès aux données et migrations](architecture/backend-donnees.md).
-9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, connexion, profil, déconnexion, erreurs, matrice d'autorisation) ; [publier du matériel](user-flows/publier-du-materiel.md) (publication, annonce, erreurs, matrice d'autorisation) ; [rechercher du matériel](user-flows/rechercher-du-materiel.md) (recherche, pagination, erreurs, limites) ; [réserver du matériel](user-flows/reserver-du-materiel.md) (créneaux à la journée, conflits, autorisation, limites) ; [historique des prêts](user-flows/historique-des-prets.md) (emprunts et prêts, statuts, autorisation, limites).
-10. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)) et prompts significatifs ([`prompts/`](agent/prompts/)).
+9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, connexion, profil, déconnexion, erreurs, matrice d'autorisation) ; [publier du matériel](user-flows/publier-du-materiel.md) (publication, annonce, erreurs, matrice d'autorisation) ; [rechercher du matériel](user-flows/rechercher-du-materiel.md) (recherche, pagination, erreurs, limites) ; [réserver du matériel](user-flows/reserver-du-materiel.md) (créneaux à la journée, conflits, autorisation, limites) ; [historique des prêts](user-flows/historique-des-prets.md) (emprunts et prêts, statuts, autorisation, limites) ; [laisser un avis](user-flows/laisser-un-avis.md) (dépôt après un emprunt terminé, consultation anonyme, refus, limites).
+10. [`agent/`](agent/) : journal de travail avec l'agent ([`journal.md`](agent/journal.md)), prompts significatifs ([`prompts/`](agent/prompts/)) et [vérification finale du MVP](agent/verification-FEATURE-006-et-MVP.md).
 
 ## À venir
 
-- `architecture/` : modèle de données des fonctionnalités suivantes.
-- `user-flows/` : parcours des fonctionnalités suivantes.
-- `retour-experience.md` : bilan honnête de l'usage de l'agent.
+- `retour-experience.md` : bilan honnête de l'usage de l'agent (à rédiger par l'équipe, par exemple avec la commande `/retex`).
 
 ## Source pédagogique
 

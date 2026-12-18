@@ -2255,3 +2255,33 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - limites acceptées pour cette version : pas de pagination, de filtre, de tri personnalisé ni de clôture explicite ;
   - pas de nouvelle revue complète, pas de modification fonctionnelle.
 - **Fait par l'agent :** § 10 et statut de la fiche, cette entrée. Un commit documentaire ; aucun code modifié ; ni push ni merge.
+
+## 2026-12-18 — FEATURE-006 : laisser un avis après un emprunt, puis vérification finale du MVP
+
+- **Demande de l'équipe :** FEATURE-006 de bout en bout, puis vérification globale du MVP et clôture ; ni push, ni merge, ni commit sur `main` ; une seule exécution de la suite backend à la fois ; ne jamais supprimer les volumes ni toucher aux données de travail.
+- **Préparation :** `main` (`983135d`) contient FEATURE-001 à FEATURE-005 et leurs commits de validation ; dépôt propre ; branche `feature/laisser-un-avis` créée depuis `main`.
+- **Décisions métier, posées avant la fiche** (choix de l'équipe parmi les options proposées par l'agent) :
+  - D1 : l'emprunteur seul laisse un avis, un par réservation terminée ;
+  - D2 : note entière de 1 à 5, commentaire facultatif de 1 000 caractères au plus ;
+  - D3 : avis consultables sur l'annonce, auteur anonyme ;
+  - D4 : avis définitif, ni modification ni suppression.
+
+  Les décisions D5 à D11 sont de l'agent (avis rattaché à la réservation seule, codes, aucun délai, routes, moyenne calculée par l'API, formulaire dans l'historique, note strictement entière) : elles restent à valider (Q1 de la fiche).
+- **Critique du plan par le `reviewer`** (0 C, 8 I, 11 m), toutes intégrées avant le code. Principales : NUL et rognage du commentaire (I1, I2) ; méthode pour obtenir un emprunt terminé sur le clone (I3) ; anonymat relatif vis-à-vis du propriétaire, écrit en limite (I4) ; conversion bornée de la note dans le frontend (I5) ; saisie conservée dans le bon formulaire (I6) ; arrondi « moitié vers le haut » (I8) ; étape 2 coupée en deux (m11).
+- **Implémentation, tests écrits d'abord** (détail : plan, § 7) : migration 0005 (table `reviews`, UNIQUE, CHECK), repository et service, indicateurs `has_review` / `can_review` dans les emprunts, `POST /reviews` et `GET /items/{id}/reviews`, client et pages du frontend. Chaque étape a été vue rouge, puis verte.
+- **Erreurs de l'agent :**
+  - un script d'édition du plan s'est arrêté sur une substitution devenue inutile, mais le `git commit` de la ligne suivante est parti quand même, sans le plan à jour. Le plan a été mis à jour, puis le commit **amendé** (il n'était pas poussé) ;
+  - une assertion de `test_deposer_succes_303_puis_message` comparait les octets JSON « ou » le corps décodé, ce qui l'affaiblissait. Elle a été remplacée avant le commit ;
+  - dans le script de bout en bout, un contrôle « recherche sans résultat » finissait par `or True`, donc toujours vrai. Il a été remplacé avant l'exécution par une vraie vérification ;
+  - à la première exécution, le script cherchait le jeton anti-CSRF sur `/historique`, qui n'en a pas quand aucun avis n'est possible. Il a été corrigé (jeton lu sur `/profil`), puis relancé.
+- **Revue de la PR par le `reviewer`** (une passe, `doc/reviews/PR-FEATURE-006-review.md`) : 0 C, 2 I, 10 m.
+  - I1 : `reservation_id` « 5 », 5.0 ou `true` étaient acceptés. Tests rouges (3), puis correction : `db81044` ;
+  - I2 : un `count` non nul avec `average` nul aurait produit une 500 dans la page de l'annonce. Tests rouges (2), puis correction : `63a3b82` ;
+  - m1, m2, m3, m5 corrigés ; m4 et m9 documentés ; m6 à m8 écartés (refactorisations secondaires).
+- **Vérification finale (réelle)** — rapport : `doc/agent/verification-FEATURE-006-et-MVP.md` :
+  - backend `412 passed` (couverture 99 %), frontend `376 passed` (99 %), une exécution chacune ;
+  - clone `gearshare-verif` neuf : trois `healthy`, `0005 (head)` ; parcours des six fonctionnalités de bout en bout, **50 / 50 contrôles**, aucune 500 dans les journaux ;
+  - une seule écriture SQL directe, dans la base du clone (dates d'une réservation reculées pour obtenir un emprunt terminé), commande et résultat (`UPDATE 1`) consignés ;
+  - le clone a été démonté seul ; `gearshare_pgdata` est intact. La pile de travail n'a pas été relancée.
+- **Clôture :** fiche (§ 10, AC → tests réels), plan, parcours `laisser-un-avis.md`, architecture, runbook, README et index de `doc/` mis à jour.
+- **À valider par l'équipe :** Q1 (D5 à D11) et le bilan du MVP. Ni push ni merge.

@@ -1,6 +1,6 @@
 # FEATURE-006 — Laisser un avis après un emprunt
 
-- **Statut :** rédigée par l'agent le 2026-12-18. Les décisions métier D1 à D4 sont **prises par l'équipe** le 2026-12-18, en réponse aux questions de l'agent ; les décisions D5 et suivantes sont **prises par l'agent** par délégation (demande de l'équipe du 2026-12-18 : feature de bout en bout) et restent à valider. Critique du `reviewer` intégrée avant le code (`doc/reviews/PLAN-FEATURE-006-review.md`, repères [rF6, …]). Validation finale à venir.
+- **Statut :** **implémentée** sur `feature/laisser-un-avis` le 2026-12-18, conforme aux AC-1 à AC-15 (voir § 10) ; **validation de l'équipe à venir**. Rédigée par l'agent le 2026-12-18. Les décisions métier D1 à D4 sont **prises par l'équipe** le 2026-12-18, en réponse aux questions de l'agent ; les décisions D5 et suivantes sont **prises par l'agent** par délégation (demande de l'équipe du 2026-12-18 : feature de bout en bout) et restent à valider. Critique du `reviewer` intégrée avant le code (`doc/reviews/PLAN-FEATURE-006-review.md`, repères [rF6, …]). Validation finale à venir.
 - **Branche :** `feature/laisser-un-avis`, créée depuis `main` `983135d` (FEATURE-001 à FEATURE-005 et leurs commits de validation inclus).
 - **Fonctionnalité officielle :** n° 6 du cahier des charges (§ 2), « Laisser un avis après un emprunt ».
 - **Réutilise :** les comptes et le jeton (FEATURE-001), les annonces et leur page (FEATURE-002), les réservations et la date de Paris (FEATURE-004, D4), le statut « terminée » et la page « Mon historique » (FEATURE-005, D2).
@@ -104,3 +104,31 @@ Non renseignées par l'équipe (fonctionnalité officielle).
 ## 9. Questions ouvertes (pour la validation finale)
 
 - **Q1 :** les décisions D5 à D11 de l'agent conviennent-elles ?
+
+## 10. Comportement implémenté et traçabilité (2026-12-18)
+
+Le comportement implémenté suit les AC-1 à AC-15, sans écart fonctionnel. Précisions apportées pendant l'implémentation :
+
+- `reservation_id` est un entier JSON **strict** (`"5"`, `5.0`, `true` → 422), comme `rating` (revue de la PR, I1).
+- Le frontend considère comme hors contrat (502) une réponse d'avis dont la moyenne est absente alors qu'il y a des avis, ou présente sans avis (revue de la PR, I2).
+- Le formulaire d'avis n'a ni `required` ni `maxlength` : l'API juge seule (comme FEATURE-004, AC-13).
+
+| AC | Tests réels |
+|---|---|
+| AC-1 | `test_deposer_nominal_rattache_a_la_reservation`, `test_deposer_sans_commentaire`, `test_deposer_avis_201`, `test_deposer_avis_sans_commentaire_201` |
+| AC-2 | `test_deposer_par_un_autre_que_l_emprunteur_refuse`, `test_deposer_pas_l_emprunteur_avant_non_termine`, `test_deposer_avis_pas_l_emprunteur_403`, `test_deposer_avis_donnees_invalides_422` (champs `author_id`, `borrower_id`, `item_id`) |
+| AC-3 | `test_deposer_emprunt_non_termine_refuse` (fin aujourd'hui, en cours, à venir), `test_deposer_avis_non_termine_409` ; fin hier acceptée : `test_deposer_nominal_rattache_a_la_reservation` |
+| AC-4 | `test_second_avis_meme_reservation_refuse` (base), `test_second_avis_refuse_premier_inchange`, `test_deux_emprunts_du_meme_objet_deux_avis`, `test_deposer_avis_doublon_409`, `test_autre_violation_non_traduite` |
+| AC-5 | `test_deposer_avis_donnees_invalides_422` (23 cas), `test_deposer_avis_champ_obligatoire_absent_422`, `test_commentaire_de_1000_caracteres_accepte`, `test_note_hors_bornes_refusee`, `test_notes_limites_acceptees`, `test_commentaire_sans_caractere_visible_refuse`, `test_commentaire_trop_long_refuse` |
+| AC-6 | `test_deposer_reservation_absente`, `test_deposer_avis_reservation_absente_404` |
+| AC-7 | `test_moyenne_arrondie`, `test_avis_de_l_objet_seulement_les_siens_et_ordonnes`, `test_avis_de_meme_date_par_id_decroissant`, `test_avis_objet_sans_avis`, `test_avis_objet_absent`, `test_lecture_des_avis_une_seule_requete`, `test_lire_avis_objet_200_anonymes_et_ordonnes`, `test_lire_avis_objet_isolation`, `test_lire_avis_objet_vide`, `test_lire_avis_objet_absent_404`, `test_lire_avis_objet_identifiant_invalide_422` |
+| AC-8 | `test_indicateurs_d_avis_des_emprunts`, `test_une_seule_requete_par_liste`, `test_emprunts_indicateurs_d_avis`, `test_prets_inchanges`, `test_aucun_champ_interne` |
+| AC-9 | `test_deposer_avis_sans_authentification_401`, `test_lire_avis_sans_authentification_401` (sans jeton, signature altérée, expiré, compte inexistant) |
+| AC-10 | `test_reviews_table.py` (11 tests), `test_migration_0005_aller_retour`, `test_modele_et_migration_concordent` |
+| AC-11 | `test_avis_base_indisponible_503` (dépôt et lecture) |
+| AC-12 | `test_formulaire_affiche_seulement_si_can_review`, `test_avis_depose_affiche`, `test_pas_de_formulaire_dans_mes_prets`, `test_emprunts_indicateurs_lus`, `test_emprunts_indicateur_absent_hors_contrat`, `test_prets_sans_indicateurs` |
+| AC-13 | `test_deposer_csrf_absent_403_sans_appel`, `test_deposer_succes_303_puis_message`, `test_message_seulement_pour_la_valeur_prevue`, `test_deposer_avis_envoie_entier_et_omet_commentaire_vide`, `test_deposer_avis_crlf_normalise`, `test_deposer_avis_note_non_numerique_transmise_telle_quelle` |
+| AC-14 | `test_deposer_refus_409_422_403`, `test_saisie_conservee_dans_le_seul_bon_formulaire`, `test_deposer_introuvable_404`, `test_identifiant_mal_forme_404_sans_appel`, `test_deposer_sans_session_redirige_sans_appel`, `test_deposer_session_refusee_401_connexion`, `test_refus_puis_relecture_401_connexion`, `test_refus_puis_relecture_503`, `test_deposer_503`, `test_deposer_502`, `test_deposer_avis_refus`, `test_deposer_avis_statut_inattendu_502`, `test_deposer_avis_indisponible` |
+| AC-15 | `test_annonce_affiche_moyenne_et_avis_echappes`, `test_moyenne_entiere_avec_une_decimale`, `test_date_de_l_avis_a_paris`, `test_annonce_sans_avis`, `test_annonce_lecture_avis_erreurs`, `test_lire_avis_contenu`, `test_lire_avis_vide`, `test_lire_avis_hors_contrat`, `test_lire_avis_refus`, `test_lire_avis_indisponible` |
+
+Vérifié aussi de bout en bout sur un clone (rapport : `doc/agent/verification-FEATURE-006-et-MVP.md`).
