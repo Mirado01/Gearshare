@@ -2285,3 +2285,13 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - le clone a été démonté seul ; `gearshare_pgdata` est intact. La pile de travail n'a pas été relancée.
 - **Clôture :** fiche (§ 10, AC → tests réels), plan, parcours `laisser-un-avis.md`, architecture, runbook, README et index de `doc/` mis à jour.
 - **À valider par l'équipe :** Q1 (D5 à D11) et le bilan du MVP. Ni push ni merge.
+
+## 2026-12-18 — FEATURE-006 et MVP : validation de l'équipe
+
+- **Demande préalable de l'équipe :** recevoir le texte exact des décisions D5 à D11 avant la fusion. L'agent les a recopiées de la fiche, sans rien modifier ; il a signalé que la validation stricte de `reservation_id` (revue de la PR, I1) figure au § 10 et non dans D11.
+- **Décisions de l'équipe :**
+  - D5 à D11 validées sans réserve ;
+  - validation stricte de `reservation_id` validée : seules les valeurs réellement fournies comme entiers sont acceptées ;
+  - bilan technique du MVP validé : backend `412 passed`, frontend `376 passed`, couverture 99 % pour les deux suites, 50 / 50 contrôles sur le clone ;
+  - limites documentées acceptées ; pas de nouvelle revue complète, pas de modification fonctionnelle.
+- **Fait par l'agent :** § 11 et statut de la fiche, cette entrée. Un commit documentaire ; aucun code modifié ; aucune vérification relancée ; ni push ni merge. La fusion dans `main` sera faite par l'équipe.

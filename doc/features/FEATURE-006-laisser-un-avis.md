@@ -1,6 +1,6 @@
 # FEATURE-006 — Laisser un avis après un emprunt
 
-- **Statut :** **implémentée** sur `feature/laisser-un-avis` le 2026-12-18, conforme aux AC-1 à AC-15 (voir § 10) ; **validation de l'équipe à venir**. Rédigée par l'agent le 2026-12-18. Les décisions métier D1 à D4 sont **prises par l'équipe** le 2026-12-18, en réponse aux questions de l'agent ; les décisions D5 et suivantes sont **prises par l'agent** par délégation (demande de l'équipe du 2026-12-18 : feature de bout en bout) et restent à valider. Critique du `reviewer` intégrée avant le code (`doc/reviews/PLAN-FEATURE-006-review.md`, repères [rF6, …]). Validation finale à venir.
+- **Statut :** **implémentée** sur `feature/laisser-un-avis` le 2026-12-18, conforme aux AC-1 à AC-15 (voir § 10) ; **validée par l'équipe le 2026-12-18** (voir § 11). Rédigée par l'agent le 2026-12-18. Les décisions métier D1 à D4 sont **prises par l'équipe** le 2026-12-18, en réponse aux questions de l'agent ; les décisions D5 et suivantes sont **prises par l'agent** par délégation (demande de l'équipe du 2026-12-18 : feature de bout en bout) et ont été validées par l'équipe le 2026-12-18 (§ 11). Critique du `reviewer` intégrée avant le code (`doc/reviews/PLAN-FEATURE-006-review.md`, repères [rF6, …]).
 - **Branche :** `feature/laisser-un-avis`, créée depuis `main` `983135d` (FEATURE-001 à FEATURE-005 et leurs commits de validation inclus).
 - **Fonctionnalité officielle :** n° 6 du cahier des charges (§ 2), « Laisser un avis après un emprunt ».
 - **Réutilise :** les comptes et le jeton (FEATURE-001), les annonces et leur page (FEATURE-002), les réservations et la date de Paris (FEATURE-004, D4), le statut « terminée » et la page « Mon historique » (FEATURE-005, D2).
@@ -132,3 +132,13 @@ Le comportement implémenté suit les AC-1 à AC-15, sans écart fonctionnel. Pr
 | AC-15 | `test_annonce_affiche_moyenne_et_avis_echappes`, `test_moyenne_entiere_avec_une_decimale`, `test_date_de_l_avis_a_paris`, `test_annonce_sans_avis`, `test_annonce_lecture_avis_erreurs`, `test_lire_avis_contenu`, `test_lire_avis_vide`, `test_lire_avis_hors_contrat`, `test_lire_avis_refus`, `test_lire_avis_indisponible` |
 
 Vérifié aussi de bout en bout sur un clone (rapport : `doc/agent/verification-FEATURE-006-et-MVP.md`).
+
+## 11. Validation de l'équipe (2026-12-18)
+
+Décisions de l'équipe, dans ses termes :
+
+- **Q1 :** toutes les décisions D5 à D11 sont validées, sans réserve.
+- **Validation stricte de `reservation_id`** (§ 10, revue de la PR I1) : validée ; seules les valeurs entières réellement fournies comme entiers sont acceptées.
+- **Bilan technique du MVP validé :** 412 tests backend et 376 tests frontend réussis, couverture de 99 % pour les deux suites, 50 contrôles sur 50 réussis sur le clone de vérification.
+- **Limites documentées acceptées.**
+- Aucune nouvelle revue complète ni modification fonctionnelle supplémentaire.
