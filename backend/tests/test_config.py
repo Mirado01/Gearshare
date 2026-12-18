@@ -265,3 +265,60 @@ def test_check_config_signale_jwt_expire_minutes(monkeypatch, capsys, valeur):
     assert capsys.readouterr().err.strip().splitlines() == [
         "Configuration invalide : JWT_EXPIRE_MINUTES — entier entre 1 et 1440 attendu (minutes)"
     ]
+
+
+# --- EVOL-001, étape 2 : configuration SMTP (AC-22) ---
+# Les autres variables (base, clé) viennent de l'environnement de la suite (conftest).
+
+
+@pytest.mark.parametrize(
+    ("variable", "valeur"),
+    [("SMTP_HOST", None), ("SMTP_FROM", None), ("SMTP_PORT", "0"), ("SMTP_PORT", "70000"),
+     ("SMTP_FROM", "pas une adresse"), ("SMTP_STARTTLS", "peut-etre")],
+    ids=["hote_absent", "expediteur_absent", "port_0", "port_70000", "expediteur_invalide", "starttls_invalide"],
+)
+def test_config_smtp_obligatoire_et_bornee(monkeypatch, variable, valeur):
+    if valeur is None:
+        monkeypatch.delenv(variable, raising=False)
+    else:
+        monkeypatch.setenv(variable, valeur)
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert _variables_en_erreur(erreur.value) == {variable}
+
+
+@pytest.mark.parametrize("present", ["SMTP_USERNAME", "SMTP_PASSWORD"])
+def test_config_smtp_identifiant_et_mot_de_passe_ensemble(monkeypatch, present):
+    # Given un seul des deux identifiants SMTP ; Then refus (tous les deux, ou aucun)
+    monkeypatch.delenv("SMTP_USERNAME", raising=False)
+    monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+    monkeypatch.setenv(present, "temoin-secret-smtp")
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert "temoin-secret-smtp" not in str(erreur.value)
+
+
+def test_config_smtp_valeurs_par_defaut(monkeypatch):
+    for variable in ("SMTP_PORT", "SMTP_STARTTLS", "SMTP_USERNAME", "SMTP_PASSWORD"):
+        monkeypatch.delenv(variable, raising=False)
+    reglages = Settings()
+    assert (reglages.smtp_port, reglages.smtp_starttls, reglages.smtp_username, reglages.smtp_password) == (587, True, None, None)
+
+
+def test_check_config_smtp_sans_valeur(monkeypatch, capsys):
+    # Given un mot de passe SMTP sans identifiant ; Then une ligne, sans la valeur reçue
+    monkeypatch.delenv("SMTP_USERNAME", raising=False)
+    monkeypatch.setenv("SMTP_PASSWORD", "temoin-secret-smtp")
+    monkeypatch.setenv("SMTP_PORT", "0")
+    code = check_config.main()
+    sortie = capsys.readouterr().err
+    assert code == 1
+    assert "SMTP_PORT" in sortie and "temoin-secret-smtp" not in sortie
+
+
+def test_config_smtp_identifiants_vides_valent_absents(monkeypatch):
+    # Compose transmet "" quand .env ne définit pas la variable : pas d'authentification SMTP
+    monkeypatch.setenv("SMTP_USERNAME", "")
+    monkeypatch.setenv("SMTP_PASSWORD", "")
+    reglages = Settings()
+    assert (reglages.smtp_username, reglages.smtp_password) == (None, None)

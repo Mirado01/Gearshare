@@ -49,6 +49,41 @@ def pytest_configure(config):
     # 3. Configuration de sécurité connue pour toute la suite (S5, T7) : clé de test, durée par défaut.
     os.environ["JWT_SECRET"] = CLE_JWT_DE_TEST
     os.environ.pop("JWT_EXPIRE_MINUTES", None)
+    # 4. SMTP (EVOL-001) : un hôte qui ne peut pas exister (.invalid, RFC 6761). Aucun test n'envoie
+    # de vrai message : la fixture autouse « courriels » capture les envois (revue du plan, m2).
+    os.environ["SMTP_HOST"] = "smtp-interdit.invalid"
+    os.environ["SMTP_PORT"] = "25"
+    os.environ["SMTP_FROM"] = "no-reply@gearshare.exemple.org"
+    os.environ["SMTP_STARTTLS"] = "false"
+    os.environ.pop("SMTP_USERNAME", None)
+    os.environ.pop("SMTP_PASSWORD", None)
+
+
+class SMTPInterdit:
+    """Remplace smtplib.SMTP pendant les tests : toute connexion réelle fait échouer le test."""
+
+    def __init__(self, *args, **kwargs):
+        pytest.fail("connexion SMTP réelle tentée pendant un test (utiliser la fixture courriels)")
+
+
+@pytest.fixture
+def vrai_courriel():
+    """Marqueur : le test utilise le vrai module app.courriel (test_courriel.py seulement)."""
+
+
+@pytest.fixture(autouse=True)
+def courriels(request, monkeypatch):
+    """Envois capturés : liste de (destinataire, code). Le vrai module app.courriel n'est appelé que
+    par les tests qui demandent la fixture vrai_courriel ; ailleurs, smtplib.SMTP échoue bruyamment."""
+    import smtplib
+
+    from app import courriel
+
+    envoyes: list[tuple[str, str]] = []
+    if "vrai_courriel" not in request.fixturenames:
+        monkeypatch.setattr(courriel, "envoyer_code", lambda destinataire, code: envoyes.append((destinataire, code)))
+        monkeypatch.setattr(smtplib, "SMTP", SMTPInterdit)
+    return envoyes
 
 
 @pytest.fixture(scope="session")

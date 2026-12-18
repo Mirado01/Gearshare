@@ -7,7 +7,7 @@ Seules les variables d'environnement du processus sont lues : c'est Compose qui 
 
 from functools import lru_cache
 
-from pydantic import Field, PostgresDsn, SecretStr, field_validator
+from pydantic import EmailStr, Field, PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Seul pilote installé (ADR-004, D2) : une URL « postgresql:// » chargerait psycopg2.
@@ -40,6 +40,27 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(
         default=30, alias="JWT_EXPIRE_MINUTES", gt=0, le=JWT_EXPIRE_MINUTES_MAX
     )
+
+    # EVOL-001 (AC-22) : serveur SMTP de l'envoi des codes. Hôte et expéditeur obligatoires ; STARTTLS
+    # vrai par défaut (sûr) ; la pile de développement vise Mailpit, sans TLS, par .env / Compose.
+    smtp_host: str = Field(alias="SMTP_HOST", min_length=1)
+    smtp_port: int = Field(default=587, alias="SMTP_PORT", ge=1, le=65535)
+    smtp_from: EmailStr = Field(alias="SMTP_FROM")
+    smtp_starttls: bool = Field(default=True, alias="SMTP_STARTTLS")
+    smtp_username: str | None = Field(default=None, alias="SMTP_USERNAME")
+    smtp_password: SecretStr | None = Field(default=None, alias="SMTP_PASSWORD")
+
+    @field_validator("smtp_username", "smtp_password", mode="before")
+    @classmethod
+    def vide_vaut_absent(cls, valeur: object) -> object:
+        """Compose transmet "" quand la variable n'est pas définie dans .env : équivaut à absente."""
+        return None if valeur == "" else valeur
+
+    @model_validator(mode="after")
+    def identifiants_smtp_ensemble(self) -> "Settings":
+        if (self.smtp_username is None) != (self.smtp_password is None):
+            raise ValueError("SMTP_USERNAME et SMTP_PASSWORD vont ensemble (les deux ou aucun)")
+        return self
 
     @field_validator("database_url")
     @classmethod

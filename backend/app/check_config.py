@@ -17,6 +17,11 @@ _MOTIFS = {
     "DATABASE_URL": "valeur mal formée (URL PostgreSQL attendue)",
     "JWT_SECRET": f"trop courte (au moins {JWT_SECRET_LONGUEUR_MIN} caractères)",
     "JWT_EXPIRE_MINUTES": f"entier entre 1 et {JWT_EXPIRE_MINUTES_MAX} attendu (minutes)",
+    # EVOL-001 (AC-22)
+    "SMTP_HOST": "nom d'hôte du serveur SMTP attendu",
+    "SMTP_PORT": "entier entre 1 et 65535 attendu",
+    "SMTP_FROM": "adresse e-mail d'expéditeur attendue",
+    "SMTP_STARTTLS": "true ou false attendu",
 }
 
 
