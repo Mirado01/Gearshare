@@ -70,6 +70,9 @@ class EmpruntRead(_EntreeHistorique):
     """Une réservation faite par le compte courant, avec l'e-mail du propriétaire de l'objet."""
 
     owner_email: str = Field(validation_alias="autre_email")
+    # FEATURE-006 (AC-8) : calculés par le service ; le frontend les affiche sans juger les dates.
+    has_review: bool
+    can_review: bool
 
 
 class PretRead(_EntreeHistorique):
