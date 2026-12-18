@@ -134,6 +134,8 @@ def _avis_modifie(**champs):
         pytest.param({**AVIS_OBJET, "average": True}, id="moyenne_booleen"),
         pytest.param({**AVIS_OBJET, "reviews": {"id": 1}}, id="avis_non_liste"),
         pytest.param({**AVIS_OBJET, "count": 3}, id="nombre_incoherent"),
+        pytest.param({**AVIS_OBJET, "average": None}, id="moyenne_absente_avec_avis"),
+        pytest.param({"count": 0, "average": 4.0, "reviews": []}, id="moyenne_sans_avis"),
         pytest.param(_avis_modifie(rating="5"), id="note_texte"),
         pytest.param(_avis_modifie(comment=3), id="commentaire_non_texte"),
         pytest.param(_avis_modifie(created_at="hier"), id="date_illisible"),

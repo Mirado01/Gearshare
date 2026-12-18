@@ -509,6 +509,8 @@ def lire_avis(client: httpx2.Client, jeton: str, item_id: int) -> AvisObjet | Re
         nombre = _entier(corps["count"])
     except (KeyError, TypeError, ValueError) as exc:
         raise _inattendue("corps inattendu (statut 200)") from exc
-    if nombre != len(avis):
+    # Nombre cohérent avec la liste, moyenne présente si et seulement s'il y a des avis : sinon le
+    # gabarit formaterait None (500) au lieu de la page 502 prévue (revue de la PR, I2).
+    if nombre != len(avis) or (nombre == 0) != (moyenne is None):
         raise _inattendue("corps inattendu (statut 200)")
     return AvisObjet(nombre=nombre, moyenne=None if moyenne is None else float(moyenne), avis=avis)
