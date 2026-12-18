@@ -147,7 +147,8 @@ def test_recherche_parametres_invalides(client, compte, jeton, params, champ):
     assert reponse.status_code == 422
     [erreur] = reponse.json()["detail"]
     assert erreur["loc"] == ["query", champ]
-    assert set(erreur) == {"loc", "type", "msg"}
+    assert set(erreur) - {"ctx"} == {"loc", "type", "msg"}  # ctx : bornes de longueur seulement
+    assert set(erreur.get("ctx", {})) <= {"min_length", "max_length"}
     assert "ceuse" not in reponse.text and "q" * 101 not in reponse.text
 
 
