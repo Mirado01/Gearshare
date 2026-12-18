@@ -152,7 +152,8 @@ def test_publier_donnees_invalides(client, compte, jeton, engine, corps):
     # (un NUL est échappé en \\u0000 dans le JSON : on cherche des fragments de la saisie, pas la chaîne
     # brute, qui ne pourrait jamais apparaître ; revue de la PR, m1)
     for erreur in reponse.json()["detail"]:
-        assert set(erreur) == {"loc", "type", "msg"}
+        assert set(erreur) - {"ctx"} == {"loc", "type", "msg"}  # ctx : bornes de longueur seulement
+        assert set(erreur.get("ctx", {})) <= {"min_length", "max_length"}
         for valeur in corps.values():
             if isinstance(valeur, str) and valeur.strip():
                 for fragment in valeur.split("\x00"):

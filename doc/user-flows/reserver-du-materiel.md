@@ -16,10 +16,12 @@ Décisions de l'équipe : créneaux **à la journée**, jours de début et de fi
 
 | Situation | API | Page de l'annonce |
 |---|---|---|
-| Au moins un jour déjà réservé (même un seul jour commun) | 409 `Créneau déjà réservé` | réaffichée en 409, « Ce créneau est déjà réservé : choisissez d'autres dates. », dates conservées |
+| Au moins un jour déjà réservé (même un seul jour commun) | 409 `Créneau déjà réservé` | réaffichée en 409, « Ce créneau chevauche une réservation existante. », dates conservées |
 | Jours adjacents (fin d'une réservation la veille du début de l'autre) | 201 | confirmée |
-| Son propre objet | 403 | réaffichée en 403, « Vous ne pouvez pas réserver votre propre objet. » |
-| Fin avant début, début passé, date absente ou impossible | 422 | réaffichée en 422, « Dates invalides : vérifiez-les puis réessayez. » |
+| Son propre objet | 403 | réaffichée en 403, « Vous ne pouvez pas réserver votre propre matériel. » |
+| Début passé | 422, corps fixe d'AC-5 | réaffichée en 422, « La date de début doit être aujourd'hui ou ultérieure. » |
+| Fin avant début | 422, erreur `loc ["body"]`, `value_error` | réaffichée en 422, « La date de fin doit être identique ou postérieure à la date de début. » |
+| Date absente, mal formée ou impossible | 422 | réaffichée en 422, « Veuillez vérifier les dates saisies. » (messages : ADR-009) |
 | Objet inexistant | 404 | page 404 |
 | Formulaire sans jeton anti-CSRF valide | — (aucun appel) | 403 « Requête refusée » |
 | Pas de session, jeton refusé ou expiré | 401 | cookie effacé, 303 `/connexion` |

@@ -36,12 +36,40 @@ def test_422_ne_renvoie_jamais_la_saisie(client, route, contenu):
     # When elle est envoyée
     reponse = client.post(route, **contenu)
 
-    # Then 422 ; chaque erreur ne porte que loc, type et msg ; ni la saisie, ni le mot de passe (AC-3, AC-5)
+    # Then 422 ; chaque erreur porte loc, type et msg, plus éventuellement ctx limité aux bornes de
+    # longueur (messages précis, 2026-12-18) ; ni la saisie, ni le mot de passe (AC-3, AC-5)
     assert reponse.status_code == 422
     for erreur in reponse.json()["detail"]:
-        assert set(erreur) == {"loc", "type", "msg"}
+        assert set(erreur) - {"ctx"} == {"loc", "type", "msg"}
+        assert set(erreur.get("ctx", {})) <= {"min_length", "max_length"}
     assert TROP_LONG not in reponse.text
     assert SECRET not in reponse.text
+
+
+@pytest.mark.parametrize(
+    ("mot_de_passe", "type_attendu", "ctx_attendu"),
+    [("court", "string_too_short", {"min_length": 8}), (TROP_LONG, "string_too_long", {"max_length": 128})],
+    ids=["trop_court", "trop_long"],
+)
+def test_422_inscription_porte_la_borne_du_mot_de_passe(client, mot_de_passe, type_attendu, ctx_attendu):
+    # Given un mot de passe hors des bornes de l'inscription (Q4 : 8 à 128 caractères)
+    # When on s'inscrit
+    reponse = client.post("/users", json={"email": "a@exemple.org", "password": mot_de_passe})
+    # Then 422 ; l'erreur du champ porte son type et la borne dépassée, pour un message précis
+    # côté frontend sans que celui-ci recopie la règle ; jamais la saisie
+    assert reponse.status_code == 422
+    [erreur] = reponse.json()["detail"]
+    assert erreur["loc"] == ["body", "password"]
+    assert (erreur["type"], erreur["ctx"]) == (type_attendu, ctx_attendu)
+    assert mot_de_passe not in reponse.text
+
+
+def test_422_sans_borne_de_longueur_n_a_pas_de_ctx(client):
+    # Une adresse refusée n'a pas de borne de longueur : pas de ctx (rien d'autre que les bornes n'est exposé)
+    reponse = client.post("/users", json={"email": "pas-une-adresse", "password": SECRET})
+    assert reponse.status_code == 422
+    [erreur] = reponse.json()["detail"]
+    assert erreur["loc"] == ["body", "email"] and "ctx" not in erreur
 
 
 @pytest.mark.parametrize(

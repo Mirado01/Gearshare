@@ -5,7 +5,9 @@ Le frontend relaie l'API, il ne décide de rien (CLAUDE.md, architecture) :
 - tous les champs sont déclarés Form("") : jamais de 422 du frontend, aucune validation à la place
   de l'API (plan T10 ; revue du plan, I4) ;
 - chaque POST vérifie d'abord le jeton anti-CSRF (T9, AC-10) : refus → 403, sans appel à l'API ;
-- un refus de l'API est traduit en message générique FIXE par statut, sans recopier ses règles (T10) ;
+- un refus de l'API est traduit en message FIXE choisi d'après ses codes (statut ; pour un 422 de
+  l'inscription, champ, type et borne fournie par l'API) : aucune règle n'est recopiée, la borne
+  affichée vient de l'API, et aucun texte de l'API n'est réaffiché (T10, révisé le 2026-12-18) ;
 - après un POST réussi : 303 (Post/Redirect/Get, cours séance 4).
 BackendIndisponible (503 de l'API, réseau) et ReponseInattendue (502) sont traitées par les
 gestionnaires de app/main.py.
@@ -16,12 +18,12 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app import api_client, session
-from app.api_client import Refus, get_api_client
+from app.api_client import DonneesInvalides, ErreurChamp, Refus, get_api_client
 
 router = APIRouter()
 
 MESSAGES = {
-    Refus.EMAIL_DEJA_UTILISE: "Cette adresse est déjà utilisée.",
+    Refus.EMAIL_DEJA_UTILISE: "Cette adresse e-mail possède déjà un compte.",
     Refus.DONNEES_INVALIDES: "Données invalides : vérifiez les champs du formulaire.",
     Refus.IDENTIFIANTS_REFUSES: "Adresse e-mail ou mot de passe incorrect.",
 }
@@ -31,6 +33,33 @@ STATUTS = {
     # 400 et non 401 : un 401 exigerait WWW-Authenticate (fiche AC-12 ; revue du plan, m1).
     Refus.IDENTIFIANTS_REFUSES: status.HTTP_400_BAD_REQUEST,
 }
+
+
+def _phrase_inscription(erreur: ErreurChamp) -> str | None:
+    """Phrase d'une erreur de validation de l'inscription ; None si elle n'est pas reconnue."""
+    if erreur.champ == "email":
+        return "L'adresse e-mail n'est pas valide."
+    if erreur.champ == "password" and erreur.type == "string_too_short":
+        if erreur.min_length is None:
+            return "Le mot de passe est trop court."
+        return f"Le mot de passe doit contenir au moins {erreur.min_length} caractères."
+    if erreur.champ == "password" and erreur.type == "string_too_long":
+        if erreur.max_length is None:
+            return "Le mot de passe est trop long."
+        return f"Le mot de passe doit contenir au plus {erreur.max_length} caractères."
+    return None
+
+
+def message_inscription(refus: DonneesInvalides) -> str:
+    """Message d'un 422 de l'inscription : une phrase par erreur reconnue, sinon le message général.
+    Une erreur non reconnue accompagnant une erreur reconnue n'est pas signalée à part : le formulaire
+    n'envoie que l'adresse et le mot de passe, tous deux reconnus."""
+    phrases = []
+    for erreur in refus.erreurs:
+        phrase = _phrase_inscription(erreur)
+        if phrase and phrase not in phrases:
+            phrases.append(phrase)
+    return " ".join(phrases) or MESSAGES[Refus.DONNEES_INVALIDES]
 
 
 def _templates():
@@ -81,8 +110,12 @@ def inscription(
     if refus is None:
         # T11 : confirmation par un paramètre fixe, jamais par un contenu fourni par l'utilisateur.
         return RedirectResponse("/connexion?inscrit=1", status_code=status.HTTP_303_SEE_OTHER)
+    if isinstance(refus, DonneesInvalides):
+        message, statut = message_inscription(refus), status.HTTP_422_UNPROCESSABLE_CONTENT
+    else:
+        message, statut = MESSAGES[refus], STATUTS[refus]
     # E-mail conservé (échappé par Jinja2), mot de passe JAMAIS réaffiché (AC-11).
-    return _formulaire(request, "inscription.html", {"email": email, "message": MESSAGES[refus]}, STATUTS[refus])
+    return _formulaire(request, "inscription.html", {"email": email, "message": message}, statut)
 
 
 # --- Connexion (AC-12) ---

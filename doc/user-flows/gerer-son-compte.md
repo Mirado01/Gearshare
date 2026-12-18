@@ -42,7 +42,7 @@ sequenceDiagram
 
 | # | Action de l'étudiant | Réponse | Ce qui change dans le navigateur |
 |---|---|---|---|
-| 1 | Ouvre « Créer un compte » | 200, formulaire | reçoit `gearshare_csrf` s'il ne l'a pas |
+| 1 | Ouvre « Créer un compte » (lien sous le formulaire de connexion, atteint par « Mon profil » sans session) | 200, formulaire | reçoit `gearshare_csrf` s'il ne l'a pas |
 | 2 | Envoie son e-mail et un mot de passe de 8 à 128 caractères | 303 vers `/connexion?inscrit=1` | — |
 | 3 | Arrive sur la connexion | 200, confirmation fixe | — |
 | 4 | Se connecte | 303 vers `/profil` | reçoit `gearshare_session` (le jeton) et un **nouveau** `gearshare_csrf` |
@@ -56,8 +56,10 @@ sequenceDiagram
 
 | Situation | Réponse du frontend | Réponse de l'API |
 |---|---|---|
-| Adresse déjà utilisée, même avec une autre casse (`A@Exemple.ORG`) | 409, « Cette adresse est déjà utilisée. », e-mail conservé, mot de passe vidé | 409 |
-| Mot de passe de 7 ou de 129 caractères, e-mail mal formé ou de la forme « Nom <adresse> », champ vide | 422, « Données invalides : vérifiez les champs du formulaire. » | 422, sans la saisie |
+| Adresse déjà utilisée, même avec une autre casse (`A@Exemple.ORG`) | 409, « Cette adresse e-mail possède déjà un compte. », e-mail conservé, mot de passe vidé | 409 |
+| Mot de passe de 7 caractères (ou vide) | 422, « Le mot de passe doit contenir au moins 8 caractères. » (borne fournie par l'API, ADR-009) | 422, `ctx.min_length`, sans la saisie |
+| Mot de passe de 129 caractères | 422, « Le mot de passe doit contenir au plus 128 caractères. » | 422, `ctx.max_length` |
+| E-mail mal formé, vide ou de la forme « Nom <adresse> » | 422, « L'adresse e-mail n'est pas valide. » (les deux phrases si les deux champs sont refusés) | 422, sans la saisie |
 | Réponse imprévue de l'API | 502, « Une erreur est survenue » | 500 ou autre |
 | Backend ou base indisponible | 503, page « service momentanément indisponible » | 503, ou pas de réponse |
 

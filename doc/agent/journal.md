@@ -2335,3 +2335,59 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - les données de démonstration sont dans la base du clone seulement ; une écriture SQL directe (dates reculées pour obtenir des emprunts terminés), chaque fois `UPDATE 1` ;
   - le clone a été démonté seul (aucun conteneur hors `gearshare-verif-*`) ; `gearshare_pgdata` est intact.
 - **À valider par l'équipe :** le rendu, les textes ajoutés sur l'accueil et les pages, les suites de la revue. Ni push ni merge ; `/retex` plus tard.
+
+## 2026-12-18 — Messages d'erreur précis et navigation simplifiée (branche `feature/messages-et-navigation`)
+
+- **Demande de l'équipe (résumé fidèle) :**
+  - **Messages précis.** Inscription et réservation, adaptés aux règles **existantes** du backend, sans nouvelle règle, sans détail technique ni information sensible. Le backend doit renvoyer des erreurs structurées. Exemples de textes fournis par l'équipe.
+  - **Navigation.** Remplacer « Se connecter » et « Créer un compte » par le seul « Mon profil » (connexion sans session, profil sinon). Lien « Créer un compte » sous le formulaire de connexion. Déconnexion depuis l'espace utilisateur.
+  - **Consignes.** Branche depuis `main` vérifié ; ni push, ni merge, ni `/retex`.
+- **État de départ vérifié :** `main` propre, au commit `346b5b3` (fusion de l'identité visuelle).
+- **Constat :**
+  - le 409 de l'inscription, le 409 et le 403 de la réservation étaient déjà propres à une cause ;
+  - l'imprécision venait des 422 : un message générique par statut (décision T10 de FEATURE-001) ;
+  - le backend ne transmettait pas les bornes (T4 : « ni `input` ni `ctx` ») ;
+  - la navigation demandée existait déjà en partie : `/profil` redirigeait vers `/connexion` sans session, et le lien « Créer un compte » sous le formulaire de connexion était là depuis l'identité visuelle.
+- **Proposition de l'agent, implémentée mais à valider ([ADR-009](../adr/ADR-009-messages-d-erreur-precis.md)) :**
+  - **Backend.** Le 422 ajoute `ctx` réduit aux bornes `min_length` / `max_length`, pour que le frontend n'ait pas à recopier « 8 ».
+  - **Frontend.** Il choisit un message d'après le statut, le champ, le type et la borne.
+  - **422 « passé ».** Il est reconnu par égalité exacte avec le corps fixe d'AC-5, qui reste inchangé.
+  - **« Fin avant début ».** Reconnu par `loc ["body"]` et le type `value_error`.
+  - **Options écartées.** Codes d'erreur maison (contrat plus large modifié) ; bornes recopiées dans le frontend.
+  - **Décisions révisées.** Cela révise des décisions validées : T4 et T10 du plan de FEATURE-001, et les textes de FEATURE-001 AC-11 et FEATURE-004 AC-12. Les fiches portent une révision **marquée « à valider »** ; aucune validation n'est inventée.
+- **Implémentation, tests d'abord :**
+  - backend : 2 tests rouges (`KeyError: 'ctx'`), puis le gestionnaire du 422 ; 3 tests existants adaptés (`ctx` toléré s'il ne contient que les bornes) ;
+  - frontend : tests rouges (import impossible), puis client, pages et `base.html` ; anciens textes remplacés dans `test_inscription.py`, `test_reserver.py` et les tests du client.
+- **Revue du `reviewer`** (une passe, `doc/reviews/PR-messages-et-navigation-review.md`) : 0 critique, 3 importants, 9 mineurs.
+  - **I1.** Décision renversée sans trace et documentation fausse : ADR-009 et mise à jour des documents.
+  - **I2.** Contrat « fin avant début » non figé : test backend ajouté.
+  - **I3.** Assertion vraie sur une liste vide : résultats exacts.
+  - **Mineurs** traités ou écrits dans l'ADR (détail dans la revue). Corrections dans `ad6073a`.
+- **Erreur de l'agent :**
+  - le premier test des corps mal formés (`all(...)` sur une liste pouvant être vide) était trop faible ; c'est la revue qui l'a détecté (I3) ;
+  - en recopiant la revue, l'agent a d'abord altéré un chemin (`frontend/api_client.py` au lieu de `frontend/app/api_client.py`, en m9). Il l'a vu à la relecture et corrigé.
+- **Vérifications réelles :**
+  - backend `416 passed` (412 + 4), frontend `407 passed` (381 + 26), une exécution complète de chaque suite après les corrections ;
+  - clone `gearshare-verif` neuf sur `bc65651` : messages et navigation contre le vrai backend, **30 / 30**. Les vrais types de pydantic sont confirmés : date vide, date impossible, fin avant début, champs vides. Le parcours MVP donne **50 / 50**, sans aucune 500 ;
+  - données dans la base du clone seulement. Le clone a été démonté seul ; `gearshare_pgdata` est intact.
+- **À valider par l'équipe :**
+  - ADR-009 (mécanisme, exposition des bornes sur toutes les routes, textes qui énoncent la règle de dates) ;
+  - les révisions marquées des AC ;
+  - l'accueil n'a plus de lien direct vers l'inscription (revue, m8).
+
+  Ni push, ni merge, ni `/retex`.
+
+## 2026-12-18 — Messages précis et navigation : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - ADR-009 validé, avec les cinq points soumis ;
+  - mécanisme des messages précis accepté ;
+  - bornes de longueur renvoyées par toutes les routes, acceptées ;
+  - messages explicites de réservation validés ;
+  - reconnaissance du 422 « passé » par égalité exacte, acceptée **provisoirement** avec le message de secours prévu ;
+  - navigation avec « Mon profil » comme point d'entrée unique validée.
+- **Fait par l'agent :**
+  - ADR-009 passé en « accepté », avec une section « Validation de l'équipe » ;
+  - révisions de FEATURE-001 (AC-11, plus la navigation) et de FEATURE-004 (AC-12) marquées « validées » ;
+  - index de `doc/` et en-tête de la revue mis à jour ; cette entrée.
+- **Vérifications :** documentation seulement, aucun code modifié depuis la dernière exécution complète des suites (backend `416 passed`, frontend `407 passed`). Les suites n'ont donc pas été relancées. Ni push, ni merge, ni `/retex` ; la fusion dans `main` sera faite par l'équipe.

@@ -54,7 +54,7 @@
 - **AC-4 — Données invalides.**
   - **Given** un étudiant authentifié ;
   - **When** le titre est absent, vide, fait d'espaces seulement ou dépasse 100 caractères ; ou la description est absente, vide, faite d'espaces seulement ou dépasse 2 000 caractères ; ou un champ n'est pas une chaîne ; ou le titre ou la description contient le caractère NUL, que PostgreSQL ne peut pas stocker [rF2, C1] ;
-  - **Then** 422 au format de FEATURE-001 : `loc`, `type` et `msg`, sans la saisie. Rien n'est enregistré.
+  - **Then** 422 au format de FEATURE-001 : `loc`, `type` et `msg`, sans la saisie (depuis le 2026-12-18, plus `ctx` réduit aux bornes de longueur : [ADR-009](../adr/ADR-009-messages-d-erreur-precis.md)). Rien n'est enregistré.
   - Les limites sont **acceptées** : un titre de 100 caractères et une description de 2 000 caractères *(agent, D1)*.
 - **AC-5 — Consultation.**
   - **Given** un objet publié et un étudiant authentifié, propriétaire ou non ;

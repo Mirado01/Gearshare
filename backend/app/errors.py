@@ -69,10 +69,26 @@ async def pool_epuise(request: Request, exc: PoolEpuise) -> JSONResponse:
     return JSONResponse({"detail": "Service indisponible"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
+# Seules clés de ctx renvoyées : les bornes de longueur, entières, qui viennent de nos schémas et non
+# de la saisie. Elles permettent au frontend un message précis (« au moins 8 caractères ») sans
+# recopier la règle (messages précis, 2026-12-18). Tout autre ctx (motif, erreur, valeur) reste caché.
+BORNES_EXPOSEES = ("min_length", "max_length")
+
+
+def _erreur(e: dict) -> dict:
+    erreur = {"loc": e["loc"], "type": e["type"], "msg": _message(e)}
+    ctx = e.get("ctx") or {}
+    bornes = {cle: ctx[cle] for cle in BORNES_EXPOSEES if type(ctx.get(cle)) is int}
+    if bornes:
+        erreur["ctx"] = bornes
+    return erreur
+
+
 async def donnees_invalides(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422 sans la saisie : seulement loc, type et msg ; jamais input ni ctx (AC-3 ; revue du plan, I1).
-    Le msg d'une adresse refusée est remplacé par un texte fixe (revue de la PR, m4)."""
-    erreurs = [{"loc": e["loc"], "type": e["type"], "msg": _message(e)} for e in exc.errors()]
+    """422 sans la saisie : loc, type et msg, plus ctx réduit aux bornes de longueur ; jamais input
+    (AC-3 ; revue du plan, I1). Le msg d'une adresse refusée est remplacé par un texte fixe (revue de
+    la PR, m4)."""
+    erreurs = [_erreur(e) for e in exc.errors()]
     return JSONResponse(
         {"detail": jsonable_encoder(erreurs)}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
     )

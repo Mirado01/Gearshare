@@ -21,6 +21,8 @@ class ReservationCreate(BaseModel):
     start_date: date
     end_date: date
 
+    # Seul validateur du modèle entier : le frontend reconnaît « fin avant début » à loc ["body"] et au
+    # type value_error (pages_materiel.py ; test_reserver_fin_avant_debut_seule_erreur_du_modele_entier).
     @model_validator(mode="after")
     def _fin_apres_debut(self) -> "ReservationCreate":
         if self.end_date < self.start_date:

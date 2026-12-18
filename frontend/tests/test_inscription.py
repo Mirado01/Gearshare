@@ -45,7 +45,7 @@ def test_inscription_reussie_redirige_vers_la_connexion(client, backend_simule):
 
 @pytest.mark.parametrize(
     ("statut_api", "message"),
-    [(409, "Cette adresse est déjà utilisée."), (422, "Données invalides : vérifiez les champs du formulaire.")],
+    [(409, "Cette adresse e-mail possède déjà un compte."), (422, "Données invalides : vérifiez les champs du formulaire.")],
     ids=["doublon", "donnees_invalides"],
 )
 def test_inscription_refusee_reaffiche_le_formulaire(client, backend_simule, statut_api, message):

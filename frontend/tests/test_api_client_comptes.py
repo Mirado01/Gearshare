@@ -11,7 +11,7 @@ import httpx2
 import pytest
 
 from app import api_client
-from app.api_client import BackendIndisponible, Profil, Refus, ReponseInattendue
+from app.api_client import BackendIndisponible, DonneesInvalides, Profil, Refus, ReponseInattendue
 from app.config import get_settings
 
 EMAIL = "a@exemple.org"
@@ -68,7 +68,7 @@ def test_client_envoie_le_jeton_en_bearer(api, backend_simule):
     [
         ("inscrire", 201, {"id": 1, "email": EMAIL}, None),
         ("inscrire", 409, None, Refus.EMAIL_DEJA_UTILISE),
-        ("inscrire", 422, None, Refus.DONNEES_INVALIDES),
+        ("inscrire", 422, None, DonneesInvalides(())),  # corps sans liste d'erreurs : aucun détail
         ("se_connecter", 401, None, Refus.IDENTIFIANTS_REFUSES),
         ("se_connecter", 422, None, Refus.DONNEES_INVALIDES),
         ("lire_profil", 401, None, None),
