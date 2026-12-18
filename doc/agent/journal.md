@@ -2295,3 +2295,43 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - bilan technique du MVP validé : backend `412 passed`, frontend `376 passed`, couverture 99 % pour les deux suites, 50 / 50 contrôles sur le clone ;
   - limites documentées acceptées ; pas de nouvelle revue complète, pas de modification fonctionnelle.
 - **Fait par l'agent :** § 11 et statut de la fiche, cette entrée. Un commit documentaire ; aucun code modifié ; aucune vérification relancée ; ni push ni merge. La fusion dans `main` sera faite par l'équipe.
+
+## 2026-12-18 — Identité visuelle du frontend (branche `feature/identite-visuelle`)
+
+- **Demande de l'équipe (résumé fidèle) :** améliorer l'identité visuelle de la plateforme, avec https://fr.squarespace.com/go/creer-un-site comme référence (moderne, élégante, épurée, belle typographie, hiérarchie claire). Toutes les pages sont concernées, en particulier la navigation, les formulaires, les boutons, les cartes, les messages et le mobile. Contraintes :
+  - ne pas transformer les pages fonctionnelles en pages marketing ;
+  - ne modifier aucune fonctionnalité, règle métier, route API, structure de données ni logique d'authentification ;
+  - ne supprimer aucun élément fonctionnel ;
+  - aucune dépendance inutile ;
+  - les décisions de design sont déléguées à l'agent ;
+  - branche dédiée depuis `main`, ni push, ni merge, pas encore de `/retex`.
+- **Référence consultée :** la page Squarespace a été lue par l'agent `web-fetch`, qui n'en a rendu que le texte (aucune valeur CSS). Nous en avons retenu des principes : en-tête minimal, grande échelle typographique, grilles de cartes, appels à l'action courts. Aucun texte, logo ni élément de marque n'a été repris.
+- **Décisions de design (agent, par délégation) :**
+  - une seule feuille externe `frontend/app/static/gearshare.css`, servie en `/static` par `StaticFiles` de Starlette (aucune dépendance ajoutée). Elle est externe parce que plusieurs tests vérifient l'absence de mots comme `required`, `min=` ou `max=` dans le HTML des pages ;
+  - palette monochrome sur fond blanc cassé, couleurs réservées aux messages et aux pastilles de statut ; polices système (aucune police ni ressource externe) ; aucun JavaScript ;
+  - classe de pastille construite à partir du code de statut reçu de l'API (présentation seule) ;
+  - les messages de succès et d'erreur gardent leur `role` existant et un style neutre : les distinguer aurait demandé de toucher au code Python.
+- **Ce qui a changé :**
+  - **Gabarits.** En-tête, navigation en liste (mêmes liens et mêmes libellés, ordre revu, « Publier du matériel » en bouton), lien d'évitement, pied de page, panneaux, cartes de recherche, annonce sur deux colonnes, historique en cartes avec pastilles.
+  - **Textes ajoutés.** Accroche et trois étapes sur l'accueil, sur-titres et chapôs des pages, « Retour à l'accueil » (502), lien « Rechercher du matériel » (annonce introuvable), liens bas de page du profil et de l'annonce, invitations croisées connexion ↔ inscription.
+  - **Textes modifiés.** Sur l'historique, « — Avis déposé » devient « ✓ Avis déposé » (coche masquée aux lecteurs d'écran), et le séparateur avant le contact passe de « — » à « · ».
+  - **Inchangé.** Routes, champs, `action` des formulaires, jetons anti-CSRF, messages fonctionnels ; aucun attribut de validation ajouté.
+- **Erreurs de l'agent :**
+  - `class="panneau"` avait été ajouté sur le `<form>` de recherche, alors qu'un test vérifie la balise exacte. Détecté par la suite frontend (1 échec), corrigé en déplaçant la classe sur un conteneur ; le test n'a pas été modifié ;
+  - défauts vus seulement sur les captures d'écran, pas par les tests : padding vertical de `main` écrasé par celui de `.conteneur`, champs de date qui débordaient du panneau latéral, navigation mobile mal alignée. Tous ont été corrigés dans le CSS ;
+  - le message du commit `64ab8ef` (« sans changer textes ») est inexact, comme le signale la revue (I2). L'historique n'a pas été réécrit ; la liste exacte est ci-dessus ;
+  - la première version de la correction m5 (`order: -1`) plaçait la réservation avant la description sur mobile. Vu sur capture, remplacé par une grille nommée (description, réservation, avis) ;
+  - après l'ajout de `?v=1`, le script de capture ne réécrivait plus le lien de la feuille, et une série de captures est sortie sans style. Le défaut venait du script et non de l'application ; il a été corrigé, puis les captures refaites.
+- **Revue du `reviewer`** (une passe, `doc/reviews/PR-identite-visuelle-review.md`) : 0 critique, 3 importants, 8 mineurs.
+  - **I1 à I3.** Traces manquantes, message de commit inexact, règles métier recopiées dans l'accueil : traités.
+  - **m4 à m10.** Traités.
+  - **m11.** Traité en partie (pas de test de la classe de pastille).
+  - Corrections dans `128b726`.
+- **Vérifications réelles :**
+  - frontend : `380 passed`, puis `381 passed` après les suites de la revue (4 tests ajoutés, puis 1 de plus pour la traversée de chemin) ;
+  - backend : suite non relancée, aucun fichier du backend n'est modifié ;
+  - clone `gearshare-verif` neuf, sur `64ab8ef` puis sur `128b726` : trois `healthy`, script de bout en bout **50 / 50** les deux fois, aucune 500 dans les journaux du second passage ;
+  - captures bureau (1280 px) et mobile (390 px) via l'image Docker `zenika/alpine-chrome`, lancée sans réseau sur des pages enregistrées depuis le clone. C'est un outil de vérification local, pas une dépendance du projet ;
+  - les données de démonstration sont dans la base du clone seulement ; une écriture SQL directe (dates reculées pour obtenir des emprunts terminés), chaque fois `UPDATE 1` ;
+  - le clone a été démonté seul (aucun conteneur hors `gearshare-verif-*`) ; `gearshare_pgdata` est intact.
+- **À valider par l'équipe :** le rendu, les textes ajoutés sur l'accueil et les pages, les suites de la revue. Ni push ni merge ; `/retex` plus tard.

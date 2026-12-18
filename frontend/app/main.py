@@ -10,12 +10,16 @@ from pathlib import Path
 import httpx2
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.api_client import BackendIndisponible, ReponseInattendue, get_api_client, verifier_api
 
 app = FastAPI(title="GearShare — site web")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+# Feuille de style de l'identité visuelle (feature/identite-visuelle) : fichiers statiques du frontend
+# seul, sans session ni appel à l'API. StaticFiles vient de Starlette : aucune dépendance ajoutée.
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 @app.get("/health")

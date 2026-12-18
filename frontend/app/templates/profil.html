@@ -1,15 +1,19 @@
 {% extends "base.html" %}
 {% block titre %}Mon profil — GearShare{% endblock %}
 {% block contenu %}
+  <p class="surtitre">Mon compte</p>
   <h2>Mon profil</h2>
-  <dl>
-    <dt>Identifiant</dt>
-    <dd>{{ identifiant }}</dd>
-    <dt>Adresse e-mail</dt>
-    <dd>{{ email }}</dd>
-  </dl>
-  <form method="post" action="/deconnexion">
-    <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
-    <button type="submit">Se déconnecter</button>
-  </form>
+  <div class="panneau panneau-etroit">
+    <dl>
+      <dt>Identifiant</dt>
+      <dd>{{ identifiant }}</dd>
+      <dt>Adresse e-mail</dt>
+      <dd>{{ email }}</dd>
+    </dl>
+    <form method="post" action="/deconnexion">
+      <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+      <button type="submit" class="bouton-secondaire">Se déconnecter</button>
+    </form>
+  </div>
+  <p class="liens-bas"><a href="/historique">Voir mon historique</a> · <a href="/materiel/nouveau">Publier du matériel</a></p>
 {% endblock %}

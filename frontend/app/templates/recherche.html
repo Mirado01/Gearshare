@@ -1,29 +1,42 @@
 {% extends "base.html" %}
 {% block titre %}Rechercher du matériel — GearShare{% endblock %}
 {% block contenu %}
+  <p class="surtitre">Emprunter</p>
   <h2>Rechercher du matériel</h2>
+  <p class="chapo">Cherchez un objet par mot-clé dans les titres et les descriptions des annonces.</p>
   {# Formulaire GET : il ne modifie rien, pas de jeton anti-CSRF ; aucun attribut de validation (AC-14). #}
-  <form method="get" action="/materiel">
-    <p>
-      <label for="q">Mot-clé</label>
-      <input type="search" id="q" name="q" value="{{ q }}">
-      <button type="submit">Rechercher</button>
-    </p>
-  </form>
+  <div class="panneau">
+    <form method="get" action="/materiel">
+      <div class="ligne-recherche">
+        <p class="champ">
+          <label for="q">Mot-clé</label>
+          <input type="search" id="q" name="q" value="{{ q }}">
+        </p>
+        <button type="submit">Rechercher</button>
+      </div>
+    </form>
+  </div>
+  <div class="resultats">
   {% if message %}<p role="alert">{{ message }}</p>{% endif %}
   {% if resultats is not none %}
     {% if resultats %}
-      <ul>
+      <ul class="grille-cartes">
       {% for materiel in resultats %}
-        <li><a href="/materiel/{{ materiel.id }}">{{ materiel.titre }}</a> — {{ materiel.description | truncate(120) }}</li>
+        <li class="carte">
+          <a class="carte-titre" href="/materiel/{{ materiel.id }}">{{ materiel.titre }}</a>
+          <p class="carte-texte">{{ materiel.description | truncate(120) }}</p>
+        </li>
       {% endfor %}
       </ul>
     {% else %}
-      <p>Aucune annonce ne correspond à votre recherche.</p>
+      <p class="discret">Aucune annonce ne correspond à votre recherche.</p>
     {% endif %}
-    <p>
-      {% if lien_precedent %}<a href="{{ lien_precedent }}">Résultats précédents</a>{% endif %}
-      {% if lien_suivant %}<a href="{{ lien_suivant }}">Résultats suivants</a>{% endif %}
+    {% if lien_precedent or lien_suivant %}
+    <p class="actions">
+      {% if lien_precedent %}<a class="bouton bouton-secondaire" href="{{ lien_precedent }}">Résultats précédents</a>{% endif %}
+      {% if lien_suivant %}<a class="bouton bouton-secondaire" href="{{ lien_suivant }}">Résultats suivants</a>{% endif %}
     </p>
+    {% endif %}
   {% endif %}
+  </div>
 {% endblock %}

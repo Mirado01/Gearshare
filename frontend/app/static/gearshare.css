@@ -1,0 +1,293 @@
+/* GearShare — identité visuelle (feature/identite-visuelle, 2026-12-18).
+   Inspiration : esthétique épurée et monochrome (grands titres, espaces généreux, grilles de cartes,
+   boutons sobres). Aucune police externe : pile système, servie sans appel réseau tiers.
+   Les gabarits n'utilisent que des classes ; seule exception, « white-space: pre-line » en ligne
+   pour les textes multilignes, que des tests existants vérifient. */
+
+:root {
+  --encre: #111111;
+  --encre-douce: #3a3a3a;
+  --gris: #6b6b6b;
+  --ligne: #e4e2dd;
+  --papier: #ffffff;
+  --fond: #f7f6f3;
+  --vert: #2f5d46;
+  --vert-clair: #e7f0ea;
+  --bleu: #2d4a6b;
+  --bleu-clair: #e8eef5;
+  --rouge: #9b3426;
+  --rouge-clair: #f8ebe8;
+  --rayon: 10px;
+  --ombre: 0 1px 2px rgba(17, 17, 17, .04), 0 8px 24px rgba(17, 17, 17, .06);
+  --police: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --largeur: 1120px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
+
+body {
+  margin: 0;
+  font-family: var(--police);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--encre);
+  background: var(--fond);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+a { color: var(--encre); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--encre-douce); }
+:focus-visible { outline: 2px solid var(--encre); outline-offset: 3px; border-radius: 4px; }
+
+.conteneur { width: 100%; max-width: var(--largeur); margin: 0 auto; padding: 0 24px; }
+
+.lien-evitement { position: absolute; left: -9999px; }
+.lien-evitement:focus { left: 16px; top: 12px; background: var(--papier); padding: 8px 12px; z-index: 10; }
+
+/* --- En-tête et navigation --- */
+
+.entete {
+  background: var(--papier);
+  border-bottom: 1px solid var(--ligne);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.entete-interieur {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 72px;
+}
+.marque { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.03em; }
+.marque a { text-decoration: none; }
+.nav-liens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  font-size: .92rem;
+}
+.nav-liens a { text-decoration: none; color: var(--encre-douce); padding: 6px 0; }
+.nav-liens a:hover { color: var(--encre); text-decoration: underline; }
+.nav-liens .nav-action a {
+  color: var(--papier);
+  background: var(--encre);
+  padding: 9px 18px;
+  border-radius: 999px;
+}
+.nav-liens .nav-action a:hover { background: var(--encre-douce); text-decoration: none; }
+
+/* --- Contenu --- */
+
+/* main porte aussi .conteneur, dont le padding latéral écraserait un padding vertical d'élément. */
+main.conteneur { flex: 1; padding-top: 48px; padding-bottom: 72px; }
+
+h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.15; letter-spacing: -.03em; font-weight: 700; margin: 0 0 12px; }
+h3 { font-size: 1.15rem; letter-spacing: -.01em; margin: 40px 0 14px; }
+.surtitre { text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; font-weight: 600; color: var(--gris); margin: 0 0 10px; }
+.chapo { font-size: 1.1rem; color: var(--gris); max-width: 60ch; margin: 0 0 32px; }
+.discret { color: var(--gris); font-size: .92rem; }
+
+/* --- Cartes et panneaux --- */
+
+.panneau {
+  background: var(--papier);
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  padding: 28px;
+  box-shadow: var(--ombre);
+}
+.panneau > h3:first-child { margin-top: 0; }
+.panneau form > p:last-child, .panneau > p:last-child { margin-bottom: 0; }
+.panneau-etroit { max-width: 480px; }
+.panneau-moyen { max-width: 680px; }
+.sans-marge { margin: 0; }
+.resultats { margin-top: 28px; }
+.page-centree { max-width: 480px; margin: 24px auto 0; }
+
+.grille-cartes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+.carte {
+  background: var(--papier);
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+.carte:hover { box-shadow: var(--ombre); transform: translateY(-2px); }
+.carte-titre { font-weight: 650; font-size: 1.05rem; letter-spacing: -.01em; text-decoration: none; }
+.carte-texte { color: var(--gris); margin: 0; font-size: .95rem; }
+
+/* --- Formulaires --- */
+
+form p, .champ { margin: 0 0 18px; }
+label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+input[type="text"], input[type="password"], input[type="search"], input[type="date"], select, textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--encre);
+  background: var(--papier);
+  border: 1px solid #cfccc5;
+  border-radius: 8px;
+  padding: 11px 14px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+textarea { resize: vertical; min-height: 6rem; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px rgba(17, 17, 17, .35); }
+
+button, .bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-weight: 600;
+  font-size: .95rem;
+  color: var(--papier);
+  background: var(--encre);
+  border: 1px solid var(--encre);
+  border-radius: 999px;
+  padding: 11px 24px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background .15s ease;
+}
+button:hover, .bouton:hover { background: var(--encre-douce); color: var(--papier); }
+.bouton-secondaire { background: transparent; color: var(--encre); }
+.bouton-secondaire:hover { background: var(--encre); color: var(--papier); }
+
+.ligne-recherche { display: flex; gap: 10px; align-items: flex-end; }
+.ligne-recherche .champ { flex: 1; margin: 0; }
+.ligne-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.annonce-cote .ligne-dates { grid-template-columns: minmax(0, 1fr); gap: 0; }
+input, select, textarea { min-width: 0; }
+
+/* --- Messages d'état --- */
+
+[role="alert"], [role="status"] {
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0 0 20px;
+  border: 1px solid var(--ligne);
+  border-left: 4px solid var(--encre);
+  background: var(--papier);
+}
+[role="status"] { border-left-color: var(--vert); background: var(--vert-clair); }
+.etat-service { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--gris); }
+.etat-service::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--vert); }
+
+/* --- Pastilles de statut (libellé reçu de l'API) --- */
+
+.pastille {
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--fond);
+  border: 1px solid var(--ligne);
+}
+.pastille-en_cours { background: var(--vert-clair); border-color: #c9ddd0; color: var(--vert); }
+.pastille-a_venir { background: var(--bleu-clair); border-color: #ccd8e6; color: var(--bleu); }
+.pastille-terminee { color: var(--gris); }
+
+/* --- Accueil --- */
+
+.accueil-hero { padding: 40px 0 56px; border-bottom: 1px solid var(--ligne); margin-bottom: 48px; }
+.accueil-hero h2 { font-size: clamp(2.3rem, 6vw, 4rem); max-width: 16ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 24px; }
+.etapes { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.etapes li { background: var(--papier); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 24px; }
+.etapes strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
+.etapes span { color: var(--gris); font-size: .95rem; }
+
+/* --- Annonce --- */
+
+/* Ordre du HTML : description, réservation, avis. Sur grand écran la réservation occupe la colonne
+   de droite sur deux rangées ; sur mobile, l'ordre naturel place la réservation (et son message)
+   avant la liste des avis. */
+.annonce { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; grid-template-areas: "desc cote" "avis cote"; column-gap: 40px; align-items: start; }
+.annonce-description { grid-area: desc; }
+.annonce-cote { grid-area: cote; }
+.annonce-avis { grid-area: avis; }
+.liste-simple { list-style: none; padding: 0; margin: 0; }
+.liste-simple li { padding: 12px 0; border-bottom: 1px solid var(--ligne); }
+.liste-simple li:last-child { border-bottom: 0; }
+.periodes { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.periodes li { font-size: .88rem; background: var(--fond); border: 1px solid var(--ligne); border-radius: 999px; padding: 4px 12px; }
+.note-moyenne { font-size: 1.05rem; font-weight: 600; margin-top: 0; }
+.avis-note { font-weight: 700; }
+.avis-texte { margin: 6px 0 0; color: var(--encre-douce); }
+.liens-bas { margin-top: 32px; color: var(--gris); }
+
+/* --- Historique --- */
+
+.historique-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.historique-entree { background: var(--papier); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 20px 22px; }
+.historique-entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.historique-entete a { font-weight: 650; text-decoration: none; }
+.historique-details { color: var(--gris); font-size: .92rem; margin: 6px 0 0; }
+.avis-depose { color: var(--vert); font-weight: 600; font-size: .9rem; margin: 10px 0 0; }
+.formulaire-avis { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ligne); display: grid; grid-template-columns: 140px 1fr; gap: 12px 16px; align-items: start; }
+.formulaire-avis .champ { margin: 0; }
+.formulaire-avis .champ-large { grid-column: 2; }
+.formulaire-avis button { grid-column: 1 / -1; justify-self: start; }
+
+/* --- Profil --- */
+
+dl { margin: 0 0 24px; display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; }
+dt { color: var(--gris); font-size: .9rem; }
+dd { margin: 0; font-weight: 600; word-break: break-word; }
+
+/* --- Pied de page --- */
+
+.pied { border-top: 1px solid var(--ligne); background: var(--papier); color: var(--gris); font-size: .85rem; padding: 24px 0; }
+
+/* --- Mobile --- */
+
+@media (max-width: 860px) {
+  .annonce { grid-template-columns: minmax(0, 1fr); grid-template-areas: "desc" "cote" "avis"; }
+  .annonce-cote { margin-top: 24px; }
+  .etapes { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .conteneur { padding: 0 16px; }
+  .entete { position: static; }
+  .entete-interieur { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 14px; padding-bottom: 14px; }
+  .nav-liens { gap: 4px 16px; font-size: .88rem; }
+  main.conteneur { padding-top: 28px; padding-bottom: 48px; }
+  .panneau { padding: 20px; }
+  .ligne-recherche { flex-direction: column; align-items: stretch; }
+  .ligne-dates { grid-template-columns: 1fr; }
+  .formulaire-avis { grid-template-columns: 1fr; }
+  .formulaire-avis .champ-large { grid-column: 1; }
+  button, .bouton { width: 100%; }
+  .actions .bouton { width: auto; flex: 1; }
+}
+
+/* --- Mouvement réduit --- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .carte:hover { transform: none; }
+}
