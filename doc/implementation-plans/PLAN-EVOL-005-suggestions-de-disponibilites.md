@@ -164,3 +164,10 @@ Aucune. La lecture réutilise la requête `periodes_non_terminees`, servie par l
 - **R3 — XSS par les paramètres `debut`/`fin`.** Couvert par l'échappement automatique de Jinja2 et par un test dédié.
 - **R4 — Un appel API de plus par affichage.** Une requête indexée : coût accepté.
 - **R5 — Changement de jour à minuit (Paris) entre la lecture et la réservation.** La suggestion peut alors commencer « hier ». Le 422 existant tranche, avec le message ADR-009 « La date de début doit être aujourd'hui ou ultérieure. ». Le risque est accepté, sans test dédié : c'est le comportement validé de FEATURE-004.
+
+## Avancement (2026-12-18)
+
+- Étape 1 : `b3c7306`. Étape 2 : `dc4f5ae`. Étape 3 : `3318641`. Étape 4 : `725ba01`. Étape 5 : ce commit de documentation.
+- Tests : tous les tests prévus ont été écrits avant le code et vus au rouge, puis au vert. Un seul ajout par rapport au plan : `test_suggestions_session_refusee_redirige_et_efface`, qui sépare le cas 401 d'AC-14 du paramétrage des autres erreurs (il faut vérifier la redirection et l'effacement du cookie). Un écart de nom : le paramétrage d'AC-14 a les identifiants `404`, `api_503`, `reseau`, `hors_contrat` et `api_500`.
+- Suites complètes : backend `443 passed` (429 après l'étape 1), frontend `428 passed`.
+- Vérification réelle : pile isolée `gearshare-verif`, démontée ensuite. Détail dans le journal.

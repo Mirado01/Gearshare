@@ -2454,3 +2454,34 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - Impact fonctionnel : aucun. Elle ne décrit que l'adaptation d'un test existant, qui compte les appels à l'API.
   - Elle est intégrée, et EVOL-005 est considérée comme validée.
 - **Consignes :** implémentation selon le plan, sans nouvelle critique générale. Ni push, ni merge.
+
+## 2026-12-18 — EVOL-005 : implémentation (étapes 1 à 5)
+
+- **Étape 1** (`b3c7306`) :
+  - `test_suggestions_service.py`, 13 tests, d'abord au rouge (import impossible) ;
+  - puis `Plage`, `plages_libres` et `suggestions` dans le service : 13 passés. Suite complète du backend : `429 passed`.
+- **Étape 2** (`dc4f5ae`) :
+  - `test_api_suggestions.py`, plus un cas 503 dans le paramétrage existant, d'abord au rouge (`14 failed`, route absente) ;
+  - puis la route `GET /items/{item_id}/suggestions`. Suite complète : `443 passed`.
+  - Le nouveau fichier importe les fixtures `scene` et `jour_fixe` de `test_api_reservations.py` plutôt que de les recopier.
+- **Étape 3** (`3318641`) :
+  - 9 tests de `lire_suggestions`, d'abord au rouge ;
+  - extraction de `_lire_des_periodes`, partagée avec `lire_periodes`. Les tests existants de `lire_periodes` sont inchangés et passent. Suite complète du frontend : `416 passed`.
+- **Étape 4** (`725ba01`) :
+  - `test_suggestions.py` d'abord au rouge (`13 failed`, avec le test de la liste exacte des requêtes de `test_annonce.py`) ;
+  - puis la page, le gabarit (section, ancre `#reserver`) et les paramètres `debut`/`fin`. Suite complète : `428 passed`.
+  - Doubles de l'API complétés dans `test_annonce.py`, `test_reserver.py`, `test_avis.py` et `test_messages_precis.py`, comme prévu (AC-15).
+- **Écart au plan :** un test de plus, `test_suggestions_session_refusee_redirige_et_efface`, pour le cas 401 d'AC-14, qui a besoin d'assertions propres.
+- **Vérification réelle**, sur une pile isolée lancée depuis la branche (`docker compose -p gearshare-verif up --build -d --wait`, ports 18000 et 18080, aujourd'hui 2026-12-18) :
+  - **API.**
+    - Une réservation de J+3 à J+5 donne les plages `2026-12-18 → 2026-12-20` et `2026-12-24 → 2027-02-15` ; J+59 = 2027-02-15, borne juste.
+    - Sans jeton → 401 ; objet absent → 404.
+  - **Frontend, connecté par le formulaire avec CSRF.**
+    - Liens `?debut=2026-12-24&amp;fin=2026-12-24#reserver`, et le formulaire est prérempli avec `2026-12-24` dans les deux champs.
+    - L'envoi donne 303 vers `?reservation=confirmee`, et les suggestions deviennent `… 2026-12-25 → 2027-02-15`.
+    - Un second envoi du même jour donne 409.
+  - **Erreur de l'agent :** la première exécution du script de vérification s'est arrêtée sur un `grep` mal écrit dans le script lui-même, pas dans l'application. Il a été corrigé et relancé pour la partie restante.
+  - Pile démontée avec `down -v`, pour ce seul projet ; `gearshare_pgdata` est intact.
+- **Étape 5 :** `architecture.md`, `backend-donnees.md`, `runbook.md`, `user-flows/reserver-du-materiel.md`, ainsi que le statut de la fiche et l'avancement du plan.
+- **Revue de la PR par le `reviewer` : non lancée.** L'équipe a demandé « sans nouvelle critique générale ». La question lui est posée, car CLAUDE.md (point 5) prévoit cette critique avant la PR.
+- Ni push, ni merge, ni `/retex`.

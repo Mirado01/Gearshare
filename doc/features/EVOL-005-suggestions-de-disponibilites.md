@@ -1,6 +1,6 @@
 # EVOL-005 — Suggestions de disponibilités
 
-- **Statut :** fiche proposée par l'agent le 2026-12-18, **validée par l'équipe le 2026-12-18** avec les décisions du § 10. Les règles marquées *(équipe)* ont été décidées par l'équipe ; celles marquées *(agent)* étaient des propositions de l'agent, validées le même jour.
+- **Statut :** fiche proposée par l'agent le 2026-12-18, **validée par l'équipe le 2026-12-18** avec les décisions du § 10. **Implémentée** sur `feature/suggestions-disponibilites` (commits `b3c7306` à `725ba01`), AC-1 à AC-15 reliés à des tests (voir le plan, traçabilité) ; validation finale de l'équipe à venir. Les règles marquées *(équipe)* ont été décidées par l'équipe ; celles marquées *(agent)* étaient des propositions de l'agent, validées le même jour.
 - **Nature :** évolution **facultative** au regard du cahier des charges (§ 2 et § 8). L'équipe l'a retenue le 2026-12-18 pour la version enrichie du MVP ; voir [le plan des évolutions](../agent/plan-evolutions-post-mvp.md).
 - **Nommage :** `EVOL-005` et non `FEATURE-007`. Le plan validé numérote les cinq évolutions EVOL-001 à EVOL-005 pour les distinguer des six fonctionnalités officielles.
 - **Branche :** `feature/suggestions-disponibilites`, créée depuis `main` `47287c4`.
