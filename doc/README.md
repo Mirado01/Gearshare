@@ -16,7 +16,7 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-006](adr/ADR-006-client-http-frontend-httpx2.md) : `httpx2` seul comme client HTTP du frontend (S4-D2).
    - [ADR-007](adr/ADR-007-session-frontend-et-csrf.md) : session du frontend par cookie et protection CSRF (FEATURE-001).
    - [ADR-008](adr/ADR-008-isolation-reseau-de-la-base.md) : isolation de la base au niveau réseau (FEATURE-001).
-   - [ADR-009](adr/ADR-009-messages-d-erreur-precis.md) : messages d'erreur précis à partir des erreurs structurées de l'API (proposé, à valider).
+   - [ADR-009](adr/ADR-009-messages-d-erreur-precis.md) : messages d'erreur précis à partir des erreurs structurées de l'API (accepté le 2026-12-18).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.

@@ -2376,3 +2376,18 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - l'accueil n'a plus de lien direct vers l'inscription (revue, m8).
 
   Ni push, ni merge, ni `/retex`.
+
+## 2026-12-18 — Messages précis et navigation : validation de l'équipe
+
+- **Décisions de l'équipe :**
+  - ADR-009 validé, avec les cinq points soumis ;
+  - mécanisme des messages précis accepté ;
+  - bornes de longueur renvoyées par toutes les routes, acceptées ;
+  - messages explicites de réservation validés ;
+  - reconnaissance du 422 « passé » par égalité exacte, acceptée **provisoirement** avec le message de secours prévu ;
+  - navigation avec « Mon profil » comme point d'entrée unique validée.
+- **Fait par l'agent :**
+  - ADR-009 passé en « accepté », avec une section « Validation de l'équipe » ;
+  - révisions de FEATURE-001 (AC-11, plus la navigation) et de FEATURE-004 (AC-12) marquées « validées » ;
+  - index de `doc/` et en-tête de la revue mis à jour ; cette entrée.
+- **Vérifications :** documentation seulement, aucun code modifié depuis la dernière exécution complète des suites (backend `416 passed`, frontend `407 passed`). Les suites n'ont donc pas été relancées. Ni push, ni merge, ni `/retex` ; la fusion dans `main` sera faite par l'équipe.

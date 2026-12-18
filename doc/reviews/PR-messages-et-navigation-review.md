@@ -2,7 +2,7 @@
 
 - **Date :** 2026-12-18.
 - **Objet :** `git diff main...feature/messages-et-navigation`, commits `f560892` (backend) et `bc65651` (frontend), suppressions comprises.
-- **Nature :** critique automatisée du sous-agent `reviewer`, en lecture seule, une passe. **Ce n'est pas une review par un pair.** La relecture et la validation restent à faire par l'équipe. Les suites ont été décidées par l'agent ; la décision de fond (ADR-009) attend l'équipe.
+- **Nature :** critique automatisée du sous-agent `reviewer`, en lecture seule, une passe. **Ce n'est pas une review par un pair.** La relecture et la validation restent à faire par l'équipe. Les suites ont été décidées par l'agent ; la décision de fond (ADR-009) a été validée par l'équipe le 2026-12-18.
 
 ## Rapport du reviewer (recopié tel quel)
 

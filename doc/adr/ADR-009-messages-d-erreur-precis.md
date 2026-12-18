@@ -1,7 +1,7 @@
 # ADR-009 — Messages d'erreur précis à partir des erreurs structurées de l'API
 
 - **Date :** 2026-12-18
-- **Statut :** **proposé par l'agent, en attente de validation par l'équipe.** La demande (messages précis, exemples de textes) vient de l'équipe ; le **mécanisme** décrit ici est une proposition de l'agent, déjà implémentée sur la branche `feature/messages-et-navigation`, qui n'est pas fusionnée.
+- **Statut :** **accepté le 2026-12-18 par l'équipe** (voir « Validation de l'équipe » en fin de document). La demande (messages précis, exemples de textes) vient de l'équipe ; le **mécanisme** est une proposition de l'agent, implémentée sur la branche `feature/messages-et-navigation`, puis validée.
 - **Décisions révisées :** plan de FEATURE-001, T4 (422 « ni `input` ni `ctx` ») et T10 (« message générique fixe par statut, aucune règle de l'API recopiée ») ; FEATURE-001 AC-11 et FEATURE-004 AC-12 (textes des messages). Les plans ne sont pas réécrits : ils sont historiques et renvoient ici.
 - **Décisions inchangées :** FEATURE-004 AC-5 (corps fixe du 422 « passé ») ; FEATURE-001 AC-3 (le 422 ne contient ni le mot de passe ni le corps envoyé) ; limite I6 de FEATURE-001 (le 409 révèle qu'une adresse a un compte).
 
@@ -22,7 +22,7 @@ Ce que l'API renvoyait déjà :
 - **(b) Codes d'erreur maison pour toutes les erreurs métier** (`{"detail": …, "code": "date_passee"}`). Plus explicite, mais cela modifie le corps figé par FEATURE-004 AC-5 et les réponses de toutes les routes : plus large que la demande.
 - **(c) Le frontend recopie les bornes (8, 128).** C'est le plus simple, mais la règle serait dupliquée et pourrait diverger. Ce serait contraire à CLAUDE.md : à rejeter.
 
-## Décision proposée
+## Décision
 
 - **Backend.** Option (a). `errors.py` ajoute `ctx` réduit aux seules bornes de longueur entières. Aucune autre clé de `ctx` n'est jamais renvoyée (motif, valeur, objet d'erreur), ni la saisie. Toutes les routes sont concernées : titre, description, commentaire et mot-clé de recherche ont aussi leur borne exposée. C'est sans risque, et le frontend ne s'en sert pas aujourd'hui.
 - **Frontend (inscription).** Message choisi d'après le champ (dernier élément de `loc`) et le `type` ; la borne vient de l'API. Le `msg` de l'API, technique et en anglais, n'est jamais réaffiché. Une erreur non reconnue donne l'ancien message général.
@@ -41,3 +41,13 @@ Ce que l'API renvoyait déjà :
 - La reconnaissance du 422 « passé » repose sur l'égalité exacte avec le corps d'AC-5. Si ce texte change, le frontend affiche « Veuillez vérifier les dates saisies. » sans planter. Des renvois croisés sont écrits dans le code des deux côtés.
 - Le message du 409 rend plus explicite une information déjà donnée : une adresse possède un compte. C'est la limite I6 de FEATURE-001, déjà acceptée.
 - La connexion et la publication gardent leurs messages actuels : hors de la demande.
+
+## Validation de l'équipe (2026-12-18)
+
+L'équipe a validé l'ADR et les cinq points qui lui étaient soumis :
+
+1. **Mécanisme accepté** : bornes de longueur dans le 422, message choisi par le frontend d'après les codes de l'API.
+2. **Bornes renvoyées par toutes les routes** : accepté.
+3. **Messages explicites de réservation** : validés, y compris les deux textes qui énoncent la règle de dates.
+4. **Reconnaissance du 422 « passé » par égalité exacte** avec le corps d'AC-5 : acceptée **provisoirement**, avec le message de secours prévu (« Veuillez vérifier les dates saisies. ») si ce corps change. Un code d'erreur stable (option b) reste une évolution possible, non demandée à ce jour.
+5. **Navigation** : « Mon profil » est le point d'entrée unique du compte ; l'accueil n'a plus de lien direct vers l'inscription. Validé.
