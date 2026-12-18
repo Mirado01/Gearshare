@@ -8,7 +8,7 @@ gestionnaires d'erreurs globaux dans app/errors.py. FEATURE-002 : objets à prê
 from fastapi import FastAPI
 
 from app import errors
-from app.routers import auth, health, items, reservations, reviews, users
+from app.routers import auth, health, items, reservations, reviews, users, verification
 
 app = FastAPI(title="GearShare API")
 app.include_router(health.router)
@@ -17,4 +17,5 @@ app.include_router(auth.router)
 app.include_router(items.router)
 app.include_router(reservations.router)
 app.include_router(reviews.router)
+app.include_router(verification.router)  # EVOL-001
 errors.installer(app)

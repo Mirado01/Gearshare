@@ -192,7 +192,7 @@ def test_pool_epuise_renvoie_503(pool_epuise, route, corps, caplog):
 def _inscription_qui_execute(monkeypatch, action, vues):
     """Remplace accounts.inscrire par ``action(session)`` ; note l'exception psycopg réellement levée."""
 
-    def inscrire(session, email, mot_de_passe):
+    def inscrire(session, email, mot_de_passe, maintenant=None):  # EVOL-001 : le router passe « maintenant »
         try:
             action(session)
         except Exception as erreur:

@@ -13,7 +13,7 @@ Une base injoignable pendant la lecture du compte donne 503 (gestionnaire global
 """
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -23,11 +23,14 @@ from app.db import SessionDep
 from app.models.user import User
 from app.security.tokens import InvalidAccessToken, decode_access_token
 from app.services import accounts, reservations
+from app.services.exceptions import CompteNonVerifie
 
 _bearer = HTTPBearer(auto_error=False)
 _SUJET_VALIDE = re.compile(r"[1-9][0-9]{0,18}")  # classe explicite : chiffres ASCII seulement
 _BIGINT_MAX = 2**63 - 1
 AUTHENTIFICATION_REQUISE = "Authentification requise"
+# EVOL-001 : compte authentifié mais adresse non vérifiée → 403 (interdit), pas 401 (fiche, option 7.2 a).
+ADRESSE_NON_VERIFIEE = "Adresse e-mail non vérifiée"
 
 
 def _non_authentifie() -> HTTPException:
@@ -53,6 +56,10 @@ def get_current_user(
     compte = accounts.obtenir_compte(session, int(sujet))
     if compte is None:
         raise _non_authentifie()
+    try:
+        accounts.exiger_verifie(compte)  # EVOL-001 (AC-12) : aucune route protégée sans vérification
+    except CompteNonVerifie:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADRESSE_NON_VERIFIEE) from None
     return compte
 
 
@@ -70,3 +77,15 @@ def get_aujourd_hui() -> date:
 
 
 Aujourdhui = Annotated[date, Depends(get_aujourd_hui)]
+
+
+# --- Instant présent (EVOL-001) ---
+
+
+def get_maintenant() -> datetime:
+    """Instant présent en UTC. Dépendance distincte pour que les tests la fixent : les bornes de
+    10 minutes et de 60 s ne dépendent jamais de l'horloge réelle (comme get_aujourd_hui)."""
+    return datetime.now(UTC)
+
+
+Maintenant = Annotated[datetime, Depends(get_maintenant)]
