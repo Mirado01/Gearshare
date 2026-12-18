@@ -17,7 +17,7 @@ from app.db import get_session_factory
 from app.dependencies import get_aujourd_hui
 from app.main import app
 from app.security.tokens import create_access_token
-from app.services import accounts
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 AUJOURD_HUI = date(2030, 1, 1)
 CORPS_401 = {"detail": "Authentification requise"}
@@ -42,7 +42,7 @@ def _bearer(jeton: str) -> dict:
 def _emprunteur() -> tuple[int, str]:
     session = get_session_factory()()
     try:
-        compte = accounts.inscrire(session, "emprunteur@exemple.org", "Mot-de-passe-emprunt-42")
+        compte = inscrire_verifie(session, "emprunteur@exemple.org", "Mot-de-passe-emprunt-42")
         session.commit()
         return compte.id, create_access_token(str(compte.id))
     finally:

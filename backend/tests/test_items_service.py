@@ -9,12 +9,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 
 from app.models import Item
-from app.services import accounts, items
+from app.services import items
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 
 def test_publier_enregistre_l_objet_du_proprietaire(session):
     # Given un compte existant
-    proprietaire = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
+    proprietaire = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
 
     # When il publie un objet
     objet = items.publier(session, proprietaire.id, "Perceuse", "Avec deux batteries.")
@@ -29,7 +30,7 @@ def test_publier_enregistre_l_objet_du_proprietaire(session):
 
 def test_obtenir_renvoie_l_objet_ou_none(session):
     # Given un objet publié
-    proprietaire = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
+    proprietaire = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
     objet = items.publier(session, proprietaire.id, "Tente", "Deux places.")
 
     # When / Then on le retrouve par son identifiant ; un identifiant inconnu donne None
@@ -57,7 +58,7 @@ def _titres(objets):
 
 def test_rechercher_par_titre_ou_description_sans_casse(session):
     # Given des objets dont le mot cherché est dans le titre, dans la description, ou absent
-    p = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
+    p = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
     _objet(session, p.id, "Perceuse sans fil", jours=1)
     _objet(session, p.id, "Caisse à outils", "Contient une PERCEUSE.", jours=2)
     _objet(session, p.id, "Tente", "Deux places.", jours=3)
@@ -68,7 +69,7 @@ def test_rechercher_par_titre_ou_description_sans_casse(session):
 def test_rechercher_sans_texte_renvoie_tout_du_plus_recent(session):
     # Given des objets dont l'ordre des dates CONTREDIT l'ordre d'insertion (donc des id),
     # et deux objets de même date
-    p = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
+    p = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
     _objet(session, p.id, "le plus récent", jours=10)
     _objet(session, p.id, "le plus ancien", jours=1)
     _objet(session, p.id, "même date, id plus petit", jours=5)
@@ -83,7 +84,7 @@ def test_rechercher_sans_texte_renvoie_tout_du_plus_recent(session):
 
 def test_rechercher_jokers_pris_litteralement(session):
     # Given des objets dont un seul contient « 50% » et un seul « a_b »
-    p = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
+    p = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
     _objet(session, p.id, "Remise 50% sur la caution", jours=1)
     _objet(session, p.id, "Rallonge 500 W", jours=2)
     _objet(session, p.id, "Câble a_b", jours=3)

@@ -14,6 +14,7 @@ from app.repositories.exceptions import EmailDejaPris
 from app.security.passwords import HacheIllisible, verify_password
 from app.services import accounts
 from app.services.exceptions import EmailDejaUtilise, IdentifiantsInvalides
+from tests.comptes import inscrire_verifie  # EVOL-001 : authentification = compte vérifié
 
 EMAIL = "a@exemple.org"
 MOT_DE_PASSE = "Mot-de-passe-42"
@@ -92,7 +93,7 @@ def test_par_email_ignore_la_casse(session):
 
 def test_authentifier_renvoie_le_compte_casse_indifferente(session):
     # Given un compte inscrit
-    inscrit = accounts.inscrire(session, EMAIL, MOT_DE_PASSE)
+    inscrit = inscrire_verifie(session, EMAIL, MOT_DE_PASSE)
     # When il s'authentifie avec une autre casse
     compte = accounts.authentifier(session, "A@Exemple.ORG", MOT_DE_PASSE)
     # Then c'est son compte (AC-4)
@@ -106,7 +107,7 @@ def test_authentifier_renvoie_le_compte_casse_indifferente(session):
 )
 def test_authentifier_refuse_email_inconnu_et_mauvais_mot_de_passe(session, email, mot_de_passe):
     # Given un compte inscrit
-    accounts.inscrire(session, EMAIL, MOT_DE_PASSE)
+    inscrire_verifie(session, EMAIL, MOT_DE_PASSE)
     # When / Then la même exception dans les deux cas : rien ne dit si l'adresse a un compte (AC-5)
     with pytest.raises(IdentifiantsInvalides):
         accounts.authentifier(session, email, mot_de_passe)
@@ -125,7 +126,7 @@ def test_authentifier_hache_illisible_leve_hache_illisible(session):
 
 def test_obtenir_compte_existant(session):
     # Given un compte inscrit
-    inscrit = accounts.inscrire(session, EMAIL, MOT_DE_PASSE)
+    inscrit = inscrire_verifie(session, EMAIL, MOT_DE_PASSE)
     # When / Then il est retrouvé par son identifiant
     assert accounts.obtenir_compte(session, inscrit.id).email == EMAIL
 

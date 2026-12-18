@@ -15,8 +15,9 @@ from sqlalchemy.exc import IntegrityError
 from app.db import get_session_factory
 from app.models import Reservation
 from app.repositories import reservations as depot
-from app.services import accounts, items, reservations
+from app.services import items, reservations
 from app.services.exceptions import CreneauIndisponible, DateDansLePasse, ObjetIntrouvable, PropreObjet
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 AUJOURD_HUI = date(2030, 1, 1)
 
@@ -28,8 +29,8 @@ def _j(n: int) -> date:
 @pytest.fixture
 def donnees(session):
     """(propriétaire, emprunteur, objet), validés : les tests de concurrence ouvrent d'autres sessions."""
-    proprietaire = accounts.inscrire(session, "p@exemple.org", "Mot-de-passe-42")
-    emprunteur = accounts.inscrire(session, "e@exemple.org", "Mot-de-passe-42")
+    proprietaire = inscrire_verifie(session, "p@exemple.org", "Mot-de-passe-42")
+    emprunteur = inscrire_verifie(session, "e@exemple.org", "Mot-de-passe-42")
     objet = items.publier(session, proprietaire.id, "Perceuse", "Deux batteries.")
     session.commit()
     return proprietaire.id, emprunteur.id, objet.id

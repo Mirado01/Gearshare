@@ -12,7 +12,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 
 from app.repositories import reviews as depot
-from app.services import accounts, items, reservations, reviews
+from app.services import items, reservations, reviews
 from app.services.exceptions import (
     AvisDejaDepose,
     EmpruntNonTermine,
@@ -20,6 +20,7 @@ from app.services.exceptions import (
     PasVotreEmprunt,
     ReservationIntrouvable,
 )
+from tests.comptes import inscrire_verifie  # EVOL-001 : compte utilisable = vérifié
 
 AUJOURD_HUI = date(2030, 6, 15)
 JOUR_DE_CREATION = AUJOURD_HUI - timedelta(days=100)
@@ -32,7 +33,7 @@ def _j(n: int) -> date:
 @pytest.fixture
 def scene(session):
     """A emprunte la perceuse de B ; C est un tiers ; B possède aussi une tente."""
-    comptes = {nom: accounts.inscrire(session, f"{nom}@exemple.org", "Mot-de-passe-42").id for nom in "abc"}
+    comptes = {nom: inscrire_verifie(session, f"{nom}@exemple.org", "Mot-de-passe-42").id for nom in "abc"}
     perceuse = items.publier(session, comptes["b"], "Perceuse", "Deux batteries.").id
     tente = items.publier(session, comptes["b"], "Tente", "Quatre places.").id
     session.commit()

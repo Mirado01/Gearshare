@@ -226,7 +226,10 @@ def compte(engine, base_vide):
 
     ouverte = get_session_factory()()
     try:
-        cree = accounts.inscrire(ouverte, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE)
+        from tests.comptes import inscrire_verifie
+
+        # EVOL-001 : compte VÉRIFIÉ, sinon il n'accède à aucune route protégée.
+        cree = inscrire_verifie(ouverte, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE)
         ouverte.commit()
         return cree.id, EMAIL_COMPTE, MOT_DE_PASSE_COMPTE
     finally:
