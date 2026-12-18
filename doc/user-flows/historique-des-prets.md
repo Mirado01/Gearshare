@@ -51,3 +51,7 @@ Les routes n'ont aucun paramètre d'utilisateur : le compte est toujours le titu
 - **Pas de pagination** (D6). Le volume d'un étudiant reste faible.
 - **Pas de filtre ni de tri au choix.**
 - **« Terminée » se déduit des dates :** il n'y a pas de clôture explicite d'un prêt (D2).
+
+## Avis (FEATURE-006)
+
+Depuis FEATURE-006, chaque emprunt porte deux indicateurs calculés par l'API (`has_review`, `can_review`) : la page propose le formulaire d'avis ou affiche « Avis déposé ». Parcours : [laisser-un-avis.md](laisser-un-avis.md). Les prêts sont inchangés.

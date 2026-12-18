@@ -121,3 +121,4 @@ Suites backend et frontend (une exécution chacune), couverture ; clone `gearsha
 - [x] **Étape 3** — API. Tests d'abord : `52 failed, 12 passed` (routes et champs absents), puis `64 passed` ; suite backend complète : `408 passed`.
 - [x] **Étape 4** — client des avis. Tests d'abord : erreur de collecte (`Avis`, `AvisObjet` absents), puis `65 passed` ; suite frontend : `343 passed` après ajout des indicateurs aux réponses simulées de `test_historique.py`.
 - [x] **Étape 5** — pages. Tests d'abord : `30 failed, 41 passed` (route, partie « Avis » et troisième lecture absentes), puis suite frontend `374 passed`. Erreur de l'agent corrigée avant le commit : une assertion de `test_deposer_succes_303_puis_message` comparait les octets JSON « ou » le corps décodé ; remplacée par la seule comparaison du corps décodé.
+- [x] **Étape 6** — parcours `laisser-un-avis.md`, architecture, modèle de données, runbook (migration 0005, pages et routes).

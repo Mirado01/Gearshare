@@ -123,6 +123,22 @@ Parcours et statuts : [user-flows/reserver-du-materiel.md](../user-flows/reserve
 
 **Historique (FEATURE-005) :** aucune migration. Index utilisés : `ix_reservations_borrower_id` (emprunts), `ix_items_owner_id` (prêts), l'index GiST de la contrainte d'exclusion (jointure par `item_id`). La lecture en une seule requête est vérifiée par `test_une_seule_requete_par_liste`. Parcours : [user-flows/historique-des-prets.md](../user-flows/historique-des-prets.md).
 
+## Avis (FEATURE-006)
+
+Parcours : [user-flows/laisser-un-avis.md](../user-flows/laisser-un-avis.md). Migration **0005** (additive).
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/review.py` | table `reviews` : `id`, `reservation_id` (FK `reservations`, **UNIQUE** `uq_reviews_reservation_id` : un avis par emprunt), `rating` SMALLINT, `comment` TEXT nullable, `created_at`. CHECK `ck_reviews_note_bornee` (1 à 5) et `ck_reviews_commentaire_valide` (NULL, ou un caractère visible et 1 000 caractères au plus). **Ni auteur ni objet stockés** (D5) : ils se déduisent de la réservation |
+| Repository | `app/repositories/reviews.py` | `creer` dans un point de sauvegarde ; seule la violation de l'UNIQUE devient `AvisDejaPris`. `de_l_objet` : une requête `reviews JOIN reservations WHERE item_id`, tri `created_at DESC, id DESC` |
+| Repository | `app/repositories/reservations.py` | `par_id` ; `emprunts_de` gagne une jointure **externe** sur `reviews` (toujours une requête) et renvoie des `LigneEmprunt` (`avis_depose`) ; `prets_de` inchangé |
+| Service | `app/services/reviews.py` | `deposer` : réservation absente → `ReservationIntrouvable` ; pas l'emprunteur → `PasVotreEmprunt` ; statut ≠ terminée → `EmpruntNonTermine` ; doublon (UNIQUE) → `AvisDejaDepose`. `moyenne` : au dixième, moitié vers le haut (`Decimal`). `avis_de_l_objet` : `ObjetIntrouvable` si l'objet manque |
+| Service | `app/services/reservations.py` | `EntreeEmprunt` : `has_review`, `can_review` (terminé et sans avis) |
+| Router | `app/routers/reviews.py` | `POST /reviews` (201, 401, 403, 404, 409, 422) ; `GET /items/{item_id}/reviews` (200, 401, 404, 422) |
+| Schémas | `app/schemas/reviews.py` | `ReviewCreate` (`extra="forbid"`, note entier **strict** 1..5, commentaire rogné puis 1..1 000, NUL refusé) ; `ReviewRead` (avec l'`item_id` de la réservation) ; `AvisPublicRead` (sans identité) ; `AvisObjetRead` (`count`, `average`, `reviews`) |
+
+**Limite :** la règle « emprunt terminé » dépend du jour et n'est vérifiée que par le service ; les autres invariants sont en base. **Concurrence :** deux dépôts simultanés pour un même emprunt : l'UNIQUE fait échouer le second (409).
+
 **Concurrence :** la contrainte n'est pas différée ; une seconde transaction qui demande un jour déjà pris par une transaction en cours attend sa fin, puis reçoit 23P01 → 409. Vérifié par `test_reservations_simultanees_une_seule_reussit`.
 
 ## Modèles et migrations
