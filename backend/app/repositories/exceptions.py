@@ -17,3 +17,10 @@ class CreneauDejaPris(Exception):
 
     def __init__(self) -> None:
         super().__init__("créneau déjà réservé")
+
+
+class AvisDejaPris(Exception):
+    """La contrainte d'unicité des avis a refusé l'écriture : un avis existe pour cet emprunt (FEATURE-006)."""
+
+    def __init__(self) -> None:
+        super().__init__("avis déjà déposé")

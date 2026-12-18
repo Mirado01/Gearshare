@@ -37,6 +37,11 @@ def creer(session: Session, item_id: int, emprunteur_id: int, debut: date, fin: 
     return reservation
 
 
+def par_id(session: Session, identifiant: int) -> Reservation | None:
+    """La réservation, ou None (FEATURE-006 : avis)."""
+    return session.get(Reservation, identifiant)
+
+
 def periodes_non_terminees(session: Session, item_id: int, jour: date) -> list[Reservation]:
     """Réservations de l'objet dont le dernier jour n'est pas passé (end_date >= jour), par début."""
     requete = (
