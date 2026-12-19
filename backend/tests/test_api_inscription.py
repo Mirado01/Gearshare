@@ -21,8 +21,8 @@ def test_inscription_renvoie_201_sans_hache(client, engine):
     # Then 201, l'identifiant et l'e-mail, jamais le mot de passe ni le haché (AC-1)
     assert reponse.status_code == 201
     corps = reponse.json()
-    assert set(corps) == {"id", "email"}
-    assert corps["email"] == "a@exemple.org"
+    assert set(corps) == {"id", "email", "has_avatar"}  # EVOL-004 : indicateur de photo de profil (revue, I4)
+    assert corps["email"] == "a@exemple.org" and corps["has_avatar"] is False
     assert MOT_DE_PASSE not in reponse.text and "argon2" not in reponse.text
     assert _nombre_de_comptes(engine) == 1
 

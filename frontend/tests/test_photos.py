@@ -11,8 +11,8 @@ from aides_formulaires import JETON, jeton_csrf, repondre, selon_chemin
 
 from app import limite_corps
 
-PROFIL_PROPRIETAIRE = {"id": 7, "email": "p@exemple.org"}
-PROFIL_AUTRE = {"id": 8, "email": "a@exemple.org"}
+PROFIL_PROPRIETAIRE = {"id": 7, "email": "p@exemple.org", "has_avatar": False}
+PROFIL_AUTRE = {"id": 8, "email": "a@exemple.org", "has_avatar": False}
 AUCUN_AVIS = {"count": 0, "average": None, "reviews": []}
 PNG = b"\x89PNG\r\n\x1a\n-octets-temoins"
 

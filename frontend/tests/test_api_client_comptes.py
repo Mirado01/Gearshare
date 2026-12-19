@@ -53,14 +53,14 @@ def test_connexion_envoie_du_json(api, backend_simule):
 
 def test_client_envoie_le_jeton_en_bearer(api, backend_simule):
     # Given l'API qui renvoie le profil
-    backend_simule.repondre(_reponse(200, {"id": 7, "email": EMAIL}))
+    backend_simule.repondre(_reponse(200, {"id": 7, "email": EMAIL, "has_avatar": False}))
     # When le frontend lit le profil avec le jeton de la session
     profil = api_client.lire_profil(api, JETON)
     # Then GET /users/me avec Authorization: Bearer <jeton>, et le profil relayé
     requete = backend_simule.requetes[-1]
     assert (requete.method, requete.url.path) == ("GET", "/users/me")
     assert requete.headers["authorization"] == f"Bearer {JETON}"
-    assert profil == Profil(id=7, email=EMAIL)
+    assert profil == Profil(id=7, email=EMAIL, a_une_photo=False)
 
 
 @pytest.mark.parametrize(

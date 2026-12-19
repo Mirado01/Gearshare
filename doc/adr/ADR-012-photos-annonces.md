@@ -1,4 +1,4 @@
-# ADR-012 — Photos des annonces : contrôle par Pillow, stockage BYTEA et relais par le frontend (EVOL-003)
+# ADR-012 — Photos des annonces et photo de profil : contrôle par Pillow, stockage BYTEA et relais par le frontend (EVOL-003, EVOL-004)
 
 - **Statut :** proposé par l'agent le 2026-12-19. Il est à valider par l'équipe lors de la relecture de la branche d'EVOL-003.
 - **Décisions de l'équipe** (plan des évolutions du 2026-12-18 ; prompt du 2026-12-19, [`agent/prompts/2026-12-19-evol-003.md`](../agent/prompts/2026-12-19-evol-003.md)) :
@@ -109,3 +109,22 @@ Alternatives écartées : se fier au `Content-Type` ou à l'extension (contourna
   - l'orientation est appliquée aux pixels.
 - **Un appel de plus par affichage d'annonce :** `GET /users/me`, pour savoir s'il faut afficher les formulaires du propriétaire (revue du code, m6, non corrigé : garder l'identifiant dans la session du frontend changerait la session d'ADR-007 pour un gain faible).
 - **Cache :** `no-cache` oblige le navigateur à revalider à chaque affichage ; sans `ETag`, l'image est retransférée. C'est acceptable pour des images de 1 600 px au plus.
+
+## Complément EVOL-004 — photo de profil (2026-12-19)
+
+Proposé par l'agent ; même décision, appliquée au profil. Décisions de l'équipe : prompt du 2026-12-19 ([`agent/prompts/2026-12-19-evol-004.md`](../agent/prompts/2026-12-19-evol-004.md)). Fiche : [EVOL-004](../features/EVOL-004-photo-de-profil.md).
+
+- **Même traitement.** `app/images.py` et ses limites sont réutilisés tels quels.
+  - Le **sémaphore est partagé** : deux décodages au plus pour tout le backend, annonces et profils confondus. Le pire cas mémoire mesuré ci-dessus (environ 570 Mo) reste donc valable.
+  - Les éléments communs ont été déplacés sans changement de comportement :
+    - backend : `app/routers/photos_communs.py` (lecture bornée du corps, corps d'erreur, traduction des refus, réponse d'image) et `app/services/photos.py` (traduction des exceptions d'image) ;
+    - frontend : `app/photos.py` (messages des refus, borne de relais) et des fonctions de client paramétrées par cible.
+- **Stockage.** Table `user_avatars` (migration 0009) : même forme que `item_photos`, clé primaire `user_id`, `ON DELETE CASCADE`. `User.has_avatar` est un EXISTS **différé**, calculé seulement quand `UserRead` le lit.
+- **URL sans identifiant.** `PUT`, `DELETE` et `GET /users/me/avatar` : le compte est celui du jeton. Aucun IDOR possible, aucun contrôle de propriété ; `/users/{id}/avatar` n'existe pas (404).
+- **Statuts.**
+  - Mêmes statuts qu'EVOL-003, sans 403 « propriétaire » ni 404 « objet ».
+  - 403 `Adresse e-mail non vérifiée` pour un compte non vérifié, rendu **après** 415 et 413, comme pour EVOL-003.
+- **Cache.** Pour la photo de profil, c'est `Cache-Control: no-store` (backend et relais), comme la page `/profil` : c'est une donnée personnelle, jamais conservée par le navigateur (revue du plan EVOL-004, I5). Les annonces gardent `private, no-cache`.
+- **Affichage.** Uniquement sur `/profil` (`/profil/photo`, image par défaut `avatar-par-defaut.svg`), jamais dans les annonces, la recherche, les avis ni l'historique.
+- **Contrat.** `UserRead` (`POST /users`, `GET /users/me`) gagne le seul champ `has_avatar`.
+- **Retour arrière** de la migration 0009 : il supprime toutes les photos de profil, jamais les comptes.

@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from aides_formulaires import CHAMP_CSRF, JETON, jeton_csrf, repondre, set_cookies
 
-PROFIL = {"id": 7, "email": "a@exemple.org"}
+PROFIL = {"id": 7, "email": "a@exemple.org", "has_avatar": False}
 OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Tente", "description": "Deux places.", "created_at": "2026-12-17T10:00:00+00:00"}
 CHAMPS = {"titre": "Tente", "description": "Deux places."}
 

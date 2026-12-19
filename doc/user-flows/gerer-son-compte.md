@@ -107,6 +107,26 @@ Le frontend ne vérifie **aucune** règle lui-même : pas d'attribut `required`,
 | Cookie qui n'a pas la forme d'un jeton | cookie effacé, 303 vers `/connexion`, **sans appel à l'API** |
 | Backend ou base indisponible | 503 ; le cookie de session est **conservé** |
 
+### Photo de profil (EVOL-004)
+
+Décision : [ADR-012](../adr/ADR-012-photos-annonces.md) (complément EVOL-004) ; fiche : [EVOL-004](../features/EVOL-004-photo-de-profil.md). La photo n'apparaît que sur `/profil`.
+
+1. `/profil` affiche sa photo (`/profil/photo`, relayée par le frontend avec le jeton) ou l'image par défaut, et un formulaire « Ajouter / remplacer » (aperçu local si JavaScript est actif). S'il y a une photo, un bouton « Supprimer ma photo » s'affiche aussi.
+2. Le frontend envoie le fichier tel quel : `PUT /users/me/avatar`. Le backend vérifie le contenu réel, retire toutes les métadonnées (EXIF, GPS…), applique l'orientation et réduit l'image à 1 600 px.
+3. Redirection (303) vers `/profil?photo=<code>`, qui choisit un message fixe.
+
+| Situation | API (`/users/me/avatar`) | Page |
+|---|---|---|
+| Photo acceptée | `PUT` 204 | « Votre photo de profil a été enregistrée. » |
+| Texte renommé `.jpg`, GIF, fichier tronqué | 422 `Image illisible…` | « Le fichier n'est pas une image JPEG, PNG ou WebP lisible. » |
+| Type annoncé autre | 415 | « Format non accepté… » |
+| Plus de 2 Mo | 413 | « La photo est trop volumineuse (2 Mo au plus). » ; au-delà de 2 Mo + 64 Kio, page 413 du frontend |
+| Dimensions refusées | 422 `Dimensions…` | « Les dimensions de l'image ne sont pas acceptées. » |
+| Suppression | `DELETE` 204 ; 404 `Photo introuvable` s'il n'y en a pas | « Votre photo de profil a été supprimée. » / « Vous n'avez pas de photo de profil. » |
+| Formulaire sans fichier | — (aucun appel) | « Choisissez une photo avant d'envoyer. » |
+| Sans session, jeton refusé | 401 | 303 vers `/connexion` |
+| Compte non vérifié | 403 | session effacée, 303 vers `/verification?non_verifie=1` |
+
 ### Déconnexion
 
 | Situation | Réponse du frontend |
@@ -143,6 +163,9 @@ Pour `POST /inscription`, `POST /connexion` et `POST /deconnexion` : **403** « 
 | Sans jeton | `GET /users/me` | 401 | `test_profil_sans_jeton_renvoie_401` |
 | Jeton refusé ou compte absent | `GET /users/me` | 401, jamais 404 ni 500 | `test_profil_jeton_refuse_renvoie_401`, `test_profil_compte_supprime_renvoie_401` |
 | Connecté A (et B) | `GET /users/me` | 200, son propre compte seulement | `test_profil_renvoie_le_compte_du_jeton` |
+| Connecté | `PUT`/`GET`/`DELETE /users/me/avatar` | sa propre photo seulement (EVOL-004) | `test_api_avatar.py::test_chaque_compte_ne_voit_que_sa_photo` |
+| Quiconque | `/users/{id}/avatar` (toute méthode) | 404 : la route n'existe pas | `test_api_avatar.py::test_aucune_route_vers_la_photo_d_un_autre` |
+| Compte non vérifié | `/users/me/avatar` | 403, sans écriture ni décodage | `test_api_avatar.py::test_compte_non_verifie_403_sans_ecriture_ni_decodage` |
 | Navigateur sans session | `GET /profil` | 303 vers `/connexion` | `test_profil_sans_cookie_redirige_vers_la_connexion` |
 | Navigateur avec un jeton refusé | `GET /profil` | cookie effacé, 303 | `test_profil_jeton_refuse_efface_le_cookie_et_redirige` |
 | Navigateur connecté | `GET /profil` | 200, identifiant et e-mail du titulaire | `test_profil_affiche_l_email`, `test_profil_n_affiche_que_l_identifiant_et_l_email` |

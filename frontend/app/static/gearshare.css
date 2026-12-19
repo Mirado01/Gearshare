@@ -234,6 +234,9 @@ input, select, textarea { min-width: 0; }
 .apercu-photo[hidden] { display: none; }
 .panneau-photo { margin-bottom: 16px; }
 .message-photo { margin: 0 0 16px; }
+/* EVOL-004 : photo de profil */
+.cadre-avatar { margin: 0 auto 16px; width: 160px; height: 160px; border-radius: 50%; overflow: hidden; border: 1px solid var(--ligne); background: var(--fond); }
+.photo-profil { display: block; width: 100%; height: 100%; object-fit: cover; }
 .annonce-cote { grid-area: cote; }
 .annonce-avis { grid-area: avis; }
 .liste-simple { list-style: none; padding: 0; margin: 0; }

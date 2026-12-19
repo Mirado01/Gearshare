@@ -1,6 +1,7 @@
 """Schémas du domaine « comptes » (FEATURE-001 ; CLAUDE.md : XxxCreate / XxxRead distincts).
 
-Le haché n'est JAMAIS exposé : UserRead ne contient que l'identifiant et l'e-mail (AC-1, AC-7).
+Le haché n'est JAMAIS exposé : UserRead contient l'identifiant, l'e-mail et (EVOL-004) l'indicateur
+has_avatar ; jamais le haché ni les octets de la photo (AC-1, AC-7).
 """
 
 from typing import Annotated
@@ -33,3 +34,4 @@ class UserRead(BaseModel):
 
     id: int
     email: str
+    has_avatar: bool  # EVOL-004 : présence d'une photo de profil, jamais ses octets

@@ -7,19 +7,11 @@ Aucun import de SQLAlchemy ni de FastAPI (CLAUDE.md, vérifié par tests/test_ar
 
 from datetime import datetime
 
-from app import images
 from app.models.item import Item
 from app.repositories import SessionBD
 from app.repositories import items as depot
-from app.services.exceptions import (
-    DimensionsRefusees,
-    ObjetIntrouvable,
-    PasLeProprietaire,
-    PhotoIntrouvable,
-    PhotoInvalide,
-    PhotoServiceOccupe,
-    PhotoTropVolumineuse,
-)
+from app.services import photos
+from app.services.exceptions import ObjetIntrouvable, PasLeProprietaire, PhotoIntrouvable
 
 
 def publier(session: SessionBD, proprietaire_id: int, titre: str, description: str) -> Item:
@@ -59,16 +51,7 @@ def _objet_du_proprietaire(session: SessionBD, compte_id: int, item_id: int) -> 
 def definir_photo(session: SessionBD, compte_id: int, item_id: int, donnees: bytes, maintenant: datetime) -> None:
     """Ajoute ou remplace la photo (AC-1, AC-2). Seuls les pixels ré-encodés sont stockés."""
     _objet_du_proprietaire(session, compte_id, item_id)
-    try:
-        image = images.normaliser(donnees)
-    except images.ImageTropVolumineuse:
-        raise PhotoTropVolumineuse() from None
-    except images.ImageDimensionsRefusees:
-        raise DimensionsRefusees() from None
-    except images.ImageInvalide:
-        raise PhotoInvalide() from None
-    except images.ServiceOccupe:
-        raise PhotoServiceOccupe() from None
+    image = photos.normaliser(donnees)  # refus d'image traduits en exceptions du service (services/photos.py)
     depot.enregistrer_photo(session, item_id, image.contenu, image.media_type, image.largeur, image.hauteur, maintenant)
 
 

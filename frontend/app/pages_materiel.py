@@ -13,7 +13,7 @@ import httpx2
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from app import api_client, session
+from app import api_client, photos, session
 from app.api_client import DonneesInvalides, Refus, get_api_client
 from app.pages_comptes import MESSAGES, _formulaire, _refuse_csrf, _templates, _vers_la_connexion
 
@@ -116,7 +116,7 @@ def publier(
         # Saisie conservée (échappée par Jinja2) ; message fixe, sans recopier les règles de l'API.
         contexte = {"titre": titre, "description": description, "message": MESSAGES[Refus.DONNEES_INVALIDES]}
         return _formulaire(request, "publier.html", contexte, status.HTTP_422_UNPROCESSABLE_CONTENT)
-    if not _fichier_choisi(photo):
+    if not photos.fichier_choisi(photo):
         return RedirectResponse(f"/materiel/{resultat}", status_code=status.HTTP_303_SEE_OTHER)
     # EVOL-003 (AC-13) : l'annonce est publiée ; la photo est envoyée ensuite. Un refus de la photo ne
     # l'annule pas : la page de l'annonce affiche le motif et le propriétaire peut réessayer.
@@ -156,15 +156,11 @@ CONFIRMATION = "Votre réservation est confirmée."
 # EVOL-003 : messages de la photo, choisis par le code de la redirection (PRG). Un code inconnu
 # n'affiche rien : aucun texte de l'URL n'est réaffiché.
 MESSAGES_PHOTO = {
+    **photos.MESSAGES_REFUS_IMAGE,
     "ajoutee": "La photo a été enregistrée.",
     "supprimee": "La photo a été supprimée.",
-    Refus.PHOTO_TROP_VOLUMINEUSE.value: "La photo est trop volumineuse (2 Mo au plus).",
-    Refus.PHOTO_FORMAT_REFUSE.value: "Format non accepté : choisissez une image JPEG, PNG ou WebP.",
-    Refus.PHOTO_ILLISIBLE.value: "Le fichier n'est pas une image JPEG, PNG ou WebP lisible.",
-    Refus.PHOTO_DIMENSIONS.value: "Les dimensions de l'image ne sont pas acceptées.",
     Refus.PAS_PROPRIETAIRE.value: "Seul le propriétaire de l'annonce peut modifier sa photo.",
     Refus.PHOTO_INTROUVABLE.value: "Cette annonce n'a pas de photo.",
-    "aucune": "Choisissez une photo avant d'envoyer.",
 }
 
 
@@ -264,16 +260,7 @@ def reserver(
 
 
 # --- EVOL-003 : photo de l'annonce (AC-13 à AC-17 ; ADR-012) ---
-# Le frontend relaie : il ne juge ni le format ni la taille (le backend répond 413, 415 ou 422).
-# Il lit au plus LIMITE_RELAIS octets du fichier : un octet de plus que la limite du backend suffit à
-# ce que celui-ci réponde 413, sans tout garder en mémoire (la requête est déjà bornée par LimiteCorps).
-
-LIMITE_RELAIS = 2 * 1024 * 1024 + 1
-
-
-def _fichier_choisi(photo: UploadFile | None) -> bool:
-    """Un champ de fichier laissé vide arrive avec un nom vide."""
-    return photo is not None and bool(photo.filename)
+# Relais sans jugement, lecture bornée et réponse d'image : app/photos.py (communs avec EVOL-004).
 
 
 def _vers_l_annonce(identifiant: int, code: str) -> RedirectResponse:
@@ -281,8 +268,8 @@ def _vers_l_annonce(identifiant: int, code: str) -> RedirectResponse:
 
 
 def _relayer_photo(api: httpx2.Client, jeton: str, identifiant: int, photo: UploadFile) -> Refus | None:
-    contenu = photo.file.read(LIMITE_RELAIS)
-    return api_client.envoyer_photo(api, jeton, identifiant, contenu, photo.content_type or "")
+    contenu, type_annonce = photos.lire_fichier(photo)
+    return api_client.envoyer_photo(api, jeton, identifiant, contenu, type_annonce)
 
 
 @router.get("/materiel/{identifiant}/photo")
@@ -298,8 +285,7 @@ def photo_de_l_annonce(request: Request, identifiant: str, api: httpx2.Client = 
         return _vers_la_connexion(effacer=True)
     if resultat is Refus.INTROUVABLE:
         return _introuvable(request)
-    entetes = {"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
-    return Response(content=resultat.contenu, media_type=resultat.media_type, headers=entetes)
+    return photos.reponse_image(resultat, photos.CACHE_ANNONCE)
 
 
 @router.post("/materiel/{identifiant}/photo", response_class=HTMLResponse)
@@ -318,7 +304,7 @@ def changer_la_photo(
     jeton = session.lire_session(request)
     if jeton is None:
         return _vers_la_connexion(effacer=False)
-    if not _fichier_choisi(photo):
+    if not photos.fichier_choisi(photo):
         return _vers_l_annonce(int(identifiant), "aucune")
     refus = _relayer_photo(api, jeton, int(identifiant), photo)
     if refus is Refus.SESSION_REFUSEE:

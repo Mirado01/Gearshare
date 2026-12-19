@@ -14,10 +14,10 @@ gestionnaires de app/main.py.
 """
 
 import httpx2
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from app import api_client, session
+from app import api_client, photos, session
 from app.api_client import DonneesInvalides, ErreurChamp, Refus, get_api_client
 
 router = APIRouter()
@@ -169,8 +169,18 @@ def _vers_la_connexion(effacer: bool) -> RedirectResponse:
     return reponse
 
 
+# EVOL-004 : messages de la photo de profil (communs aux refus d'image + propres au profil ; revue du
+# plan, I2). Aucun code « pas_proprietaire » ici ; un code inconnu n'affiche rien.
+MESSAGES_PHOTO_PROFIL = {
+    **photos.MESSAGES_REFUS_IMAGE,
+    "ajoutee": "Votre photo de profil a été enregistrée.",
+    "supprimee": "Votre photo de profil a été supprimée.",
+    Refus.PHOTO_INTROUVABLE.value: "Vous n'avez pas de photo de profil.",
+}
+
+
 @router.get("/profil", response_class=HTMLResponse)
-def page_profil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> Response:
+def page_profil(request: Request, photo: str = "", api: httpx2.Client = Depends(get_api_client)) -> Response:
     """Profil du titulaire de la session. La validité de la session est décidée par l'API
     (GET /users/me) : le frontend ne décode pas le jeton. API indisponible → 503 (cookie conservé)."""
     jeton = session.lire_session(request)
@@ -179,8 +189,13 @@ def page_profil(request: Request, api: httpx2.Client = Depends(get_api_client)) 
     profil = api_client.lire_profil(api, jeton)
     if profil is None:
         return _vers_la_connexion(effacer=True)
-    # Seuls l'identifiant et l'e-mail sont transmis au gabarit (décision de l'équipe, étape 6).
-    reponse = _formulaire(request, "profil.html", {"identifiant": profil.id, "email": profil.email})
+    # Seuls l'identifiant et l'e-mail sont transmis au gabarit (décision de l'équipe, étape 6), plus
+    # (EVOL-004, fiche 7.4) la présence d'une photo de profil et le message de la redirection.
+    contexte = {
+        "identifiant": profil.id, "email": profil.email, "a_une_photo": profil.a_une_photo,
+        "message_photo": MESSAGES_PHOTO_PROFIL.get(photo),
+    }
+    reponse = _formulaire(request, "profil.html", contexte)
     # Données personnelles : ni cache du navigateur ni cache partagé (bouton Précédent après déconnexion).
     reponse.headers["Cache-Control"] = "no-store"
     return reponse
@@ -204,3 +219,63 @@ def deconnexion(request: Request, csrf: str = Form("")) -> Response:
     # Renouvelé à la déconnexion (I7 ; revue du plan, m12).
     session.renouveler_csrf(reponse)
     return reponse
+
+
+# --- EVOL-004 : photo de profil (AC-9 à AC-12 ; ADR-012) ---
+# Toujours la photo du titulaire de la session (/users/me/avatar) : aucun identifiant dans l'URL.
+
+
+def _vers_le_profil(code: str) -> RedirectResponse:
+    return RedirectResponse(f"/profil?photo={code}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/profil/photo")
+def photo_de_profil(request: Request, api: httpx2.Client = Depends(get_api_client)) -> Response:
+    """Relaie sa photo de profil, lue avec le jeton de la session (AC-10). no-store : donnée personnelle."""
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    resultat = api_client.lire_avatar(api, jeton)
+    if resultat is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if resultat is Refus.PHOTO_INTROUVABLE:
+        return _templates().TemplateResponse(request, "introuvable.html", {}, status_code=status.HTTP_404_NOT_FOUND)
+    return photos.reponse_image(resultat, photos.CACHE_PERSONNEL)
+
+
+@router.post("/profil/photo", response_class=HTMLResponse)
+def changer_photo_de_profil(
+    request: Request,
+    csrf: str = Form(""),
+    photo: UploadFile | None = File(None),
+    api: httpx2.Client = Depends(get_api_client),
+) -> Response:
+    """Ajoute ou remplace sa photo de profil (AC-11) : CSRF d'abord, puis PRG vers le profil avec un code."""
+    if not session.csrf_valide(request, csrf):
+        return _refuse_csrf(request)
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    if not photos.fichier_choisi(photo):
+        return _vers_le_profil("aucune")
+    contenu, type_annonce = photos.lire_fichier(photo)
+    refus = api_client.envoyer_avatar(api, jeton, contenu, type_annonce)
+    if refus is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    return _vers_le_profil(refus.value if refus else "ajoutee")
+
+
+@router.post("/profil/photo/suppression", response_class=HTMLResponse)
+def supprimer_photo_de_profil(
+    request: Request, csrf: str = Form(""), api: httpx2.Client = Depends(get_api_client)
+) -> Response:
+    """Supprime sa photo de profil (AC-11) ; l'image par défaut s'affiche ensuite."""
+    if not session.csrf_valide(request, csrf):
+        return _refuse_csrf(request)
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    refus = api_client.supprimer_avatar(api, jeton)
+    if refus is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    return _vers_le_profil(refus.value if refus else "supprimee")
