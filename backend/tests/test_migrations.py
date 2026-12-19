@@ -210,3 +210,24 @@ def test_migration_0007_aller_retour(engine, base_vide):
         command.upgrade(config, "head")
     # Then après upgrade, la table et son unicité sont recréées
     assert {"uq_email_outbox_reservation_id"} == {u["name"] for u in inspect(engine).get_unique_constraints("email_outbox")}
+
+
+def test_migration_0008_aller_retour(engine, base_vide):
+    """EVOL-003, AC-12 : 0008 crée item_photos ; sa descente la supprime (photos perdues) sans toucher
+    items (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    with engine.begin() as c:
+        p = c.execute(text("INSERT INTO users (email, password_hash) VALUES ('p@exemple.org','x') RETURNING id")).scalar_one()
+        o = c.execute(text("INSERT INTO items (owner_id, title, description) VALUES (:p, 'T', 'D') RETURNING id"), {"p": p}).scalar_one()
+        c.execute(text("INSERT INTO item_photos (item_id, content, media_type, width, height, updated_at) "
+                       "VALUES (:o, 'x', 'image/png', 1, 1, now())"), {"o": o})
+    try:
+        command.downgrade(config, "0007")
+        tables = set(inspect(engine).get_table_names())
+        assert "item_photos" not in tables and "items" in tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT count(*) FROM items")).scalar_one() == 1
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0007"
+    finally:
+        command.upgrade(config, "head")
+    assert "item_photos" in inspect(engine).get_table_names()

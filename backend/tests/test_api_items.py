@@ -58,7 +58,9 @@ def test_publier_renvoie_201_et_l_objet(client, compte, jeton, engine):
     # Then 201, avec EXACTEMENT les champs d'ItemRead (aucun champ interne ; revue du plan, m7)
     assert reponse.status_code == 201
     corps = reponse.json()
-    assert set(corps) == {"id", "title", "description", "owner_id", "created_at"}
+    # EVOL-003 (AC-11) : has_photo, faux à la publication ; jamais les octets de la photo
+    assert set(corps) == {"id", "title", "description", "owner_id", "created_at", "has_photo"}
+    assert corps["has_photo"] is False
     assert (corps["title"], corps["description"], corps["owner_id"]) == (TITRE, DESCRIPTION, compte[0])
     assert datetime.fromisoformat(corps["created_at"]).tzinfo is not None
     # And l'objet est enregistré une fois

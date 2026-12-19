@@ -65,7 +65,7 @@ def test_recherche_par_mot_cle(client, compte, jeton):
     assert _titres(_chercher(client, jeton, q="VÉLO")) == ["Vélo de ville"]
     # And chaque résultat a la forme d'ItemRead
     [objet] = _chercher(client, jeton, q="tente").json()
-    assert set(objet) == {"id", "title", "description", "owner_id", "created_at"}
+    assert set(objet) == {"id", "title", "description", "owner_id", "created_at", "has_photo"}  # EVOL-003
 
 
 @pytest.mark.parametrize("params", [{}, {"q": ""}, {"q": "   "}], ids=["absent", "vide", "espaces"])
