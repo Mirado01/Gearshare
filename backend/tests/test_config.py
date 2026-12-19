@@ -333,3 +333,41 @@ def test_config_smtp_identifiants_sans_starttls_refuses(monkeypatch):
     with pytest.raises(ValidationError) as erreur:
         Settings()
     assert "temoin-secret-smtp" not in str(erreur.value)
+
+
+# --- EVOL-002, étape 2 : tâche de reprise de l'outbox (AC-10) ---
+
+
+def test_config_outbox_valeurs_par_defaut(monkeypatch):
+    # Given aucune variable OUTBOX_* ; Then tâche active, toutes les 10 s
+    monkeypatch.delenv("OUTBOX_ENABLED", raising=False)
+    monkeypatch.delenv("OUTBOX_POLL_SECONDS", raising=False)
+    reglages = Settings()
+    assert (reglages.outbox_enabled, reglages.outbox_poll_seconds) == (True, 10)
+
+
+@pytest.mark.parametrize("valeur", ["1", "3600"], ids=["minimum", "maximum"])
+def test_config_outbox_intervalle_limites_acceptees(monkeypatch, valeur):
+    monkeypatch.setenv("OUTBOX_POLL_SECONDS", valeur)
+    assert Settings().outbox_poll_seconds == int(valeur)
+
+
+@pytest.mark.parametrize(
+    ("variable", "valeur"),
+    [("OUTBOX_POLL_SECONDS", "0"), ("OUTBOX_POLL_SECONDS", "3601"), ("OUTBOX_POLL_SECONDS", "dix"),
+     ("OUTBOX_ENABLED", "peut-etre")],
+    ids=["intervalle_0", "intervalle_3601", "intervalle_non_entier", "activation_invalide"],
+)
+def test_config_outbox_invalide_est_signalee(monkeypatch, variable, valeur):
+    monkeypatch.setenv(variable, valeur)
+    with pytest.raises(ValidationError) as erreur:
+        Settings()
+    assert _variables_en_erreur(erreur.value) == {variable}
+
+
+def test_check_config_signale_l_intervalle_de_l_outbox(monkeypatch, capsys):
+    monkeypatch.setenv("OUTBOX_POLL_SECONDS", "0")
+    code = check_config.main()
+    sortie = capsys.readouterr().err
+    assert code == 1
+    assert "OUTBOX_POLL_SECONDS — entier entre 1 et 3600 attendu (secondes)" in sortie

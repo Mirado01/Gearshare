@@ -1,4 +1,7 @@
-"""Envoi des e-mails par SMTP (EVOL-001 ; décisions de l'équipe A1 et A2 du 2026-12-18).
+"""Envoi des e-mails par SMTP (EVOL-001 ; décisions de l'équipe A1 et A2 du 2026-12-18 ; EVOL-002).
+
+EVOL-002 : envoyer_message (notifications de l'outbox) partage la connexion SMTP d'envoyer_code
+(_envoyer) ; le comportement d'envoyer_code est inchangé.
 
 Module d'infrastructure, comme app/db.py : le service l'appelle par `courriel.envoyer_code(...)`
 (jamais par un nom importé : les tests le remplacent, revue du plan, m2). Bibliothèque standard
@@ -45,7 +48,23 @@ def _message(destinataire: str, code: str, expediteur: str) -> EmailMessage:
 def envoyer_code(destinataire: str, code: str) -> None:
     """Envoie le code de vérification ; EnvoiImpossible en cas d'échec SMTP ou réseau."""
     reglages = get_settings()
-    message = _message(destinataire, code, str(reglages.smtp_from))
+    _envoyer(_message(destinataire, code, str(reglages.smtp_from)))
+
+
+def envoyer_message(destinataire: str, sujet: str, corps: str) -> None:
+    """Envoie une notification en texte brut (EVOL-002) ; EnvoiImpossible en cas d'échec SMTP ou réseau.
+    Le sujet est un texte fixe du service, jamais une saisie d'utilisateur (plan, T8)."""
+    message = EmailMessage()
+    message["From"] = str(get_settings().smtp_from)
+    message["To"] = destinataire
+    message["Subject"] = sujet
+    message.set_content(corps)
+    _envoyer(message)
+
+
+def _envoyer(message: EmailMessage) -> None:
+    """Connexion au serveur configuré (STARTTLS et authentification si demandés), puis envoi."""
+    reglages = get_settings()
     try:
         with smtplib.SMTP(reglages.smtp_host, reglages.smtp_port, timeout=DELAI_SMTP_S) as serveur:
             if reglages.smtp_starttls:

@@ -10,7 +10,7 @@ import sys
 
 from pydantic import ValidationError
 
-from app.config import JWT_EXPIRE_MINUTES_MAX, JWT_SECRET_LONGUEUR_MIN, Settings
+from app.config import JWT_EXPIRE_MINUTES_MAX, JWT_SECRET_LONGUEUR_MIN, OUTBOX_POLL_SECONDS_MAX, Settings
 
 # Motif propre à chaque variable, quand l'erreur ne vient pas de nos validateurs (S5, T2).
 _MOTIFS = {
@@ -22,6 +22,9 @@ _MOTIFS = {
     "SMTP_PORT": "entier entre 1 et 65535 attendu",
     "SMTP_FROM": "adresse e-mail d'expéditeur attendue",
     "SMTP_STARTTLS": "true ou false attendu",
+    # EVOL-002 (AC-10)
+    "OUTBOX_ENABLED": "true ou false attendu",
+    "OUTBOX_POLL_SECONDS": f"entier entre 1 et {OUTBOX_POLL_SECONDS_MAX} attendu (secondes)",
 }
 
 

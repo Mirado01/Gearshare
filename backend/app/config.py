@@ -20,6 +20,8 @@ JWT_SECRET_OCTETS_MIN = 32
 # Durée maximale d'un jeton : 1440 minutes, soit 24 h (décision de l'équipe du 2026-12-17, revue PR S5, m1).
 # Sans borne, une durée énorme passait check_config puis faisait échouer create_access_token (OverflowError).
 JWT_EXPIRE_MINUTES_MAX = 1440
+# EVOL-002 : intervalle de la tâche de reprise de l'outbox, en secondes (1 s à 1 h).
+OUTBOX_POLL_SECONDS_MAX = 3600
 
 
 def exiger_32_octets(cle: str) -> str:
@@ -49,6 +51,10 @@ class Settings(BaseSettings):
     smtp_starttls: bool = Field(default=True, alias="SMTP_STARTTLS")
     smtp_username: str | None = Field(default=None, alias="SMTP_USERNAME")
     smtp_password: SecretStr | None = Field(default=None, alias="SMTP_PASSWORD")
+
+    # EVOL-002 (AC-9, AC-10) : tâche périodique d'envoi des notifications ; désactivée par les tests.
+    outbox_enabled: bool = Field(default=True, alias="OUTBOX_ENABLED")
+    outbox_poll_seconds: int = Field(default=10, alias="OUTBOX_POLL_SECONDS", ge=1, le=OUTBOX_POLL_SECONDS_MAX)
 
     @field_validator("smtp_username", "smtp_password", mode="before")
     @classmethod
