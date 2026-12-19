@@ -53,6 +53,9 @@ services:
       # Notifications (EVOL-002, ADR-011) : tâche de reprise de l'outbox, intégrée au backend.
       OUTBOX_ENABLED: "${OUTBOX_ENABLED:-true}"
       OUTBOX_POLL_SECONDS: "${OUTBOX_POLL_SECONDS:-10}"
+    # EVOL-002 : laisse finir l'envoi SMTP en cours (au plus 6 × 2 s ; arrêt du fil borné à 15 s),
+    # au lieu des 10 s par défaut de « docker stop » (revue du code, m2).
+    stop_grace_period: 20s
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     # ADR-008 : seul service présent sur les deux réseaux (base d'un côté, frontend de l'autre).

@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from app.db import get_session_factory
 from app.models import EmailOutbox, Reservation
 from app.services import items, notifications, reservations
-from app.services.exceptions import CreneauIndisponible, PropreObjet
+from app.services.exceptions import CreneauIndisponible, DateDansLePasse, ObjetIntrouvable, PropreObjet
 from tests.comptes import inscrire_verifie
 
 JOUR = date(2030, 1, 1)
@@ -75,6 +75,11 @@ def test_reservation_refusee_sans_notification(session, donnees, reservee):
         reservations.reserver(session, emprunteur, objet, date(2030, 1, 12), date(2030, 1, 13), JOUR, M)
     with pytest.raises(PropreObjet):
         reservations.reserver(session, proprietaire, objet, date(2030, 2, 1), date(2030, 2, 2), JOUR, M)
+    # And un objet inexistant, puis un début dans le passé (revue du code, m4)
+    with pytest.raises(ObjetIntrouvable):
+        reservations.reserver(session, emprunteur, 999_999, date(2030, 2, 1), date(2030, 2, 2), JOUR, M)
+    with pytest.raises(DateDansLePasse):
+        reservations.reserver(session, emprunteur, objet, date(2029, 12, 31), date(2030, 2, 2), JOUR, M)
     # Then seules les deux notifications de la première réservation existent
     assert {l.reservation_id for l in _lignes(session)} == {reservee}
     assert len(_lignes(session)) == 2

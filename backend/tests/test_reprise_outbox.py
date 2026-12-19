@@ -83,6 +83,13 @@ def test_maximum_par_passage(session, reservee, messages):
     assert len(messages) == 1
 
 
+def test_passage_interrompu_quand_l_arret_est_demande(session, reservee, messages):
+    """Revue du code, m2 : l'arrêt est consulté avant chaque ligne, pas seulement entre deux passages."""
+    demandes = iter([True, False])
+    assert reprise_outbox.traiter_dus(horloge=lambda: M, continuer=lambda: next(demandes)) == 1
+    assert len(messages) == 1
+
+
 # --- Tâche périodique (AC-9) ---
 
 
@@ -138,7 +145,7 @@ def test_application_demarre_et_arrete_la_tache(monkeypatch, configuration_relue
     # Given la tâche activée, avec un passage témoin
     monkeypatch.setenv("OUTBOX_ENABLED", "true")
     passe = threading.Event()
-    monkeypatch.setattr(reprise_outbox, "traiter_dus", lambda: passe.set())
+    monkeypatch.setattr(reprise_outbox, "traiter_dus", lambda **_: passe.set())
     # When l'application démarre ; Then la tâche passe aussitôt ; à l'arrêt, le fil est terminé
     with TestClient(app):
         assert passe.wait(2)

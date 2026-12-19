@@ -32,6 +32,7 @@ journal = logging.getLogger(__name__)
 
 MAX_PAR_PASSAGE = 50
 # Arrêt : un échange SMTP en cours dure au plus 6 × 2 s (app/courriel.py), d'où 15 s (revue du plan, m4).
+# Le passage s'interrompt avant la ligne suivante ; Compose accorde 20 s (stop_grace_period, revue du code, m2).
 DELAI_ARRET_S = 15
 NOM_DU_FIL = "reprise-outbox"
 
@@ -66,11 +67,13 @@ def traiter_dus(
     factory: sessionmaker[Session] | None = None,
     horloge: Callable[[], datetime] = _maintenant,
     maximum: int = MAX_PAR_PASSAGE,
+    continuer: Callable[[], bool] = lambda: True,
 ) -> int:
-    """Un passage : au plus `maximum` lignes dues ; renvoie le nombre de lignes traitées."""
+    """Un passage : au plus `maximum` lignes dues ; renvoie le nombre de lignes traitées. `continuer` est
+    consulté avant chaque ligne : un arrêt demandé interrompt le passage (revue du code, m2)."""
     factory = factory or get_session_factory()
     traitees = 0
-    while traitees < maximum and traiter_un(factory, horloge):
+    while traitees < maximum and continuer() and traiter_un(factory, horloge):
         traitees += 1
     return traitees
 
@@ -81,8 +84,8 @@ class TacheDeReprise:
     def __init__(self, intervalle_s: float, passage: Callable[[], object] | None = None) -> None:
         self._intervalle_s = intervalle_s
         # Résolu à chaque passage (et non à la définition) : les tests remplacent traiter_dus.
-        self._passage = passage or (lambda: traiter_dus())
         self._arret = threading.Event()
+        self._passage = passage or (lambda: traiter_dus(continuer=lambda: not self._arret.is_set()))
         self._fil = threading.Thread(target=self._boucle, name=NOM_DU_FIL, daemon=True)
 
     def _boucle(self) -> None:

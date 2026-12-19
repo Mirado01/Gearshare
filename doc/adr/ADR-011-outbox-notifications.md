@@ -49,6 +49,10 @@ Options 1a, 2a, 3a et 4. Schéma (migration 0007) : `kind` et `status` sous CHEC
 
 - **Au moins une fois.** Un arrêt entre l'envoi SMTP et l'écriture du succès, ou une base perdue à ce moment, produit un second envoi après l'expiration du bail.
 - **Horloges.** Le bail est calculé par l'horloge de l'instance qui prend la ligne et comparé par celle des autres : l'exclusivité suppose des horloges synchronisées à mieux que 60 s près. Sinon (recul d'horloge observé sous WSL2), un doublon est possible, couvert par la garantie « au moins une fois » (revue du plan, I3).
+- **Fin de bail au 5e essai** (revue du code, m1) : si le dernier essai dure plus que le bail (base figée : aucun `statement_timeout`) puis réussit, un autre processus a pu marquer la ligne `abandonne` ; l'e-mail est parti mais la base dit « abandonné ». Très improbable (60 s contre 12 s de SMTP au pire), accepté.
+- **Passage écourté** (revue du code, m3) : sous READ COMMITTED, `SKIP LOCKED` avec `LIMIT 1` peut ne rien renvoyer si la ligne de tête change entre l'instantané et le verrou ; le passage s'arrête et la ligne suivante part au passage suivant (10 s plus tard).
+- **Arrêt** : le passage s'interrompt avant la ligne suivante ; `join` borné à 15 s et `stop_grace_period: 20s` dans Compose laissent finir l'envoi en cours. Un arrêt forcé peut couper un envoi : doublon possible ou ligne reprise après 60 s.
+- **Heure par défaut** (revue du code, m6) : `reservations.reserver(..., maintenant=None)` retombe sur l'horloge réelle, comme `accounts.inscrire` (EVOL-001) ; la route passe toujours `Maintenant`. Assumé.
 - **Délai.** Jusqu'à `OUTBOX_POLL_SECONDS` (10 s) entre la réservation et l'envoi dans le cas nominal.
 - **Tests.** `OUTBOX_ENABLED=false` dans la suite : aucun fil de fond ; les tests appellent `traiter_dus()` avec une heure fixée.
 - **Démarrage.** Le `lifespan` ne lit que les variables `OUTBOX_*` (classe `ReglagesOutbox`), pour que la configuration complète reste lue paresseusement (EA-2).
