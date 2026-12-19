@@ -43,7 +43,7 @@ def test_pages_chargent_le_style_et_sont_adaptees_au_mobile(client, backend_simu
     for chemin in ("/connexion", "/inscription", "/"):
         page = client.get(chemin).text
         # Then la feuille de style, le viewport mobile et tous les liens de navigation existants
-        assert 'href="/static/gearshare.css?v=2"' in page
+        assert 'href="/static/gearshare.css?v=3"' in page
         # Aucune ressource tierce dans les pages : ni script, ni feuille, ni police externes
         assert "<script" not in page and not re.search(r'(src|href)="(https?:)?//', page)
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in page

@@ -4,6 +4,30 @@
   <p class="surtitre">Mon compte</p>
   <h2>Mon profil</h2>
   <div class="panneau panneau-etroit">
+    {# EVOL-004 (AC-9) : sa photo, relayée par le frontend, ou l'image par défaut. #}
+    <figure class="cadre-avatar">
+      {% if a_une_photo %}
+      <img class="photo-profil" src="/profil/photo" alt="Ma photo de profil">
+      {% else %}
+      <img class="photo-profil" src="/static/avatar-par-defaut.svg" alt="Aucune photo de profil">
+      {% endif %}
+    </figure>
+    {% if message_photo %}<p class="message-photo" role="status">{{ message_photo }}</p>{% endif %}
+    <form method="post" action="/profil/photo" enctype="multipart/form-data">
+      <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+      <p>
+        <label for="photo">{% if a_une_photo %}Remplacer ma photo{% else %}Ajouter une photo{% endif %} (JPEG, PNG ou WebP, 2 Mo au plus)</label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" data-apercu="apercu-photo">
+      </p>
+      <p><img id="apercu-photo" class="apercu-photo" alt="Aperçu de la photo choisie" hidden></p>
+      <p><button type="submit">Envoyer la photo</button></p>
+    </form>
+    {% if a_une_photo %}
+    <form method="post" action="/profil/photo/suppression">
+      <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+      <p><button type="submit" class="bouton-secondaire">Supprimer ma photo</button></p>
+    </form>
+    {% endif %}
     <dl>
       <dt>Identifiant</dt>
       <dd>{{ identifiant }}</dd>
@@ -17,3 +41,4 @@
   </div>
   <p class="liens-bas"><a href="/historique">Voir mon historique</a> · <a href="/materiel/nouveau">Publier du matériel</a></p>
 {% endblock %}
+{% block scripts %}<script src="/static/apercu-photo.js" defer></script>{% endblock %}
