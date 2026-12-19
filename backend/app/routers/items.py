@@ -6,12 +6,16 @@ authentifié (CompteCourant, D2) ; le propriétaire publié est TOUJOURS ce comp
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 
 from app.db import SessionDep
-from app.dependencies import AUTHENTIFICATION_REQUISE, CompteCourant
+from app.dependencies import AUTHENTIFICATION_REQUISE, CompteCourant, Maintenant
+from app.images import TAILLE_MAX_OCTETS
 from app.schemas.items import ItemCreate, ItemRead, MotCle
 from app.services import items
+from app.services.exceptions import (
+    DimensionsRefusees, ObjetIntrouvable, PasLeProprietaire, PhotoIntrouvable, PhotoInvalide, PhotoTropVolumineuse,
+)
 
 router = APIRouter(tags=["items"])
 
@@ -52,3 +56,111 @@ def read_item(item_id: IdentifiantObjet, compte: CompteCourant, session: Session
     if objet is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE)
     return ItemRead.model_validate(objet)
+
+
+# --- EVOL-003 : photo de l'annonce (AC-1 à AC-10 ; ADR-012) ---
+# Ordre des contrôles de PUT (plan, T6) : 401 (jeton) → 415 → 413 (dépendance, sans base) → 404 → 403 →
+# 422 (décodage). Corps d'erreur fixes, reconnus par égalité exacte par le frontend (ADR-009).
+
+PHOTO_INTROUVABLE = "Photo introuvable"
+PAS_LE_PROPRIETAIRE = "Seul le propriétaire peut modifier la photo"
+TYPE_REFUSE = "Type de fichier non accepté : JPEG, PNG ou WebP"
+TROP_VOLUMINEUSE = "Photo trop volumineuse (2 Mo au plus)"
+PHOTO_ILLISIBLE = "Image illisible ou format non accepté"
+DIMENSIONS_REFUSEES = "Dimensions de l'image non acceptées"
+TYPES_ANNONCES = {"image/jpeg", "image/png", "image/webp"}
+
+
+async def corps_de_la_photo(request: Request) -> bytes:
+    """Corps brut de la requête, lu avec une borne (plan, T5) : jamais plus de TAILLE_MAX_OCTETS + 1
+    octets en mémoire, que la taille soit annoncée par Content-Length ou non."""
+    type_annonce = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if type_annonce not in TYPES_ANNONCES:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=TYPE_REFUSE)
+    longueur = request.headers.get("content-length", "")
+    if longueur.isdigit() and int(longueur) > TAILLE_MAX_OCTETS:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=TROP_VOLUMINEUSE)
+    recu = bytearray()
+    async for morceau in request.stream():
+        recu += morceau
+        if len(recu) > TAILLE_MAX_OCTETS:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=TROP_VOLUMINEUSE)
+    return bytes(recu)
+
+
+_INTROUVABLE = {status.HTTP_404_NOT_FOUND: {"description": f"{OBJET_INTROUVABLE} ou {PHOTO_INTROUVABLE}"}}
+_INTERDIT = {status.HTTP_403_FORBIDDEN: {"description": PAS_LE_PROPRIETAIRE}}
+
+
+@router.put(
+    "/items/{item_id}/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={
+        **NON_AUTHENTIFIE, **_INTERDIT, status.HTTP_404_NOT_FOUND: {"description": OBJET_INTROUVABLE},
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": TROP_VOLUMINEUSE},
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"description": TYPE_REFUSE},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": f"{PHOTO_ILLISIBLE} ; {DIMENSIONS_REFUSEES}"},
+    },
+)
+def put_item_photo(
+    item_id: IdentifiantObjet,
+    compte: CompteCourant,  # déclaré AVANT le corps : 401 avant 415 et 413 (revue du plan, m1)
+    donnees: Annotated[bytes, Depends(corps_de_la_photo)],
+    session: SessionDep,
+    maintenant: Maintenant,
+) -> Response:
+    """Ajoute ou remplace la photo (corps brut : image/jpeg, image/png ou image/webp). Propriétaire seul."""
+    try:
+        items.definir_photo(session, compte.id, item_id, donnees, maintenant)
+    except ObjetIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
+    except PasLeProprietaire as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=PAS_LE_PROPRIETAIRE) from exc
+    except PhotoTropVolumineuse as exc:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=TROP_VOLUMINEUSE) from exc
+    except DimensionsRefusees as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=DIMENSIONS_REFUSEES) from exc
+    except PhotoInvalide as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=PHOTO_ILLISIBLE) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/items/{item_id}/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={**NON_AUTHENTIFIE, **_INTERDIT, **_INTROUVABLE},
+)
+def delete_item_photo(item_id: IdentifiantObjet, compte: CompteCourant, session: SessionDep) -> Response:
+    """Supprime la photo. Propriétaire seul ; 404 s'il n'y en a pas (fiche, 7.3)."""
+    try:
+        items.supprimer_photo(session, compte.id, item_id)
+    except ObjetIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
+    except PasLeProprietaire as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=PAS_LE_PROPRIETAIRE) from exc
+    except PhotoIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=PHOTO_INTROUVABLE) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/items/{item_id}/photo",
+    response_class=Response,
+    responses={
+        status.HTTP_200_OK: {"content": {t: {} for t in sorted(TYPES_ANNONCES)}, "description": "Photo ré-encodée"},
+        **NON_AUTHENTIFIE, **_INTROUVABLE,
+    },
+)
+def read_item_photo(item_id: IdentifiantObjet, compte: CompteCourant, session: SessionDep) -> Response:
+    """Photo de l'annonce, pour tout étudiant connecté (AC-9). Seuls trois types d'image sont jamais
+    servis ; nosniff interdit au navigateur d'en deviner un autre."""
+    try:
+        contenu, media_type = items.lire_photo(session, item_id)
+    except ObjetIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
+    except PhotoIntrouvable as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=PHOTO_INTROUVABLE) from exc
+    entetes = {"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    return Response(content=contenu, media_type=media_type, headers=entetes)
