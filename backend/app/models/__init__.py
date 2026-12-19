@@ -30,5 +30,8 @@ from app.models.review import Review  # noqa: E402
 from app.models.email_verification import EmailVerification  # noqa: E402
 from app.models.email_outbox import EmailOutbox  # noqa: E402
 from app.models.item_photo import ItemPhoto  # noqa: E402
+from app.models.user_avatar import UserAvatar  # noqa: E402
 
-__all__ = ["Base", "EmailOutbox", "EmailVerification", "Item", "ItemPhoto", "Reservation", "Review", "User"]
+__all__ = [
+    "Base", "EmailOutbox", "EmailVerification", "Item", "ItemPhoto", "Reservation", "Review", "User", "UserAvatar",
+]

@@ -58,10 +58,11 @@ def test_profil_renvoie_le_compte_du_jeton(client, jeton, compte, engine):
     profil_a = client.get("/users/me", headers=_bearer(jeton))
     profil_b = client.get("/users/me", headers=_bearer(jeton_b))
 
-    # Then chacun reçoit le sien, et seulement l'identifiant et l'e-mail (jamais le haché)
+    # Then chacun reçoit le sien : l'identifiant, l'e-mail et (EVOL-004) l'indicateur de photo de profil,
+    # jamais le haché ni les octets de la photo
     assert profil_a.status_code == profil_b.status_code == 200
-    assert profil_a.json() == {"id": compte[0], "email": compte[1]}
-    assert profil_b.json() == {"id": b.id, "email": "b@exemple.org"}
+    assert profil_a.json() == {"id": compte[0], "email": compte[1], "has_avatar": False}
+    assert profil_b.json() == {"id": b.id, "email": "b@exemple.org", "has_avatar": False}
     assert "argon2" not in profil_a.text + profil_b.text
 
 

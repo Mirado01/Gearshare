@@ -231,3 +231,23 @@ def test_migration_0008_aller_retour(engine, base_vide):
     finally:
         command.upgrade(config, "head")
     assert "item_photos" in inspect(engine).get_table_names()
+
+
+def test_migration_0009_aller_retour(engine, base_vide):
+    """EVOL-004, AC-8 : 0009 crée user_avatars ; sa descente la supprime (photos de profil perdues) sans
+    toucher users (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    with engine.begin() as c:
+        p = c.execute(text("INSERT INTO users (email, password_hash) VALUES ('p@exemple.org','x') RETURNING id")).scalar_one()
+        c.execute(text("INSERT INTO user_avatars (user_id, content, media_type, width, height, updated_at) "
+                       "VALUES (:p, 'x', 'image/png', 1, 1, now())"), {"p": p})
+    try:
+        command.downgrade(config, "0008")
+        tables = set(inspect(engine).get_table_names())
+        assert "user_avatars" not in tables and "users" in tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT count(*) FROM users")).scalar_one() == 1
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0008"
+    finally:
+        command.upgrade(config, "head")
+    assert "user_avatars" in inspect(engine).get_table_names()

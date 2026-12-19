@@ -33,3 +33,4 @@ class UserRead(BaseModel):
 
     id: int
     email: str
+    has_avatar: bool  # EVOL-004 : présence d'une photo de profil, jamais ses octets
