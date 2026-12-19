@@ -7,7 +7,7 @@ un jeton copié avant reste valide auprès de l'API jusqu'à son expiration.
 import pytest
 from aides_formulaires import JETON, jeton_csrf, repondre, set_cookies
 
-PROFIL = {"id": 7, "email": "a@exemple.org"}
+PROFIL = {"id": 7, "email": "a@exemple.org", "has_avatar": False}
 
 
 def _connecte(client, backend_simule) -> str:

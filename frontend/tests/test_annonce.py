@@ -19,7 +19,7 @@ def test_annonce_affiche_titre_et_description_echappes(client, backend_simule):
     backend_simule.repondre(selon_chemin({"/items/5": repondre(200, OBJET), "/items/5/reservations": repondre(200, []),
                                           "/items/5/suggestions": repondre(200, []),  # EVOL-005
                                           "/items/5/reviews": repondre(200, AUCUN_AVIS),
-                                          "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"})}))  # EVOL-003 : pas le propriétaire
+                                          "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org", "has_avatar": False})}))  # EVOL-003 : pas le propriétaire
     # When la page de l'annonce est demandée
     page = client.get("/materiel/5")
     # Then GET /items/5 puis ses périodes, ses suggestions (EVOL-005) et ses avis (FEATURE-006), avec le jeton ; titre et description échappés (R2)

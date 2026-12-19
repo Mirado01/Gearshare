@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from aides_formulaires import CHAMP_CSRF, JETON, repondre, set_cookies
 
-PROFIL = {"id": 7, "email": "a@exemple.org"}
+PROFIL = {"id": 7, "email": "a@exemple.org", "has_avatar": False}
 
 
 def _avec_session(client, jeton=JETON):
