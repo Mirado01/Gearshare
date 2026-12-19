@@ -6,6 +6,9 @@ début est refusée plus tôt par le schéma, et aussi par un CHECK en base.
 
 « Aujourd'hui » est la date de Paris (D4) ; il est passé en paramètre (la couche HTTP l'obtient par
 une dépendance que les tests fixent : revue du plan, I1).
+
+EVOL-002 : une réservation créée prévoit ses deux notifications dans la MÊME transaction (outbox
+transactionnelle, ADR-011) ; leur envoi, plus tard, ne peut jamais l'annuler.
 """
 
 from dataclasses import dataclass
@@ -18,6 +21,7 @@ from app.repositories import SessionBD
 from app.repositories import items as depot_objets
 from app.repositories import reservations as depot
 from app.repositories.exceptions import CreneauDejaPris
+from app.services import notifications
 from app.services.exceptions import CreneauIndisponible, DateDansLePasse, ObjetIntrouvable, PropreObjet
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -29,7 +33,8 @@ def aujourd_hui(instant: datetime | None = None) -> date:
 
 
 def reserver(
-    session: SessionBD, emprunteur_id: int, item_id: int, debut: date, fin: date, jour: date
+    session: SessionBD, emprunteur_id: int, item_id: int, debut: date, fin: date, jour: date,
+    maintenant: datetime | None = None,
 ) -> Reservation:
     objet = depot_objets.par_id(session, item_id)
     if objet is None:
@@ -39,9 +44,11 @@ def reserver(
     if debut < jour:
         raise DateDansLePasse()
     try:
-        return depot.creer(session, item_id, emprunteur_id, debut, fin)
+        reservation = depot.creer(session, item_id, emprunteur_id, debut, fin)
     except CreneauDejaPris as erreur:
         raise CreneauIndisponible() from erreur
+    notifications.prevoir_confirmation(session, reservation.id, maintenant or datetime.now(UTC))
+    return reservation
 
 
 def periodes(session: SessionBD, item_id: int, jour: date) -> list[Reservation]:
