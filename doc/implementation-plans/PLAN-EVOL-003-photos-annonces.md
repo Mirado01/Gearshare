@@ -8,7 +8,25 @@
 
 ## Avancement
 
-(rempli au fil des étapes)
+Toutes les étapes ont été réalisées le 2026-12-19, sur la branche `feature/evol-003-photos-annonces`. Les tests ont été écrits d'abord et vus au rouge à chaque étape.
+
+| Étape | Commit | Vérification |
+|---|---|---|
+| 1. Migration 0008, modèle, `has_photo` | `49ca8a5` | tests de la table, de la migration (aller-retour) et requête unique ; 2 tests existants adaptés à la nouvelle clé `has_photo` |
+| 2. `app/images.py`, Pillow 13.0.0 | `895d2eb` | `test_images.py` : 35 passed ; mutation « sans image neuve » détectée (profil ICC recopié en PNG) |
+| 3. Service et routes | `00b8b33` | 35 tests (service et API) ; suite backend 676 passed |
+| 4. Client du frontend | `17c6900` | suite frontend 497 passed (`has_photo` ajouté aux objets simulés existants) |
+| 5. Pages, gabarits, image par défaut, aperçu, borne de réception | `9d32102` | suite frontend 542 passed (`/users/me` ajouté aux séquences simulées de la page de l'annonce) |
+| 6. Documentation, E2E, revue du code et corrections | (commit de clôture) | voir le journal |
+
+**Écarts par rapport au plan :**
+- T3, point 2 : `formats=["JPEG", "MPO", "PNG", "WEBP"]`, proposé par la revue du plan (I2), lève `KeyError` dans Pillow 13, faute de lecteur « MPO » séparé (constaté sur un prototype). Nous utilisons `formats=["JPEG", "PNG", "WEBP"]`, et un MPO est accepté par `im.format` (test `test_mpo_accepte_comme_jpeg`).
+- AC-13 : après une publication avec photo réussie, la redirection mène à `/materiel/{id}?photo=ajoutee` (message de confirmation) plutôt qu'à `/materiel/{id}`. Sans photo, elle est inchangée.
+- T6, ordre des contrôles (revue du code, I1) : le jeton est vérifié sans base avant le corps, et le compte n'est lu qu'après. Un compte supprimé ou non vérifié dont le jeton est encore valide reçoit donc 415 ou 413 avant 401 ou 403.
+- Ajouts issus de la revue du code : 503 « Service occupé » (attente du décodage bornée à 10 s) ; module `app/limites_photo.py` ; exception d'infrastructure renommée `ImageDimensionsRefusees`.
+
+**Traçabilité réelle :**
+- AC-11 est couvert par `test_item_photos_table.py::test_has_photo_et_recherche_en_une_requete` et `test_api_photos.py::test_annonce_sans_les_octets`, ainsi que par `has_photo` lu par HTTP dans `test_api_photos.py`. La liste prévue plus bas (`test_api_items.py::test_has_photo_*`) n'a pas été suivie à la lettre.
 
 ## Choix techniques secondaires (agent)
 

@@ -327,3 +327,31 @@ def test_image_par_defaut_et_script_d_apercu_servis(client):
     script = client.get("/static/apercu-photo.js")
     assert script.status_code == 200 and "createObjectURL" in script.text
     assert "fetch(" not in script.text and "XMLHttpRequest" not in script.text  # aperçu seulement
+
+
+
+def test_depassement_apres_le_debut_de_la_reponse_interrompt():
+    """Revue du code, m5 : si l'application a déjà commencé sa réponse, le dépassement l'interrompt (le serveur
+    ferme la connexion) au lieu d'envoyer une réponse tronquée."""
+    import asyncio
+
+    envoyes = []
+
+    async def application(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        while (await receive()).get("more_body"):
+            pass
+        await send({"type": "http.response.body", "body": b"fin"})
+
+    morceaux = [b"x" * 600, b"x" * 600]
+
+    async def recevoir():
+        return {"type": "http.request", "body": morceaux.pop(0), "more_body": bool(morceaux)}
+
+    async def envoyer(message):
+        envoyes.append(message)
+
+    portee = {"type": "http", "headers": [], "method": "POST", "path": "/"}
+    with pytest.raises(Exception):
+        asyncio.run(limite_corps.LimiteCorps(application, limite=1000)(portee, recevoir, envoyer))
+    assert [m["type"] for m in envoyes] == ["http.response.start"]

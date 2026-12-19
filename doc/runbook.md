@@ -312,6 +312,21 @@ docker compose logs backend | grep notification     # échecs et abandons (ident
 - **Doublon possible** (« au moins une fois ») : si le backend s'arrête juste après l'envoi SMTP, l'e-mail repart à l'expiration du bail (60 s). Avec plusieurs instances, l'exclusivité suppose des horloges synchronisées.
 - **Configuration (`.env`, facultative) :** `OUTBOX_ENABLED` (`true`), `OUTBOX_POLL_SECONDS` (10, de 1 à 3600), vérifiées par `check_config`. La suite de tests désactive la tâche.
 
+## Photos des annonces (EVOL-003)
+
+Décision : [ADR-012](adr/ADR-012-photos-annonces.md). Une photo facultative par annonce (JPEG, PNG, WebP, 2 Mo au plus), stockée en base après ré-encodage par Pillow.
+
+- **Voir les photos stockées :**
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT item_id, media_type, width, height, octet_length(content), updated_at FROM item_photos ORDER BY item_id"'
+```
+
+- **Retirer une photo à la main** (ex. contenu inapproprié signalé) : `DELETE FROM item_photos WHERE item_id = …;` ; l'annonce affiche alors l'image par défaut.
+- **Page « Envoi trop volumineux » (413)** : le frontend refuse toute requête de plus de 2 Mo + 64 Kio avant de l'analyser. Entre 2 Mo et cette borne, c'est le backend qui refuse (message sur la page de l'annonce).
+- **Retour arrière de la migration 0008** : supprime toutes les photos (pas les annonces). À n'exécuter qu'après sauvegarde.
+- **Dépendance :** `pillow` (backend seulement) ; une mise à jour de Pillow se vérifie par `tests/test_images.py`.
+
 ## Matériel : publier, consulter, rechercher, réserver, historique et avis (FEATURE-002 à FEATURE-006)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).

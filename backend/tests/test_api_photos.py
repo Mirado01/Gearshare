@@ -3,11 +3,14 @@
 Base de test réelle ; images fabriquées en mémoire. `has_photo` est lu par GET /items/{id}.
 """
 
+import asyncio
 import io
 
 import pytest
 from PIL import Image
-from sqlalchemy import text
+from sqlalchemy import event, text
+
+from app.main import app
 
 from app.db import get_session_factory
 from app.security.tokens import create_access_token
@@ -189,3 +192,95 @@ def test_suppression_204_puis_404(client, scene):
     assert (_lire(client, scene).status_code, _lire(client, scene).json()) == (404, corps)
     second = client.delete(f"/items/{scene['objet']}/photo", headers=_bearer(scene["jeton"]))
     assert (second.status_code, second.json()) == (404, corps)
+
+
+# --- Revue du code, I1 : aucune connexion à la base pendant la réception du corps ---
+
+
+def test_aucune_connexion_prise_pendant_la_reception(client, scene, engine):
+    # Given un PUT dont le corps arrive en trois morceaux, appelé directement en ASGI
+    morceaux = [fab.png()[:10], fab.png()[10:20], fab.png()[20:]]
+    connexions_prises: list[int] = []
+    reponse: list[dict] = []
+
+    async def recevoir():
+        connexions_prises.append(engine.pool.checkedout())
+        corps = morceaux.pop(0)
+        return {"type": "http.request", "body": corps, "more_body": bool(morceaux)}
+
+    async def envoyer(message):
+        reponse.append(message)
+
+    portee = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "PUT", "scheme": "http",
+        "path": f"/items/{scene['objet']}/photo", "raw_path": f"/items/{scene['objet']}/photo".encode(),
+        "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("test", 80),
+        "headers": [(b"authorization", f"Bearer {scene['jeton']}".encode()), (b"content-type", b"image/png")],
+    }
+    # When le corps est reçu
+    asyncio.run(app(portee, recevoir, envoyer))
+    # Then aucune connexion n'est sortie du pool tant que le corps n'est pas entièrement reçu
+    assert connexions_prises == [0, 0, 0]
+    assert reponse[0]["status"] == 204
+
+
+def test_type_refuse_sans_aucune_requete_sql(client, scene, engine):
+    """Le 415 (et le 413) d'un jeton valide est rendu sans lire le compte en base."""
+    requetes: list[str] = []
+
+    def compter(conn, cursor, statement, *args):
+        requetes.append(statement)
+
+    event.listen(engine, "before_cursor_execute", compter)
+    try:
+        assert _envoyer(client, scene, b"x", "text/plain").status_code == 415
+        assert _envoyer(client, scene, b"x" * (TAILLE_MAX + 1), "image/png").status_code == 413
+    finally:
+        event.remove(engine, "before_cursor_execute", compter)
+    assert requetes == []
+
+
+def test_service_occupe_503(client, scene, monkeypatch):
+    from app import images
+
+    def occupe(_):
+        raise images.ServiceOccupe()
+
+    monkeypatch.setattr(images, "normaliser", occupe)
+    reponse = _envoyer(client, scene, fab.png())
+    assert (reponse.status_code, reponse.json()) == (503, {"detail": "Service occupé, réessayez dans un instant"})
+
+
+# --- Revue du code, m1 : ordre 415 et 413 avant 404 et 403 ---
+
+
+@pytest.mark.parametrize(("donnees", "type_", "statut"), [
+    (b"x", "text/plain", 415),
+    (b"x" * (TAILLE_MAX + 1), "image/png", 413),
+], ids=["415", "413"])
+def test_type_et_taille_avant_404_et_403(client, scene, donnees, type_, statut):
+    # Given une annonce inexistante, puis l'annonce d'un autre ; When un envoi au type ou à la taille refusés
+    # Then le type et la taille sont jugés d'abord, sans rien révéler de l'annonce
+    assert _envoyer(client, scene, donnees, type_, objet=999_999).status_code == statut
+    assert _envoyer(client, scene, donnees, type_, jeton=scene["autre"]).status_code == statut
+
+
+# --- Revue du code, m2 : jamais les octets dans l'annonce ---
+
+
+def test_annonce_sans_les_octets(client, scene, engine):
+    _envoyer(client, scene, fab.png())
+    requetes: list[str] = []
+
+    def capter(conn, cursor, statement, *args):
+        requetes.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capter)
+    try:
+        lue = client.get(f"/items/{scene['objet']}", headers=_bearer(scene["jeton"])).json()
+        liste = client.get("/items", headers=_bearer(scene["jeton"])).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", capter)
+    assert "content" not in lue and lue["has_photo"] is True
+    assert all("content" not in objet for objet in liste)
+    assert not any("item_photos.content" in requete for requete in requetes)

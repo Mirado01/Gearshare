@@ -697,6 +697,13 @@ _REFUS_PHOTO = {
 }
 
 
+def _identifiant_refuse(reponse: httpx2.Response) -> bool:
+    """422 de validation de l'identifiant du chemin (au-delà de BIGINT) : seul 422 qui vaut « introuvable »
+    pour la photo (revue du code, m3). Tout autre 422 est hors contrat."""
+    erreurs = _donnees_invalides(reponse).erreurs
+    return bool(erreurs) and all(e.champ == "item_id" for e in erreurs)
+
+
 @dataclass(frozen=True)
 class Photo:
     contenu: bytes
@@ -721,7 +728,8 @@ def envoyer_photo(client: httpx2.Client, jeton: str, item_id: int, contenu: byte
             return Refus.PHOTO_ILLISIBLE
         if _corps_egal(reponse, CORPS_PHOTO_DIMENSIONS):
             return Refus.PHOTO_DIMENSIONS
-        return Refus.INTROUVABLE  # identifiant que l'API refuse (au-delà de BIGINT)
+        if _identifiant_refuse(reponse):
+            return Refus.INTROUVABLE
     raise _inattendue(f"statut {reponse.status_code}")
 
 
@@ -736,7 +744,7 @@ def supprimer_photo(client: httpx2.Client, jeton: str, item_id: int) -> Refus | 
         return Refus.PHOTO_INTROUVABLE
     if reponse.status_code in (401, 403, 404):
         return _REFUS_PHOTO[reponse.status_code]
-    if reponse.status_code == 422:
+    if reponse.status_code == 422 and _identifiant_refuse(reponse):
         return Refus.INTROUVABLE
     raise _inattendue(f"statut {reponse.status_code}")
 
@@ -749,7 +757,7 @@ def lire_photo(client: httpx2.Client, jeton: str, item_id: int) -> Photo | Refus
     reponse = _envoyer(client, "GET", f"/items/{item_id}/photo", headers=_entetes(jeton))
     if reponse.status_code == 401:
         return Refus.SESSION_REFUSEE
-    if reponse.status_code in (404, 422):
+    if reponse.status_code == 404 or (reponse.status_code == 422 and _identifiant_refuse(reponse)):
         return Refus.INTROUVABLE
     if reponse.status_code != 200:
         raise _inattendue(f"statut {reponse.status_code}")

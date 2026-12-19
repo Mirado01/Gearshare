@@ -131,3 +131,10 @@ class PhotoTropVolumineuse(Exception):
 
     def __init__(self) -> None:
         super().__init__("photo trop volumineuse")
+
+
+class PhotoServiceOccupe(Exception):
+    """Trop de photos en cours de traitement : réessayer (revue du code, I1)."""
+
+    def __init__(self) -> None:
+        super().__init__("service occupé")

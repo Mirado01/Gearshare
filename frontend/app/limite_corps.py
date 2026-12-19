@@ -55,16 +55,18 @@ class LimiteCorps:
 
         async def envoyer(message: Message) -> None:
             if etat["depasse"]:
+                if etat["envoye"]:
+                    raise _Depassement()  # réponse déjà commencée : interrompue (revue du code, m5)
                 return  # la réponse de l'application (souvent un 400 d'analyse) est remplacée par le 413
             etat["envoye"] = True
             await send(message)
 
         try:
             await self.app(scope, recevoir, envoyer)
-        except _Depassement:
-            pass
         except Exception:
-            if not etat["depasse"]:
+            # Réponse déjà commencée : impossible d'envoyer le 413 ; l'exception remonte et le serveur
+            # ferme la connexion, plutôt qu'une réponse tronquée présentée comme complète (m5).
+            if not etat["depasse"] or etat["envoye"]:
                 raise
         if etat["depasse"] and not etat["envoye"]:
             await self._refuser(scope, receive, send)

@@ -9,12 +9,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 
 from app.db import SessionDep
-from app.dependencies import AUTHENTIFICATION_REQUISE, CompteCourant, Maintenant
-from app.images import TAILLE_MAX_OCTETS
+from app.dependencies import AUTHENTIFICATION_REQUISE, CompteCourant, JetonValide, Maintenant
+from app.limites_photo import TAILLE_MAX_OCTETS, TYPES_ACCEPTES
 from app.schemas.items import ItemCreate, ItemRead, MotCle
 from app.services import items
 from app.services.exceptions import (
-    DimensionsRefusees, ObjetIntrouvable, PasLeProprietaire, PhotoIntrouvable, PhotoInvalide, PhotoTropVolumineuse,
+    DimensionsRefusees,
+    ObjetIntrouvable,
+    PasLeProprietaire,
+    PhotoIntrouvable,
+    PhotoInvalide,
+    PhotoServiceOccupe,
+    PhotoTropVolumineuse,
 )
 
 router = APIRouter(tags=["items"])
@@ -59,8 +65,10 @@ def read_item(item_id: IdentifiantObjet, compte: CompteCourant, session: Session
 
 
 # --- EVOL-003 : photo de l'annonce (AC-1 à AC-10 ; ADR-012) ---
-# Ordre des contrôles de PUT (plan, T6) : 401 (jeton) → 415 → 413 (dépendance, sans base) → 404 → 403 →
-# 422 (décodage). Corps d'erreur fixes, reconnus par égalité exacte par le frontend (ADR-009).
+# Ordre des contrôles de PUT (plan, T6) : 401 (jeton, décodé sans base) → 415 → 413 (dépendance, sans base)
+# → compte en base (401 s'il a disparu, 403 s'il n'est pas vérifié) → 404 → 403 → 422 (décodage).
+# Aucune connexion à la base n'est prise pendant la réception du corps (revue du code, I1).
+# Corps d'erreur fixes, reconnus par égalité exacte par le frontend (ADR-009).
 
 PHOTO_INTROUVABLE = "Photo introuvable"
 PAS_LE_PROPRIETAIRE = "Seul le propriétaire peut modifier la photo"
@@ -68,7 +76,8 @@ TYPE_REFUSE = "Type de fichier non accepté : JPEG, PNG ou WebP"
 TROP_VOLUMINEUSE = "Photo trop volumineuse (2 Mo au plus)"
 PHOTO_ILLISIBLE = "Image illisible ou format non accepté"
 DIMENSIONS_REFUSEES = "Dimensions de l'image non acceptées"
-TYPES_ANNONCES = {"image/jpeg", "image/png", "image/webp"}
+SERVICE_OCCUPE = "Service occupé, réessayez dans un instant"
+TYPES_ANNONCES = set(TYPES_ACCEPTES)
 
 
 async def corps_de_la_photo(request: Request) -> bytes:
@@ -101,12 +110,14 @@ _INTERDIT = {status.HTTP_403_FORBIDDEN: {"description": PAS_LE_PROPRIETAIRE}}
         status.HTTP_413_CONTENT_TOO_LARGE: {"description": TROP_VOLUMINEUSE},
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"description": TYPE_REFUSE},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": f"{PHOTO_ILLISIBLE} ; {DIMENSIONS_REFUSEES}"},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {"description": SERVICE_OCCUPE},
     },
 )
 def put_item_photo(
     item_id: IdentifiantObjet,
-    compte: CompteCourant,  # déclaré AVANT le corps : 401 avant 415 et 413 (revue du plan, m1)
+    _jeton: JetonValide,  # AVANT le corps : 401 avant 415 et 413 (revue du plan, m1), sans base
     donnees: Annotated[bytes, Depends(corps_de_la_photo)],
+    compte: CompteCourant,  # APRÈS le corps : connexion prise une fois le corps reçu (revue du code, I1)
     session: SessionDep,
     maintenant: Maintenant,
 ) -> Response:
@@ -123,6 +134,8 @@ def put_item_photo(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=DIMENSIONS_REFUSEES) from exc
     except PhotoInvalide as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=PHOTO_ILLISIBLE) from exc
+    except PhotoServiceOccupe as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=SERVICE_OCCUPE) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

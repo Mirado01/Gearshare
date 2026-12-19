@@ -93,7 +93,8 @@ def test_envoyer_photo_jeton_mal_forme_sans_appel(api, backend_simule):
     (403, None, Refus.PAS_PROPRIETAIRE),
     (404, {"detail": "Photo introuvable"}, Refus.PHOTO_INTROUVABLE),
     (404, {"detail": "Objet introuvable"}, Refus.INTROUVABLE),
-], ids=["204", "401", "403", "404_photo", "404_objet"])
+    (422, {"detail": [{"loc": ["path", "item_id"], "type": "less_than_equal"}]}, Refus.INTROUVABLE),
+], ids=["204", "401", "403", "404_photo", "404_objet", "422_identifiant"])
 def test_supprimer_photo(api, backend_simule, statut, corps, attendu):
     backend_simule.repondre(lambda r: httpx2.Response(204) if statut == 204 else _reponse(statut, corps)(r))
     assert api_client.supprimer_photo(api, JETON, 5) is attendu
@@ -118,11 +119,28 @@ def test_lire_photo_type_hors_contrat(api, backend_simule, type_):
         api_client.lire_photo(api, JETON, 5)
 
 
-@pytest.mark.parametrize(("statut", "attendu"), [(401, Refus.SESSION_REFUSEE), (404, Refus.INTROUVABLE),
-                                                 (422, Refus.INTROUVABLE)])
-def test_lire_photo_refus(api, backend_simule, statut, attendu):
-    backend_simule.repondre(_reponse(statut))
+IDENTIFIANT_REFUSE = {"detail": [{"loc": ["path", "item_id"], "type": "less_than_equal"}]}
+
+
+@pytest.mark.parametrize(("statut", "corps", "attendu"), [(401, None, Refus.SESSION_REFUSEE), (404, None, Refus.INTROUVABLE),
+                                                          (422, IDENTIFIANT_REFUSE, Refus.INTROUVABLE)])
+def test_lire_photo_refus(api, backend_simule, statut, corps, attendu):
+    backend_simule.repondre(_reponse(statut, corps))
     assert api_client.lire_photo(api, JETON, 5) is attendu
+
+
+@pytest.mark.parametrize("fonction", [
+    lambda api: api_client.envoyer_photo(api, JETON, 5, PNG, "image/png"),
+    lambda api: api_client.supprimer_photo(api, JETON, 5),
+    lambda api: api_client.lire_photo(api, JETON, 5),
+], ids=["envoyer", "supprimer", "lire"])
+@pytest.mark.parametrize("corps", [{"detail": "Autre refus"}, {"detail": [{"loc": ["body"], "type": "missing"}]}],
+                         ids=["texte_inconnu", "autre_champ"])
+def test_422_hors_contrat(api, backend_simule, fonction, corps):
+    """Revue du code, m3 : seul le 422 de l'identifiant vaut « introuvable » ; tout autre 422 est hors contrat."""
+    backend_simule.repondre(_reponse(422, corps))
+    with pytest.raises(ReponseInattendue):
+        fonction(api)
 
 
 # --- Materiel : propriétaire et présence d'une photo ---

@@ -1,5 +1,6 @@
 # EVOL-003 — Photo d'une annonce
 
+- **État au 2026-12-19 :** implémentée, testée (AC-1 à AC-18 par pytest, AC-19 par la vérification de bout en bout), revue par le sous-agent `reviewer` et corrigée. **En attente de la validation humaine et de la fusion manuelle.**
 - **Statut :** rédigée par l'agent le 2026-12-19 et implémentée **sans arrêt intermédiaire**, sur autorisation de l'équipe du 2026-12-19 (prompt : `doc/agent/prompts/2026-12-19-evol-003.md`). Règles *(équipe)* : plan des évolutions du 2026-12-18 (décisions « photos », arbitrage A3, aperçu en JavaScript) et prompt du 2026-12-19. Règles *(agent)* : décisions de détail prises par délégation, réversibles, **à relire lors de la validation finale**.
 - **Nature :** évolution **facultative** au regard du cahier des charges (§ 2, § 8), retenue par l'équipe. Elle complète FEATURE-002 (publier) ; `POST /items` reste inchangé.
 - **Branche :** `feature/evol-003-photos-annonces`, créée depuis `main` `e5a4497` (EVOL-002 fusionnée).

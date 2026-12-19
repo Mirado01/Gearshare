@@ -12,7 +12,13 @@ from app.models.item import Item
 from app.repositories import SessionBD
 from app.repositories import items as depot
 from app.services.exceptions import (
-    DimensionsRefusees, ObjetIntrouvable, PasLeProprietaire, PhotoIntrouvable, PhotoInvalide, PhotoTropVolumineuse,
+    DimensionsRefusees,
+    ObjetIntrouvable,
+    PasLeProprietaire,
+    PhotoIntrouvable,
+    PhotoInvalide,
+    PhotoServiceOccupe,
+    PhotoTropVolumineuse,
 )
 
 
@@ -57,10 +63,12 @@ def definir_photo(session: SessionBD, compte_id: int, item_id: int, donnees: byt
         image = images.normaliser(donnees)
     except images.ImageTropVolumineuse:
         raise PhotoTropVolumineuse() from None
-    except images.DimensionsRefusees:
+    except images.ImageDimensionsRefusees:
         raise DimensionsRefusees() from None
     except images.ImageInvalide:
         raise PhotoInvalide() from None
+    except images.ServiceOccupe:
+        raise PhotoServiceOccupe() from None
     depot.enregistrer_photo(session, item_id, image.contenu, image.media_type, image.largeur, image.hauteur, maintenant)
 
 

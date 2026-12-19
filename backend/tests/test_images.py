@@ -5,12 +5,15 @@ vérifie ce qui est réellement stocké, pas ce que le code croit avoir fait.
 """
 
 import io
+import threading
+import time
 
 import pytest
 from PIL import ExifTags, Image
 
 from app import images
-from app.images import DimensionsRefusees, ImageInvalide, ImageTropVolumineuse
+from app.images import ImageDimensionsRefusees as DimensionsRefusees
+from app.images import ImageInvalide, ImageTropVolumineuse
 from tests import images_de_test as fab
 
 
@@ -135,9 +138,44 @@ def test_taille_maximale_exacte_non_refusee_pour_la_taille():
         images.normaliser(b"x" * images.TAILLE_MAX_OCTETS)
 
 
-def test_decodages_limites_a_deux_en_meme_temps():
-    """Revue du plan, I5 : un sémaphore borne la mémoire du décodage."""
-    assert images.DECODAGES_SIMULTANES._initial_value == 2
+def test_decodages_limites_a_deux_en_meme_temps(monkeypatch):
+    """Revue du code, I3 : trois normalisations simultanées, deux décodages au plus en même temps."""
+    entres, liberer = [], threading.Event()
+
+    def reencodage_bloquant(donnees, media_type):
+        entres.append(threading.get_ident())
+        liberer.wait(5)
+        return images.ImageNormalisee(b"x", media_type, 1, 1)
+
+    monkeypatch.setattr(images, "_reencoder", reencodage_bloquant)
+    fils = [threading.Thread(target=images.normaliser, args=(fab.png(),)) for _ in range(3)]
+    for fil in fils:
+        fil.start()
+    time.sleep(0.3)
+    assert len(entres) == 2  # le troisième attend
+    liberer.set()
+    for fil in fils:
+        fil.join(5)
+    assert len(entres) == 3
+
+
+def test_attente_du_decodage_bornee(monkeypatch):
+    """Revue du code, I1 : sémaphore occupé au-delà du délai → ServiceOccupe (503), pas d'attente sans fin."""
+    monkeypatch.setattr(images, "ATTENTE_DECODAGE_SECONDES", 0.1)
+    occupe = threading.BoundedSemaphore(1)
+    occupe.acquire()
+    monkeypatch.setattr(images, "DECODAGES_SIMULTANES", occupe)
+    with pytest.raises(images.ServiceOccupe):
+        images.normaliser(fab.png())
+
+
+def test_niveaux_16_bits_ramenes_a_8_bits_sans_ecretage():
+    """Revue du code, m4 : un gris moyen d'un PNG 16 bits reste un gris moyen (il devenait blanc)."""
+    tampon = io.BytesIO()
+    Image.new("I;16", (4, 4), 32768).save(tampon, "PNG")
+    resultat = _rouvrir(images.normaliser(tampon.getvalue()))
+    assert resultat.mode == "L" and resultat.getpixel((0, 0)) == 128
+
 
 
 @pytest.mark.parametrize("fabrique", [fab.jpeg, fab.png, fab.webp], ids=["jpeg", "png", "webp"])
