@@ -8,7 +8,7 @@ from aides_formulaires import JETON, repondre, set_cookies
 
 
 def _objet(n: int, titre: str | None = None, description: str = "Description.") -> dict:
-    return {"id": n, "owner_id": 7, "title": titre or f"Objet {n}", "description": description,
+    return {"id": n, "owner_id": 7, "has_photo": False, "title": titre or f"Objet {n}", "description": description,
             "created_at": "2026-12-17T10:00:00+00:00"}
 
 

@@ -5,7 +5,7 @@ import pytest
 from markupsafe import escape
 from aides_formulaires import CHAMP_CSRF, JETON, jeton_csrf, repondre, selon_chemin, set_cookies
 
-OBJET = {"id": 5, "owner_id": 7, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
 PERIODES = [{"start_date": "2030-01-10", "end_date": "2030-01-12"}]
 RESERVATION = {"id": 3, "item_id": 5, "borrower_id": 8, "start_date": "2030-01-20", "end_date": "2030-01-21",
                "created_at": "2026-12-17T10:00:00+00:00"}

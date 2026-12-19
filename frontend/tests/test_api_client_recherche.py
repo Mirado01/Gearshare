@@ -11,7 +11,7 @@ JETON = "jeton.temoin.signe"
 
 
 def _objet(n: int) -> dict:
-    return {"id": n, "owner_id": 7, "title": f"Objet {n}", "description": "Desc.", "created_at": "2026-12-17T10:00:00+00:00"}
+    return {"id": n, "owner_id": 7, "has_photo": False, "title": f"Objet {n}", "description": "Desc.", "created_at": "2026-12-17T10:00:00+00:00"}
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def test_rechercher_transmet_mot_cle_et_page_en_parametres(api, backend_simule):
     assert (requete.method, requete.url.path) == ("GET", "/items")
     assert requete.headers["authorization"] == f"Bearer {JETON}"
     assert dict(requete.url.params) == {"q": 'a&page=9 #"<é', "limit": "21", "offset": "40"}
-    assert resultat == Resultats(materiels=[Materiel(id=1, titre="Objet 1", description="Desc.")], suivants=False)
+    assert resultat == Resultats(materiels=[Materiel(id=1, titre="Objet 1", description="Desc.", proprietaire_id=7, a_une_photo=False)], suivants=False)
 
 
 def test_rechercher_sans_mot_cle_n_envoie_pas_q(api, backend_simule):

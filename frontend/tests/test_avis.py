@@ -208,7 +208,7 @@ def test_deposer_502(client, backend_simule):
 
 # --- Consultation sur l'annonce (AC-15) ---
 
-OBJET = {"id": 5, "owner_id": 7, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
 
 
 def _annonce(client, backend_simule, avis):

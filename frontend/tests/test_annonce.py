@@ -4,7 +4,7 @@ périodes réservées (GET /items/{id}/reservations)."""
 import pytest
 from aides_formulaires import JETON, repondre, selon_chemin, set_cookies
 
-OBJET = {"id": 5, "owner_id": 7, "title": "<script>alert(1)</script>", "description": "Ligne 1\nLigne 2 & fin",
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "<script>alert(1)</script>", "description": "Ligne 1\nLigne 2 & fin",
          "created_at": "2026-12-17T10:00:00+00:00"}
 AUCUN_AVIS = {"count": 0, "average": None, "reviews": []}
 
