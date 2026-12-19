@@ -6,7 +6,20 @@
 
 ## Avancement
 
-(rempli à la clôture)
+Toutes les étapes ont été réalisées le 2026-12-19, sur la branche `feature/evol-004-photo-profil`. Les tests ont été écrits d'abord et vus au rouge à chaque étape.
+
+| Étape | Commit | Vérification |
+|---|---|---|
+| 1. Migration 0009, modèle, `has_avatar`, `UserRead` | `afab433` | tests de la table, de la migration (aller-retour) et de la colonne différée ; 2 tests de FEATURE-001 mis à jour en égalité stricte ; suite backend 711 passed |
+| 2. Partage backend, repository, service, routes | `1e51a85` | 80 tests ciblés, dont ceux d'EVOL-003 inchangés ; suite backend 745 passed |
+| 3. Client du frontend (cibles) | `28ac362` | suite frontend 589 passed (`has_avatar` ajouté aux profils simulés ; tests d'EVOL-003 inchangés) |
+| 4. Pages, gabarit, image par défaut | `11727e9` | suite frontend 628 passed |
+| 5. Documentation, E2E, revue du code, corrections | (commits de clôture) | voir le journal |
+
+**Écarts par rapport au plan :**
+- `app/photos.py` du frontend ne contient pas les messages complets, mais seulement les messages communs des refus ; chaque page garde les siens (revue du plan, I2).
+- La traduction des refus d'image en statuts HTTP est partagée par un gestionnaire de contexte `refus_d_image_en_http` (`photos_communs.py`).
+- Version de la feuille de style passée à `?v=3`, d'où l'adaptation de `test_identite_visuelle.py`.
 
 ## Intégration de la revue du plan
 

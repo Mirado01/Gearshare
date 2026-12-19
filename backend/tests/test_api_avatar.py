@@ -114,6 +114,16 @@ def test_trop_volumineuse_413(client, jeton):
     assert (reponse.status_code, reponse.json()) == (413, {"detail": "Photo trop volumineuse (2 Mo au plus)"})
 
 
+def test_trop_volumineuse_en_flux_sans_longueur_413(client, jeton):
+    """Revue du code, m3 : taille constatée pendant la réception par morceaux, sans Content-Length."""
+    def morceaux():
+        for _ in range(3):
+            yield b"x" * (1024 * 1024)
+
+    reponse = _envoyer(client, jeton, morceaux())
+    assert (reponse.status_code, reponse.json()) == (413, {"detail": "Photo trop volumineuse (2 Mo au plus)"})
+
+
 def test_dimensions_refusees_422(client, jeton):
     reponse = _envoyer(client, jeton, fab.png_d_en_tete(4001, 4000))
     assert (reponse.status_code, reponse.json()) == (422, {"detail": "Dimensions de l'image non acceptées"})

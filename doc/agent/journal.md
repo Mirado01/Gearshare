@@ -2676,3 +2676,60 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - ADR-012 (contrôle et mesures) ;
   - tableau des refus du parcours « publier du matériel ».
 - **Suites complètes :** backend `692 passed`, frontend `550 passed`. Le projet isolé `gearshare-evol003` a été démonté par `down -v` ; `gearshare_pgdata` n'a pas été touché.
+
+## 2026-12-19 — EVOL-004 : photo de profil (séquence complète)
+
+- **Demande de l'équipe** (prompt recopié dans `doc/agent/prompts/2026-12-19-evol-004.md`) : une photo de profil facultative par utilisateur, avec les mêmes règles qu'EVOL-003 :
+  - JPEG, PNG, WebP, 2 Mo au plus ;
+  - contenu réel vérifié ;
+  - BYTEA ;
+  - Pillow, en réutilisant le traitement sans duplication ;
+  - routes séparées ;
+  - l'utilisateur seul modifie sa photo ;
+  - affichage sur le profil seulement ;
+  - image par défaut.
+
+  Une seule revue du plan et une seule revue du code. Ni push ni merge, `gearshare_pgdata` jamais touché, ni RETEX ni autre évolution.
+- **Branche** `feature/evol-004-photo-profil`, créée depuis `main` `9b5fed4`.
+- **Décisions de l'agent** (fiche § 7, plan T1 à T9, complément de l'ADR-012) :
+  - table dédiée `user_avatars` ;
+  - URL `/users/me/avatar`, sans identifiant (pas d'IDOR possible) ;
+  - `has_avatar` dans `UserRead` ;
+  - le booléen `a_une_photo` ajouté au gabarit du profil ;
+  - déplacement, sans changement de comportement, des éléments d'EVOL-003 à partager : `routers/photos_communs.py`, `services/photos.py`, `frontend/app/photos.py` et des fonctions de client paramétrées par cible.
+- **Revue du plan** (`doc/reviews/PLAN-EVOL-004-review.md`) : 0 critique, I1 à I5, m1 à m6, tous retenus.
+  - Le plus utile : I1. Une factorisation du client par le seul chemin aurait donné à l'avatar la sémantique « annonce » (403 → « pas propriétaire », 404 générique → « introuvable »).
+  - Les autres :
+    - I2 : messages propres au profil ;
+    - I3 : compte non vérifié testé ;
+    - I4 : test d'égalité stricte de FEATURE-001 qui allait casser ;
+    - I5 : `no-store` pour une donnée personnelle ;
+    - m1 : colonne différée.
+- **Implémentation** (commits `afab433`, `1e51a85`, `28ac362`, `11727e9`) : tests écrits d'abord, vus au rouge à chaque étape. Les tests de m4 (photo absente des autres pages) et des codes sans message étaient verts d'emblée : ils vérifient un comportement déjà vrai. Les tests d'EVOL-003 ont été gardés inchangés et sont restés verts après les déplacements.
+- **Tests existants modifiés** (conséquences directes, aucun désactivé) :
+  - backend : `test_api_profil.py` et `test_api_inscription.py`, mis à jour en égalité stricte avec `has_avatar` ;
+  - frontend :
+    - `has_avatar` ajouté aux profils simulés de 10 fichiers ;
+    - `Profil(...)` complété dans `test_api_client_comptes.py` ;
+    - `?v=3` dans `test_identite_visuelle.py`.
+- **Isolation :** projet Compose `gearshare-evol004` (volume `gearshare-evol004_pgdata`), démonté par `down -v` sur ce seul projet.
+- **Vérification de bout en bout** (pile isolée, ports 18000, 18080, 18025 ; script de l'agent ; migration `0009 (head)`) :
+  - **profil initial :** image par défaut ;
+  - **ajout par le site** d'une JPEG de 3000×2000 avec EXIF GPS et orientation 6 : 303 `?photo=ajoutee`. En base : `image/jpeg`, 1067×1600, 27 429 octets. Relais : 200 `image/jpeg`, `no-store`, `nosniff`, aucun EXIF (pas même le marqueur `Exif`) ;
+  - **fichier texte renommé `.jpg` :** 303 `?photo=illisible`, message affiché, photo précédente conservée ;
+  - **second compte B :** image par défaut ; `/profil/photo` → 404 ; `GET /users/me/avatar` → 404 ; `GET /users/{id de A}/avatar` → 404 `{"detail":"Not Found"}` ;
+  - **pages d'annonce** (pour A et B), **de recherche et d'historique :** 0 mention de la photo de profil ;
+  - **suppression :** 303 `?photo=supprimee`, image par défaut, relais 404, 0 ligne en base ;
+  - **envoi de 5 Mo :** 413 ;
+  - **journaux :** 0 adresse e-mail.
+- **Revue du code** (`doc/reviews/PR-EVOL-004-review.md`) : 0 critique, 0 important, 4 mineurs.
+  - 1 et 2 corrigés (docstring, commentaire).
+  - 3 : test « réception par morceaux » ajouté, vert sans changement.
+  - 4 non retenu (confirmation de suppression, ergonomie).
+- **Suites finales** (lancées l'une après l'autre, après les corrections) : backend `746 passed`, frontend `628 passed`.
+- **Observation :** une suite backend lancée pendant une construction du frontend a pris 8 min 27 s, contre environ 5 min seule. Pas d'échec.
+- **Documentation :**
+  - complément EVOL-004 de l'ADR-012 ;
+  - `architecture.md`, `backend-donnees.md`, `user-flows/gerer-son-compte.md` (parcours, tableau des refus, matrice d'autorisation), `runbook.md`, `doc/README.md` ;
+  - avancement du plan, état de la fiche.
+- **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push ni merge. Ni RETEX ni autre évolution commencés.

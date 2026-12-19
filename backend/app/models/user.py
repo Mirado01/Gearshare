@@ -22,6 +22,8 @@ EMAIL_LONGUEUR_MAX = 254
 
 class User(Base):
     __tablename__ = "users"
+    # EVOL-004 : User.has_avatar, column_property différée, est définie dans app/models/user_avatar.py
+    # (après les deux modèles, comme Item.has_photo).
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     email: Mapped[str] = mapped_column(String(EMAIL_LONGUEUR_MAX), nullable=False)

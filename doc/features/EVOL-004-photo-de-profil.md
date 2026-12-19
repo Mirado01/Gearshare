@@ -1,5 +1,6 @@
 # EVOL-004 — Photo de profil
 
+- **État au 2026-12-19 :** implémentée, testée (AC-1 à AC-13 par pytest, AC-14 par la vérification de bout en bout), revue par le sous-agent `reviewer` (plan et code) et corrigée. **En attente de la validation humaine et de la fusion manuelle.**
 - **Statut :** rédigée par l'agent le 2026-12-19, puis implémentée **sans arrêt intermédiaire**, sur autorisation de l'équipe (prompt : [`agent/prompts/2026-12-19-evol-004.md`](../agent/prompts/2026-12-19-evol-004.md)).
   - Règles *(équipe)* : plan des évolutions du 2026-12-18 (« Avatar : ajout, remplacement, suppression, affiché sur le profil seulement ») et prompt du 2026-12-19.
   - Règles *(agent)* : décisions de détail prises par délégation, réversibles, **à relire lors de la validation finale**.
