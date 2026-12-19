@@ -7,7 +7,8 @@ Le fichier reçu n'est JAMAIS stocké : seuls ses pixels, ré-encodés dans une 
 1. taille : plus de 2 097 152 octets → ImageTropVolumineuse, avant toute lecture par Pillow ;
 2. en-tête seul, lu par les SEULS lecteurs JPEG, PNG et WebP (aucun autre greffon de Pillow ne voit le
    fichier) ; un JPEG multi-images de téléphone est lu comme « MPO » et traité comme JPEG (revue, I2) ;
-3. dimensions de l'en-tête (côté de 1 à 10 000 px, 40 mégapixels au plus) → DimensionsRefusees, AVANT
+3. dimensions de l'en-tête (côté de 1 à 10 000 px ; 40 mégapixels au plus en JPEG, 16 en PNG et WebP)
+   → ImageDimensionsRefusees, AVANT
    tout décodage : une « bombe de décompression » n'est jamais chargée ;
 4. verify(), puis décodage complet, deux au plus en même temps (sémaphore ; revue, I5) ;
 5. orientation EXIF appliquée aux pixels, première image seulement, mode converti explicitement
@@ -28,7 +29,9 @@ from PIL import Image, ImageOps
 from app.limites_photo import COTE_MAX_STOCKE, TAILLE_MAX_OCTETS
 
 COTE_MAX_LU = 10_000
-PIXELS_MAX = 40_000_000
+# Pixels au plus selon le type (décision de l'équipe du 2026-12-19, d'après les pics mesurés : ADR-012).
+# Le JPEG est décodé réduit (draft) ; le PNG et le WebP sont décodés en entier.
+PIXELS_MAX = {"image/jpeg": 40_000_000, "image/png": 16_000_000, "image/webp": 16_000_000}
 _LECTEURS = ["JPEG", "PNG", "WEBP"]
 _TYPES = {"JPEG": "image/jpeg", "MPO": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 _ENREGISTREMENT = {
@@ -36,9 +39,8 @@ _ENREGISTREMENT = {
     "image/png": ("PNG", {"optimize": True}),
     "image/webp": ("WEBP", {"quality": 85}),
 }
-# Mémoire d'un décodage : une image de 40 Mpx en RGBA occupe 160 Mo ; avec la copie de la conversion
-# éventuelle, 320 Mo au plus (revue du code, I2 : orientation appliquée sur place, réduction avant la
-# conversion). Deux décodages au plus en même temps (revue du plan, I5), soit environ 640 Mo au pire.
+# Mémoire d'un décodage, pic mesuré aux limites (ADR-012) : 284 Mo au plus (WebP RGBA de 16 Mpx), 79 Mo
+# pour un JPEG de 40 Mpx. Deux décodages au plus en même temps (revue du plan, I5), soit environ 570 Mo.
 DECODAGES_SIMULTANES = threading.BoundedSemaphore(2)
 # Attente bornée d'une place (revue du code, I1) : au-delà, ServiceOccupe (503) plutôt qu'une requête
 # qui garde sa connexion à la base sans fin.
@@ -50,7 +52,7 @@ class ImageInvalide(Exception):
 
 
 class ImageDimensionsRefusees(Exception):
-    """Côté de moins de 1 px ou de plus de 10 000 px, ou plus de 40 mégapixels."""
+    """Côté de moins de 1 px ou de plus de 10 000 px, ou plus de pixels que PIXELS_MAX[type]."""
 
 
 class ImageTropVolumineuse(Exception):
@@ -87,9 +89,11 @@ def _en_tete(donnees: bytes) -> tuple[str, int, int]:
         raise ImageInvalide() from None
     if format_ not in _TYPES:
         raise ImageInvalide()
-    if not (1 <= largeur <= COTE_MAX_LU and 1 <= hauteur <= COTE_MAX_LU) or largeur * hauteur > PIXELS_MAX:
+    media_type = _TYPES[format_]
+    cotes_acceptes = 1 <= largeur <= COTE_MAX_LU and 1 <= hauteur <= COTE_MAX_LU
+    if not cotes_acceptes or largeur * hauteur > PIXELS_MAX[media_type]:
         raise ImageDimensionsRefusees()
-    return _TYPES[format_], largeur, hauteur
+    return media_type, largeur, hauteur
 
 
 _SEIZE_BITS = ("I", "I;16", "I;16B", "I;16L", "I;16N")

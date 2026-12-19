@@ -33,7 +33,7 @@
 - **Une photo au plus par annonce, facultative** *(équipe)*.
 - **Formats** *(équipe)* : JPEG, PNG, WebP, reconnus par le **contenu décodé** (Pillow), jamais par l'extension ni le seul `Content-Type`.
 - **Taille** *(équipe)* : 2 Mo au plus (2 097 152 octets) reçus ; lue avec une borne, jamais en entier au-delà.
-- **Traitement** *(équipe ; détail agent)* : décodage complet, orientation EXIF appliquée, puis ré-encodage dans le même format, **sans aucune métadonnée EXIF/GPS** ; dimensions vérifiées (1 px au moins, 40 mégapixels et 10 000 px de côté au plus, contre les « bombes de décompression ») ; réduction à 1 600 px de côté au plus *(agent)*. Une image animée est réduite à sa première image *(agent)*.
+- **Traitement** *(équipe ; détail agent)* : décodage complet, orientation EXIF appliquée, puis ré-encodage dans le même format, **sans aucune métadonnée EXIF/GPS** ; dimensions vérifiées (1 px au moins, 10 000 px de côté au plus ; 40 mégapixels au plus en JPEG, 16 en PNG et WebP [équipe, 2026-12-19] ; contre les « bombes de décompression ») ; réduction à 1 600 px de côté au plus *(agent)*. Une image animée est réduite à sa première image *(agent)*.
 - **Stockage** *(équipe)* : `BYTEA` dans PostgreSQL, table dédiée *(agent)*.
 - **Routes** *(équipe, A3)* : `PUT` et `DELETE /items/{id}/photo` ; lecture `GET /items/{id}/photo` *(agent)*.
 - **Autorisation** *(équipe)* : seul le propriétaire modifie ou supprime ; tout étudiant connecté et vérifié lit.
@@ -47,7 +47,7 @@
 - **AC-3 — Contenu réellement vérifié.** Un fichier dont le contenu n'est pas une image décodable de l'un des trois formats (texte renommé, GIF, image tronquée ou corrompue) donne 422 `{"detail": "Image illisible ou format non accepté"}`, même avec un `Content-Type` image valide.
 - **AC-4 — Type annoncé.** Un `Content-Type` autre que `image/jpeg`, `image/png` ou `image/webp` donne 415. Un type annoncé différent du contenu réel (PNG annoncé, JPEG reçu) est accepté : le type stocké est celui du contenu *(agent)*.
 - **AC-5 — Taille.** Plus de 2 097 152 octets donne 413 `{"detail": "Photo trop volumineuse (2 Mo au plus)"}`, que la taille soit annoncée par `Content-Length` ou constatée en lisant ; exactement 2 097 152 octets n'est pas refusé pour la taille.
-- **AC-6 — Dimensions.** Une image de plus de 40 mégapixels ou de plus de 10 000 px de côté donne 422 `{"detail": "Dimensions de l'image non acceptées"}` sans être décodée en entier ; une image de plus de 1 600 px est réduite à 1 600 px de côté au plus, proportions conservées.
+- **AC-6 — Dimensions** *(révisé le 2026-12-19, décision de l'équipe)*. Une image de plus de 10 000 px de côté, ou de plus de 40 mégapixels en JPEG, ou de plus de 16 mégapixels en PNG ou en WebP, donne 422 `{"detail": "Dimensions de l'image non acceptées"}` sans être décodée en entier ; une image de plus de 1 600 px est réduite à 1 600 px de côté au plus, proportions conservées.
 - **AC-7 — Métadonnées.** Une image JPEG avec EXIF (dont GPS) est stockée sans EXIF ; une orientation EXIF est appliquée aux pixels avant la suppression.
 - **AC-8 — Autorisation.** Sans jeton : 401 ; un autre étudiant que le propriétaire : 403 pour `PUT` et `DELETE` ; annonce inexistante : 404. L'ordre des contrôles est fixé dans le plan.
 - **AC-9 — Lecture.** `GET /items/{id}/photo` par tout étudiant connecté : 200, octets ré-encodés, `Content-Type` du format réel, `Cache-Control: private, no-cache`, `X-Content-Type-Options: nosniff` ; 404 si l'annonce n'existe pas ou n'a pas de photo ; 401 sans jeton.
@@ -86,7 +86,7 @@
   - **R1 :** image malveillante (bombe de décompression, fichier polyglotte) : borne de taille avant décodage, borne de pixels avant chargement, ré-encodage complet ; seuls les pixels sont gardés.
   - **R2 :** XSS par une image servie : seuls trois types d'image sont servis, `nosniff`, jamais de SVG téléversé.
   - **R3 :** régression des tests du frontend (nouveau champ `has_photo`, appel `GET /users/me` sur la page de l'annonce) : simulations mises à jour.
-  - **R4 :** mémoire : 2 Mo par requête et 40 mégapixels au plus en décodage, deux décodages au plus en même temps (sémaphore) ; le frontend refuse tout corps de plus de 2 Mo + 64 Kio avant de l'analyser [revue, I3, I5].
+  - **R4 :** mémoire : 2 Mo par requête et 40 mégapixels (JPEG, décodé réduit) ou 16 mégapixels (PNG, WebP) au plus en décodage, deux décodages au plus en même temps (sémaphore) ; le frontend refuse tout corps de plus de 2 Mo + 64 Kio avant de l'analyser [revue, I3, I5].
 - **Taille : L.**
 
 ## 7. Options et compromis (tranchés par l'agent, par délégation de l'équipe)

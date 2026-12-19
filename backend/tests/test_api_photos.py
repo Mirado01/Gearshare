@@ -146,6 +146,12 @@ def test_dimensions_refusees_422(client, scene):
     assert (reponse.status_code, reponse.json()) == (422, {"detail": "Dimensions de l'image non acceptées"})
 
 
+def test_png_de_plus_de_16_mpx_refuse_422(client, scene):
+    """AC-6 (décision du 2026-12-19) : 4001 × 4000 px en PNG → 422, sans décodage (en-tête seul)."""
+    reponse = _envoyer(client, scene, fab.png_d_en_tete(4001, 4000), "image/png")
+    assert (reponse.status_code, reponse.json()) == (422, {"detail": "Dimensions de l'image non acceptées"})
+
+
 # --- AC-8 : autorisation et ordre des contrôles ---
 
 

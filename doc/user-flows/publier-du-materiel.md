@@ -28,7 +28,7 @@ Décision : [ADR-012](../adr/ADR-012-photos-annonces.md) ; fiche : [EVOL-003](..
 | Fichier texte renommé `.jpg`, GIF, fichier tronqué | 422 `Image illisible ou format non accepté` | 303 `?photo=illisible` |
 | Type annoncé autre (`text/plain`, `image/gif`…) | 415 | 303 `?photo=format_refuse` |
 | Plus de 2 Mo | 413 | 303 `?photo=trop_volumineuse` ; au-delà de 2 Mo + 64 Kio, page 413 du frontend sans appel |
-| Plus de 10 000 px de côté ou 40 Mpx | 422 `Dimensions de l'image non acceptées` | 303 `?photo=dimensions` |
+| Plus de 10 000 px de côté, ou plus de 40 Mpx (JPEG) ou 16 Mpx (PNG, WebP) | 422 `Dimensions de l'image non acceptées` | 303 `?photo=dimensions` |
 | Autre étudiant | 403 | 303 `?photo=pas_proprietaire` |
 | Suppression | `DELETE` 204 ; 404 `Photo introuvable` s'il n'y en a pas | 303 `?photo=supprimee`, image par défaut |
 | Formulaire de photo sans fichier | — (aucun appel) | 303 `?photo=aucune` |

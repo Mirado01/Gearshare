@@ -2647,3 +2647,32 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Erreur de l'agent, révélée par la mesure :** l'ADR-012 annonçait 320 Mo au plus par décodage, environ 640 Mo pour deux. Le pire cas mesuré est 664 Mo pour un seul WebP, soit environ 1,3 Go pour deux. L'ADR est corrigé, avec les mesures. Le code n'est pas modifié.
 - **Erreur d'exploitation de l'agent :** le `docker compose run` de la mesure a recréé le volume `gearshare-evol003_pgdata`, que `down` sans `-v` n'a pas supprimé. Nous l'avons supprimé par `docker volume rm` ; `gearshare_pgdata` n'a pas été touché.
 - **Correction possible, non appliquée :** abaisser la limite de pixels pour le PNG et le WebP seulement. Elle est soumise à la décision de l'équipe, car elle modifie AC-6, déjà validé.
+
+## 2026-12-19 — EVOL-003 : limite de pixels abaissée pour le PNG et le WebP (décision de l'équipe)
+
+- **Décision de l'équipe**, après la mesure de la mémoire : 16 mégapixels au plus pour le PNG et le WebP, 40 mégapixels conservés pour le JPEG. La modification doit rester minimale, avec des tests ciblés ; AC-6 et les documents concernés sont mis à jour ; ni push ni merge.
+- **Tests d'abord** :
+  - `test_limite_de_pixels_exacte_acceptee` : PNG et WebP de 4000 × 4000, JPEG de 8000 × 5000 ;
+  - `test_limite_de_pixels_depassee_refusee_avant_decodage` : une colonne de plus, sur des images réelles, avec `_reencoder` remplacé par une fonction qui fait échouer le test si les pixels sont décodés ;
+  - `test_jpeg_au_dela_de_la_limite_png_accepte` (4001 × 4000) ;
+  - côté API, `test_png_de_plus_de_16_mpx_refuse_422`.
+
+  Au rouge : 3 échecs (PNG, WebP et API au-delà de 16 Mpx), les cas JPEG déjà verts. Après la correction : `77 passed` sur les deux fichiers.
+- **Code :** `PIXELS_MAX` devient un dictionnaire par type dans `app/images.py`. Le contrôle reste dans `_en_tete`, sur les dimensions de l'en-tête, avant l'attente du sémaphore et tout décodage des pixels. Aucun autre fichier de code n'est modifié.
+- **Nouvelle mesure** (même script, conteneur jetable, un processus neuf par cas) :
+
+  ```
+  png_rgba_orient  70821 o -> 1600x1600 image/png  pic +158 Mo
+  png_rgb          56253 o -> 1600x1600 image/png  pic +97 Mo
+  png_16bits       39761 o -> 1600x1600 image/png  pic +154 Mo
+  png_palette      9114 o -> 1600x1600 image/png  pic +173 Mo
+  webp_rgba        680 o -> 1600x1600 image/webp pic +284 Mo
+  jpeg_orient      626663 o -> 1000x1600 image/jpeg pic +79 Mo
+  ```
+
+  Pire cas pour deux décodages : environ 570 Mo, contre 1,3 Go avant.
+- **Documentation :**
+  - AC-6 révisé (marqué « décision de l'équipe »), traitement et R4 de la fiche ;
+  - ADR-012 (contrôle et mesures) ;
+  - tableau des refus du parcours « publier du matériel ».
+- **Suites complètes :** backend `692 passed`, frontend `550 passed`. Le projet isolé `gearshare-evol003` a été démonté par `down -v` ; `gearshare_pgdata` n'a pas été touché.

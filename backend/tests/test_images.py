@@ -121,6 +121,44 @@ def test_dimensions_refusees_sans_decodage(largeur, hauteur):
         images.normaliser(fab.png_d_en_tete(largeur, hauteur))
 
 
+# --- Limite de pixels par format (décision de l'équipe du 2026-12-19) : JPEG 40 Mpx, PNG et WebP 16 Mpx ---
+# Le JPEG est décodé réduit (draft) ; le PNG et le WebP sont décodés en entier (pic mesuré : ADR-012).
+
+
+@pytest.mark.parametrize(("fabrique", "largeur", "hauteur"), [
+    (fab.png, 4000, 4000),
+    (fab.webp, 4000, 4000),
+    (fab.jpeg, 8000, 5000),
+], ids=["png_16_mpx", "webp_16_mpx", "jpeg_40_mpx"])
+def test_limite_de_pixels_exacte_acceptee(fabrique, largeur, hauteur):
+    # Given une image d'exactement la limite de son format ; When normalisée ; Then acceptée et réduite
+    resultat = images.normaliser(fabrique(largeur, hauteur))
+    assert max(resultat.largeur, resultat.hauteur) == 1600
+
+
+@pytest.mark.parametrize(("fabrique", "largeur", "hauteur"), [
+    (fab.png, 4001, 4000),
+    (fab.webp, 4001, 4000),
+    (fab.jpeg, 8001, 5000),
+], ids=["png_16_mpx_plus_1_colonne", "webp_16_mpx_plus_1_colonne", "jpeg_40_mpx_plus_1_colonne"])
+def test_limite_de_pixels_depassee_refusee_avant_decodage(fabrique, largeur, hauteur, monkeypatch):
+    # Given une image réelle d'une colonne de plus que la limite de son format
+    donnees = fabrique(largeur, hauteur)
+
+    def decodage_interdit(*_):
+        pytest.fail("pixels décodés malgré des dimensions refusées")
+
+    monkeypatch.setattr(images, "_reencoder", decodage_interdit)
+    # When normalisée ; Then refusée sur les seules dimensions de l'en-tête, sans décodage des pixels
+    with pytest.raises(DimensionsRefusees):
+        images.normaliser(donnees)
+
+
+def test_jpeg_au_dela_de_la_limite_png_accepte():
+    # Given un JPEG de 4001 × 4000 (refusé en PNG ou WebP) ; Then accepté : la limite dépend du format
+    assert images.normaliser(fab.jpeg(4001, 4000)).media_type == "image/jpeg"
+
+
 def test_dimensions_limites_acceptees_a_la_lecture():
     # 10 000 × 1 de côté exactement : accepté (puis réduit)
     resultat = images.normaliser(fab.png(10_000, 1))
