@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titre %}Publier du matériel — GearShare{% endblock %}
+{% block scripts %}<script src="/static/apercu-photo.js" defer></script>{% endblock %}
 {% block contenu %}
   <p class="surtitre">Prêter</p>
   <h2>Publier du matériel à prêter</h2>
@@ -7,7 +8,7 @@
   <div class="panneau panneau-moyen">
     {% if message %}<p role="alert">{{ message }}</p>{% endif %}
     {# Aucun attribut de validation : l'API décide des règles de saisie (AC-12). #}
-    <form method="post" action="/materiel">
+    <form method="post" action="/materiel" enctype="multipart/form-data">
       <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
       <p>
         <label for="titre">Titre</label>
@@ -17,6 +18,12 @@
         <label for="description">Description</label>
         <textarea id="description" name="description" rows="6">{{ description }}</textarea>
       </p>
+      {# EVOL-003 : photo facultative. accept n'est qu'une aide au choix : le backend vérifie le contenu. #}
+      <p>
+        <label for="photo">Photo (facultative : JPEG, PNG ou WebP, 2 Mo au plus)</label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" data-apercu="apercu-photo">
+      </p>
+      <p><img id="apercu-photo" class="apercu-photo" alt="Aperçu de la photo choisie" hidden></p>
       <p><button type="submit">Publier</button></p>
     </form>
   </div>

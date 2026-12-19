@@ -131,6 +131,7 @@ def _reserver(client, backend_simule, statut, corps):
         "/items/5/reservations": repondre(200, []),
         "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),
+        "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"}),  # EVOL-003 : pas le propriétaire
         "/reservations": repondre(statut, corps),
     }))
     csrf = jeton_csrf(client, "/materiel/5")

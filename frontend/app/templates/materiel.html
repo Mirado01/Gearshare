@@ -5,6 +5,35 @@
   <h2>{{ materiel.titre }}</h2>
   <div class="annonce">
     <div class="annonce-description">
+      {# EVOL-003 (AC-14) : photo relayée par le frontend, ou image par défaut. #}
+      <figure class="cadre-photo">
+        {% if materiel.a_une_photo %}
+        <img class="photo-annonce" src="/materiel/{{ materiel.id }}/photo" alt="Photo : {{ materiel.titre }}">
+        {% else %}
+        <img class="photo-annonce" src="/static/photo-par-defaut.svg" alt="Aucune photo pour cette annonce">
+        {% endif %}
+      </figure>
+      {% if message_photo %}<p class="message-photo" role="status">{{ message_photo }}</p>{% endif %}
+      {% if proprietaire %}
+      {# Affiché au propriétaire seulement ; le backend vérifie seul le droit (AC-8). #}
+      <div class="panneau panneau-photo">
+        <form method="post" action="/materiel/{{ materiel.id }}/photo" enctype="multipart/form-data">
+          <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+          <p>
+            <label for="photo">{% if materiel.a_une_photo %}Remplacer la photo{% else %}Ajouter une photo{% endif %} (JPEG, PNG ou WebP, 2 Mo au plus)</label>
+            <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" data-apercu="apercu-photo">
+          </p>
+          <p><img id="apercu-photo" class="apercu-photo" alt="Aperçu de la photo choisie" hidden></p>
+          <p><button type="submit">Envoyer la photo</button></p>
+        </form>
+        {% if materiel.a_une_photo %}
+        <form method="post" action="/materiel/{{ materiel.id }}/photo/suppression">
+          <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+          <p class="sans-marge"><button type="submit" class="bouton-secondaire">Supprimer la photo</button></p>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
       <div class="panneau">
         {# Sauts de ligne conservés par CSS : jamais |safe, Markup ni nl2br (revue du plan, m8). #}
         <p class="sans-marge" style="white-space: pre-line">{{ materiel.description }}</p>
@@ -80,3 +109,4 @@
   </div>
   <p class="liens-bas"><a href="/materiel">Retour à la recherche</a> · <a href="/materiel/nouveau">Publier un autre objet</a></p>
 {% endblock %}
+{% block scripts %}{% if proprietaire %}<script src="/static/apercu-photo.js" defer></script>{% endif %}{% endblock %}

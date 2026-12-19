@@ -19,6 +19,7 @@ def _api(reservation=None, objet=None, periodes=None):
         "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/reservations": reservation or repondre(201, RESERVATION),
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),  # FEATURE-006
+        "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"}),  # EVOL-003 : pas le propriétaire
     })
 
 
