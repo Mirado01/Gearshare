@@ -327,6 +327,17 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SEL
 - **Retour arrière de la migration 0008** : supprime toutes les photos (pas les annonces). À n'exécuter qu'après sauvegarde.
 - **Dépendance :** `pillow` (backend seulement) ; une mise à jour de Pillow se vérifie par `tests/test_images.py`.
 
+## Photo de profil (EVOL-004)
+
+Même traitement que les photos d'annonces (ADR-012, complément EVOL-004). Elle n'est affichée que sur `/profil`.
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT user_id, media_type, width, height, octet_length(content), updated_at FROM user_avatars ORDER BY user_id"'
+```
+
+- **Retirer une photo de profil à la main :** `DELETE FROM user_avatars WHERE user_id = …;`.
+- **Retour arrière de la migration 0009 :** il supprime toutes les photos de profil (pas les comptes). À n'exécuter qu'après sauvegarde.
+
 ## Matériel : publier, consulter, rechercher, réserver, historique et avis (FEATURE-002 à FEATURE-006)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).

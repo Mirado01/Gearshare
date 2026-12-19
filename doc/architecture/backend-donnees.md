@@ -129,6 +129,20 @@ Décision : [ADR-012](../adr/ADR-012-photos-annonces.md) ; fiche : [EVOL-003](..
 | Schémas | `app/schemas/items.py` | `ItemRead.has_photo` (booléen) |
 | Migration | `alembic/versions/0008_item_photos.py` | crée la table ; retour arrière : la supprime (photos perdues, annonces intactes) |
 
+## Photo de profil (EVOL-004)
+
+Décision : [ADR-012](../adr/ADR-012-photos-annonces.md) (complément EVOL-004) ; fiche : [EVOL-004](../features/EVOL-004-photo-de-profil.md). Même traitement que les photos d'annonces, mêmes limites et même sémaphore.
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/user_avatar.py` | table `user_avatars` : `user_id` (clé primaire `pk_user_avatars`, clé étrangère `fk_user_avatars_user_id_users`, `ON DELETE CASCADE`), mêmes colonnes et CHECK (`ck_user_avatars_*`) que `item_photos`. `User.has_avatar` : `column_property` `EXISTS` **différée** (calculée seulement quand elle est lue) |
+| Partagé | `app/services/photos.py`, `app/routers/photos_communs.py` | `photos.normaliser` (appel d'`images.normaliser` et traduction des exceptions, utilisé aussi par `services/items.py`) ; lecture bornée du corps, corps d'erreur, `refus_d_image_en_http`, `reponse_image(…, cache)` (aucun `APIRouter`) |
+| Repository | `app/repositories/avatars.py` | `enregistrer` (`ON CONFLICT (user_id) DO UPDATE`), `lire`, `supprimer` |
+| Service | `app/services/avatars.py` | `definir`, `supprimer` (`PhotoIntrouvable`), `lire` : le compte vient toujours du router (compte du jeton) |
+| Router | `app/routers/users.py` | `PUT` (204), `DELETE` (204), `GET /users/me/avatar` (`no-store`) ; même ordre que pour l'annonce (`JetonValide`, corps, puis `CompteCourant`) ; 403 pour un compte non vérifié |
+| Schémas | `app/schemas/users.py` | `UserRead.has_avatar` (booléen) |
+| Migration | `alembic/versions/0009_user_avatars.py` | crée la table ; retour arrière : la supprime (photos de profil perdues, comptes intacts) |
+
 ## Objets à prêter (FEATURE-002)
 
 Parcours et statuts : [user-flows/publier-du-materiel.md](../user-flows/publier-du-materiel.md).
@@ -196,6 +210,7 @@ Parcours : [user-flows/laisser-un-avis.md](../user-flows/laisser-un-avis.md). Mi
 - **`0004_reservations`** (FEATURE-004, écrite à la main) : `CREATE EXTENSION IF NOT EXISTS btree_gist`, puis la table `reservations`, ses contraintes et l'index `ix_reservations_borrower_id`. **Son `downgrade()` supprime la table et toutes les réservations** ; il laisse l'extension. Exécuté seulement sur la base de test (`test_migration_0004_aller_retour`) et sur un clone. La définition réelle de la contrainte d'exclusion est vérifiée par `test_definition_de_la_contrainte_d_exclusion`.
 - **`0007_email_outbox`** (EVOL-002, écrite à la main) : crée `email_outbox`. Son `downgrade()` supprime la table (notifications en attente perdues, jamais les réservations) ; exécuté seulement sur la base de test (`test_migration_0007_aller_retour`) et sur la pile isolée.
 - **`0008_item_photos`** (EVOL-003, écrite à la main) : crée `item_photos`. Son `downgrade()` supprime la table et toutes les photos, jamais les annonces ; exécuté seulement sur la base de test (`test_migration_0008_aller_retour`) et sur la pile isolée.
+- **`0009_user_avatars`** (EVOL-004, écrite à la main) : crée `user_avatars`. Son `downgrade()` supprime la table et toutes les photos de profil, jamais les comptes ; exécuté seulement sur la base de test (`test_migration_0009_aller_retour`) et sur la pile isolée.
 - Les migrations sont appliquées **uniquement au démarrage du serveur** (ADR-004, D7). La procédure de création est dans le runbook.
 
 ## Tests et base de test
