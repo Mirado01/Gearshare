@@ -93,3 +93,48 @@ class AvisDejaDepose(Exception):
 
     def __init__(self) -> None:
         super().__init__("avis déjà déposé")
+
+
+# --- Photos d'annonces (EVOL-003) : traduites par le router en 403, 404, 413 et 422 ---
+
+
+class PasLeProprietaire(Exception):
+    """Seul le propriétaire de l'annonce modifie ou supprime sa photo (AC-8)."""
+
+    def __init__(self) -> None:
+        super().__init__("pas le propriétaire")
+
+
+class PhotoIntrouvable(Exception):
+    """L'annonce n'a pas de photo (AC-9, AC-10)."""
+
+    def __init__(self) -> None:
+        super().__init__("photo introuvable")
+
+
+class PhotoInvalide(Exception):
+    """Contenu illisible, ou format autre que JPEG, PNG ou WebP (AC-3)."""
+
+    def __init__(self) -> None:
+        super().__init__("photo invalide")
+
+
+class DimensionsRefusees(Exception):
+    """Image trop grande en pixels (AC-6)."""
+
+    def __init__(self) -> None:
+        super().__init__("dimensions refusées")
+
+
+class PhotoTropVolumineuse(Exception):
+    """Plus de 2 097 152 octets (AC-5)."""
+
+    def __init__(self) -> None:
+        super().__init__("photo trop volumineuse")
+
+
+class PhotoServiceOccupe(Exception):
+    """Trop de photos en cours de traitement : réessayer (revue du code, I1)."""
+
+    def __init__(self) -> None:
+        super().__init__("service occupé")

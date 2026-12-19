@@ -115,6 +115,20 @@ Décision : [ADR-011](../adr/ADR-011-outbox-notifications.md) ; fiche : [EVOL-00
 
 Tests : `OUTBOX_ENABLED=false` dans la suite ; la fixture `messages` capture `courriel.envoyer_message`. La concurrence (bail, garde, `SKIP LOCKED`, absence de blocage avec une réservation en cours) est testée avec deux sessions réelles et `lock_timeout`.
 
+## Photos des annonces (EVOL-003)
+
+Décision : [ADR-012](../adr/ADR-012-photos-annonces.md) ; fiche : [EVOL-003](../features/EVOL-003-photos-annonces.md).
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/item_photo.py` | table `item_photos` : `item_id` (clé primaire `pk_item_photos` et clé étrangère `fk_item_photos_item_id_items`, `ON DELETE CASCADE`), `content` (`BYTEA`), `media_type`, `width`, `height`, `updated_at`. CHECK `ck_item_photos_type_accepte`, `_taille_bornee` (`octet_length` de 1 à 2 097 152), `_dimensions_bornees` (1 à 1 600). `Item.has_photo` : `column_property` `EXISTS`, calculée dans la requête de l'annonce ou de la recherche (pas de N+1) |
+| Infrastructure | `app/images.py`, `app/limites_photo.py` | `normaliser(octets)` → `ImageNormalisee` ou `ImageInvalide`, `ImageDimensionsRefusees`, `ImageTropVolumineuse`, `ServiceOccupe` : lecteurs JPEG/PNG/WebP seuls, dimensions de l'en-tête avant décodage, sémaphore de 2 décodages (attente bornée à 10 s), image neuve sans métadonnées, ré-encodage, 1 600 px au plus. `limites_photo.py` : constantes partagées, sans dépendance (le modèle n'importe pas Pillow) |
+| Repository | `app/repositories/items.py` | `enregistrer_photo` (`INSERT … ON CONFLICT (item_id) DO UPDATE` : deux envois simultanés se suivent sans violation de clé), `photo`, `supprimer_photo` |
+| Service | `app/services/items.py` | `definir_photo` (404, puis 403 **avant** tout décodage, puis `images.normaliser`, exceptions traduites en exceptions du service), `supprimer_photo`, `lire_photo` |
+| Router | `app/routers/items.py` | `PUT` (204), `DELETE` (204) et `GET /items/{item_id}/photo`. Dépendance `corps_de_la_photo` : type annoncé (415), `Content-Length` (413 sans lecture), lecture par morceaux arrêtée à 2 097 153 octets (413). `JetonValide` (jeton décodé **sans base**) déclaré avant le corps, `CompteCourant` après : 401 d'abord, et aucune connexion prise pendant la réception (revue du code, I1). 503 `Service occupé…` si le décodage attend plus de 10 s |
+| Schémas | `app/schemas/items.py` | `ItemRead.has_photo` (booléen) |
+| Migration | `alembic/versions/0008_item_photos.py` | crée la table ; retour arrière : la supprime (photos perdues, annonces intactes) |
+
 ## Objets à prêter (FEATURE-002)
 
 Parcours et statuts : [user-flows/publier-du-materiel.md](../user-flows/publier-du-materiel.md).
@@ -181,6 +195,7 @@ Parcours : [user-flows/laisser-un-avis.md](../user-flows/laisser-un-avis.md). Mi
 - **`0003_items`** (FEATURE-002, écrite à la main) : crée `items`, sa clé étrangère, ses trois CHECK et l'index `ix_items_owner_id`. Elle ne modifie pas `users`. **Son `downgrade()` supprime la table et toutes les annonces** : il n'est exécuté que sur la base de test (`test_migration_0003_aller_retour`) et sur le clone de vérification. `compare_metadata` ne compare pas les CHECK : leurs noms sont vérifiés par `test_noms_des_contraintes_check`.
 - **`0004_reservations`** (FEATURE-004, écrite à la main) : `CREATE EXTENSION IF NOT EXISTS btree_gist`, puis la table `reservations`, ses contraintes et l'index `ix_reservations_borrower_id`. **Son `downgrade()` supprime la table et toutes les réservations** ; il laisse l'extension. Exécuté seulement sur la base de test (`test_migration_0004_aller_retour`) et sur un clone. La définition réelle de la contrainte d'exclusion est vérifiée par `test_definition_de_la_contrainte_d_exclusion`.
 - **`0007_email_outbox`** (EVOL-002, écrite à la main) : crée `email_outbox`. Son `downgrade()` supprime la table (notifications en attente perdues, jamais les réservations) ; exécuté seulement sur la base de test (`test_migration_0007_aller_retour`) et sur la pile isolée.
+- **`0008_item_photos`** (EVOL-003, écrite à la main) : crée `item_photos`. Son `downgrade()` supprime la table et toutes les photos, jamais les annonces ; exécuté seulement sur la base de test (`test_migration_0008_aller_retour`) et sur la pile isolée.
 - Les migrations sont appliquées **uniquement au démarrage du serveur** (ADR-004, D7). La procédure de création est dans le runbook.
 
 ## Tests et base de test

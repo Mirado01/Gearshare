@@ -41,10 +41,12 @@ def _non_authentifie() -> HTTPException:
     )
 
 
-def get_current_user(
-    session: SessionDep,
+def get_sujet_du_jeton(
     identifiants: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> User:
+) -> int:
+    """Identifiant du compte lu dans un jeton valide, SANS accès à la base (EVOL-003, revue du code I1).
+    Une route qui lit un corps long la déclare avant le corps : 401 d'abord, mais aucune connexion à la
+    base n'est prise tant que le corps n'est pas reçu."""
     if identifiants is None:
         raise _non_authentifie()
     try:
@@ -53,7 +55,14 @@ def get_current_user(
         raise _non_authentifie() from None
     if not _SUJET_VALIDE.fullmatch(sujet) or int(sujet) > _BIGINT_MAX:
         raise _non_authentifie()
-    compte = accounts.obtenir_compte(session, int(sujet))
+    return int(sujet)
+
+
+JetonValide = Annotated[int, Depends(get_sujet_du_jeton)]
+
+
+def get_current_user(session: SessionDep, sujet: JetonValide) -> User:
+    compte = accounts.obtenir_compte(session, sujet)
     if compte is None:
         raise _non_authentifie()
     try:

@@ -208,14 +208,15 @@ def test_deposer_502(client, backend_simule):
 
 # --- Consultation sur l'annonce (AC-15) ---
 
-OBJET = {"id": 5, "owner_id": 7, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
 
 
 def _annonce(client, backend_simule, avis):
     _avec_session(client)
     backend_simule.repondre(selon_chemin({"/items/5": repondre(200, OBJET), "/items/5/reservations": repondre(200, []),
                                           "/items/5/suggestions": repondre(200, []),  # EVOL-005
-                                          "/items/5/reviews": avis}))
+                                          "/items/5/reviews": avis,
+                                          "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"})}))  # EVOL-003 : pas le propriétaire
     return client.get("/materiel/5", follow_redirects=False)
 
 

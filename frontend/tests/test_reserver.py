@@ -5,7 +5,7 @@ import pytest
 from markupsafe import escape
 from aides_formulaires import CHAMP_CSRF, JETON, jeton_csrf, repondre, selon_chemin, set_cookies
 
-OBJET = {"id": 5, "owner_id": 7, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
 PERIODES = [{"start_date": "2030-01-10", "end_date": "2030-01-12"}]
 RESERVATION = {"id": 3, "item_id": 5, "borrower_id": 8, "start_date": "2030-01-20", "end_date": "2030-01-21",
                "created_at": "2026-12-17T10:00:00+00:00"}
@@ -19,6 +19,7 @@ def _api(reservation=None, objet=None, periodes=None):
         "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/reservations": reservation or repondre(201, RESERVATION),
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),  # FEATURE-006
+        "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"}),  # EVOL-003 : pas le propriétaire
     })
 
 

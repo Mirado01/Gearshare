@@ -9,7 +9,7 @@ import pytest
 from aides_formulaires import CHAMP_CSRF, JETON, jeton_csrf, repondre, set_cookies
 
 PROFIL = {"id": 7, "email": "a@exemple.org"}
-OBJET = {"id": 5, "owner_id": 7, "title": "Tente", "description": "Deux places.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Tente", "description": "Deux places.", "created_at": "2026-12-17T10:00:00+00:00"}
 CHAMPS = {"titre": "Tente", "description": "Deux places."}
 
 
@@ -67,7 +67,7 @@ def test_formulaire_affiche_le_jeton_csrf(client, backend_simule):
     # Then 200, session vérifiée par GET /users/me, formulaire POST /materiel avec le jeton anti-CSRF
     assert page.status_code == 200
     assert [r.url.path for r in backend_simule.requetes] == ["/users/me"]
-    assert '<form method="post" action="/materiel">' in page.text
+    assert '<form method="post" action="/materiel" enctype="multipart/form-data">' in page.text
     assert CHAMP_CSRF.search(page.text).group(1) == client.cookies["gearshare_csrf"]
 
 

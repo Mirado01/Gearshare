@@ -4,7 +4,7 @@ périodes réservées (GET /items/{id}/reservations)."""
 import pytest
 from aides_formulaires import JETON, repondre, selon_chemin, set_cookies
 
-OBJET = {"id": 5, "owner_id": 7, "title": "<script>alert(1)</script>", "description": "Ligne 1\nLigne 2 & fin",
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "<script>alert(1)</script>", "description": "Ligne 1\nLigne 2 & fin",
          "created_at": "2026-12-17T10:00:00+00:00"}
 AUCUN_AVIS = {"count": 0, "average": None, "reviews": []}
 
@@ -18,13 +18,15 @@ def test_annonce_affiche_titre_et_description_echappes(client, backend_simule):
     _avec_session(client)
     backend_simule.repondre(selon_chemin({"/items/5": repondre(200, OBJET), "/items/5/reservations": repondre(200, []),
                                           "/items/5/suggestions": repondre(200, []),  # EVOL-005
-                                          "/items/5/reviews": repondre(200, AUCUN_AVIS)}))
+                                          "/items/5/reviews": repondre(200, AUCUN_AVIS),
+                                          "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"})}))  # EVOL-003 : pas le propriétaire
     # When la page de l'annonce est demandée
     page = client.get("/materiel/5")
     # Then GET /items/5 puis ses périodes, ses suggestions (EVOL-005) et ses avis (FEATURE-006), avec le jeton ; titre et description échappés (R2)
     assert [(r.url.path, r.headers["authorization"]) for r in backend_simule.requetes] == [
         ("/items/5", f"Bearer {JETON}"), ("/items/5/reservations", f"Bearer {JETON}"),
-        ("/items/5/suggestions", f"Bearer {JETON}"), ("/items/5/reviews", f"Bearer {JETON}")]
+        ("/items/5/suggestions", f"Bearer {JETON}"), ("/items/5/reviews", f"Bearer {JETON}"),
+        ("/users/me", f"Bearer {JETON}")]  # EVOL-003 : propriétaire ? (affichage du formulaire de photo)
     assert page.status_code == 200
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text and "<script>alert" not in page.text
     assert "Ligne 1\nLigne 2 &amp; fin" in page.text

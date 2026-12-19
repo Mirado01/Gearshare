@@ -58,3 +58,5 @@ class ItemRead(BaseModel):
     title: str
     description: str
     created_at: datetime
+    # EVOL-003 (AC-11) : présence d'une photo ; jamais ses octets (lus par GET /items/{id}/photo).
+    has_photo: bool

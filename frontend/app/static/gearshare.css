@@ -227,6 +227,13 @@ input, select, textarea { min-width: 0; }
    avant la liste des avis. */
 .annonce { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; grid-template-areas: "desc cote" "avis cote"; column-gap: 40px; align-items: start; }
 .annonce-description { grid-area: desc; }
+/* EVOL-003 : photo de l'annonce, image par défaut et aperçu */
+.cadre-photo { margin: 0 0 16px; border: 1px solid var(--ligne); border-radius: 8px; overflow: hidden; background: var(--fond); }
+.photo-annonce { display: block; width: 100%; max-height: 420px; object-fit: contain; }
+.apercu-photo { display: block; max-width: 100%; max-height: 200px; border-radius: 6px; }
+.apercu-photo[hidden] { display: none; }
+.panneau-photo { margin-bottom: 16px; }
+.message-photo { margin: 0 0 16px; }
 .annonce-cote { grid-area: cote; }
 .annonce-avis { grid-area: avis; }
 .liste-simple { list-style: none; padding: 0; margin: 0; }

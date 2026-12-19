@@ -114,6 +114,13 @@ class Refus(Enum):
     DEJA_VERIFIEE = "deja_verifiee"  # 409
     RENVOI_TROP_RAPIDE = "renvoi_trop_rapide"  # 429
     ENVOI_IMPOSSIBLE = "envoi_impossible"  # 503 de l'envoi du code (corps exact), pas de la base
+    # EVOL-003 : photo d'une annonce (corps exacts des 422 et du 404, ADR-009)
+    PAS_PROPRIETAIRE = "pas_proprietaire"  # 403 : seul le propriétaire modifie la photo
+    PHOTO_TROP_VOLUMINEUSE = "trop_volumineuse"  # 413
+    PHOTO_FORMAT_REFUSE = "format_refuse"  # 415 : type annoncé non accepté
+    PHOTO_ILLISIBLE = "illisible"  # 422, corps exact
+    PHOTO_DIMENSIONS = "dimensions"  # 422, corps exact
+    PHOTO_INTROUVABLE = "photo_introuvable"  # 404, corps exact, à la suppression
 
 
 class CompteNonVerifie(Exception):
@@ -289,6 +296,10 @@ class Materiel:
     id: int
     titre: str
     description: str
+    # EVOL-003 : propriétaire (affichage du formulaire de photo seulement : le backend décide) et
+    # présence d'une photo.
+    proprietaire_id: int
+    a_une_photo: bool
 
 
 def _entetes(jeton: str) -> dict:
@@ -335,9 +346,12 @@ def _materiel(corps: object) -> Materiel:
     if not isinstance(corps, dict):
         raise _inattendue("corps inattendu (statut 200)")
     ident, titre, description = corps.get("id"), corps.get("title"), corps.get("description")
+    proprietaire, photo = corps.get("owner_id"), corps.get("has_photo")
     if type(ident) is not int or not isinstance(titre, str) or not isinstance(description, str):
         raise _inattendue("corps inattendu (statut 200)")
-    return Materiel(id=ident, titre=titre, description=description)
+    if type(proprietaire) is not int or type(photo) is not bool:  # EVOL-003
+        raise _inattendue("corps inattendu (statut 200)")
+    return Materiel(id=ident, titre=titre, description=description, proprietaire_id=proprietaire, a_une_photo=photo)
 
 
 # --- FEATURE-003 : recherche d'annonces (étape 3) ---
@@ -664,3 +678,90 @@ def renvoyer_code(client: httpx2.Client, email: str) -> Refus | DonneesInvalides
     if reponse.status_code == 422:
         return _donnees_invalides(reponse)
     raise _inattendue(f"statut {reponse.status_code}")
+
+
+# --- EVOL-003 : photo d'une annonce (ADR-012) ---
+# Le client relaie les octets et le type annoncé par le navigateur, sans juger ni l'un ni l'autre
+# (AC-17) : le backend décide (413, 415, 422). Seuls trois types sont relayés au navigateur.
+
+TYPES_IMAGE = ("image/jpeg", "image/png", "image/webp")
+CORPS_PHOTO_ILLISIBLE = {"detail": "Image illisible ou format non accepté"}
+CORPS_PHOTO_DIMENSIONS = {"detail": "Dimensions de l'image non acceptées"}
+CORPS_PHOTO_INTROUVABLE = {"detail": "Photo introuvable"}
+_REFUS_PHOTO = {
+    401: Refus.SESSION_REFUSEE,
+    403: Refus.PAS_PROPRIETAIRE,
+    404: Refus.INTROUVABLE,
+    413: Refus.PHOTO_TROP_VOLUMINEUSE,
+    415: Refus.PHOTO_FORMAT_REFUSE,
+}
+
+
+def _identifiant_refuse(reponse: httpx2.Response) -> bool:
+    """422 de validation de l'identifiant du chemin (au-delà de BIGINT) : seul 422 qui vaut « introuvable »
+    pour la photo (revue du code, m3). Tout autre 422 est hors contrat."""
+    erreurs = _donnees_invalides(reponse).erreurs
+    return bool(erreurs) and all(e.champ == "item_id" for e in erreurs)
+
+
+@dataclass(frozen=True)
+class Photo:
+    contenu: bytes
+    media_type: str
+
+
+def envoyer_photo(client: httpx2.Client, jeton: str, item_id: int, contenu: bytes, type_annonce: str) -> Refus | None:
+    """PUT /items/{id}/photo, corps brut. None si la photo est enregistrée (204) ; sinon le refus prévu.
+    Délai allongé : le backend décode et ré-encode l'image."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    entetes = {**_entetes(jeton), "Content-Type": type_annonce or "application/octet-stream"}
+    reponse = _envoyer(
+        client, "PUT", f"/items/{item_id}/photo", content=contenu, headers=entetes, timeout=DELAI_ENVOI_SECONDES
+    )
+    if reponse.status_code == 204:
+        return None
+    if reponse.status_code in _REFUS_PHOTO:
+        return _REFUS_PHOTO[reponse.status_code]
+    if reponse.status_code == 422:
+        if _corps_egal(reponse, CORPS_PHOTO_ILLISIBLE):
+            return Refus.PHOTO_ILLISIBLE
+        if _corps_egal(reponse, CORPS_PHOTO_DIMENSIONS):
+            return Refus.PHOTO_DIMENSIONS
+        if _identifiant_refuse(reponse):
+            return Refus.INTROUVABLE
+    raise _inattendue(f"statut {reponse.status_code}")
+
+
+def supprimer_photo(client: httpx2.Client, jeton: str, item_id: int) -> Refus | None:
+    """DELETE /items/{id}/photo. None (204) ; PHOTO_INTROUVABLE si l'annonce n'a pas de photo."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "DELETE", f"/items/{item_id}/photo", headers=_entetes(jeton))
+    if reponse.status_code == 204:
+        return None
+    if reponse.status_code == 404 and _corps_egal(reponse, CORPS_PHOTO_INTROUVABLE):
+        return Refus.PHOTO_INTROUVABLE
+    if reponse.status_code in (401, 403, 404):
+        return _REFUS_PHOTO[reponse.status_code]
+    if reponse.status_code == 422 and _identifiant_refuse(reponse):
+        return Refus.INTROUVABLE
+    raise _inattendue(f"statut {reponse.status_code}")
+
+
+def lire_photo(client: httpx2.Client, jeton: str, item_id: int) -> Photo | Refus:
+    """GET /items/{id}/photo. La photo (200, type parmi TYPES_IMAGE) ; sinon SESSION_REFUSEE ou INTROUVABLE.
+    Tout autre type reçu est hors contrat : jamais relayé au navigateur."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(client, "GET", f"/items/{item_id}/photo", headers=_entetes(jeton))
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code == 404 or (reponse.status_code == 422 and _identifiant_refuse(reponse)):
+        return Refus.INTROUVABLE
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    media_type = reponse.headers.get("content-type", "").split(";")[0].strip().lower()
+    if media_type not in TYPES_IMAGE:
+        raise _inattendue("type d'image inattendu (statut 200)")
+    return Photo(contenu=reponse.content, media_type=media_type)

@@ -14,8 +14,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.api_client import BackendIndisponible, CompteNonVerifie, ReponseInattendue, get_api_client, verifier_api
+from app.limite_corps import LimiteCorps
 
 app = FastAPI(title="GearShare — site web")
+# EVOL-003 (revue du plan, I3) : aucune requête de plus de 2 Mo + 64 Kio n'est analysée.
+app.add_middleware(LimiteCorps)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 # Feuille de style de l'identité visuelle (feature/identite-visuelle) : fichiers statiques du frontend
 # seul, sans session ni appel à l'API. StaticFiles vient de Starlette : aucune dépendance ajoutée.

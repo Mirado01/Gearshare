@@ -2562,3 +2562,117 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Suites finales** (après les corrections) : backend `587 passed`, frontend `465 passed`. Aucune réapparition de l'échec intermittent `iat` cette fois-ci (non corrigé, hors périmètre).
 - **Documentation :** ADR-011 ; `architecture.md`, `backend-donnees.md`, `runbook.md`, `user-flows/reserver-du-materiel.md`, `doc/README.md` ; avancement du plan, état de la fiche.
 - **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push, ni merge. EVOL-003 n'est pas commencée.
+
+## 2026-12-19 — EVOL-003 : photos des annonces (séquence complète)
+
+- **Demande de l'équipe** (prompt recopié dans `doc/agent/prompts/2026-12-19-evol-003.md`) : séquence complète sur une branche créée depuis `main` (`e5a4497`) : fiche et plan, une revue ciblée du plan, tests d'abord et implémentation, une revue ciblée du code final, corrections, documentation, tests complets et vérification de bout en bout isolée. Décisions de l'équipe :
+  - une photo facultative par annonce, en JPEG, PNG ou WebP, de 2 Mo au plus ;
+  - contrôle réel du contenu, stockage en BYTEA, Pillow (ré-encodage, EXIF/GPS retirés, dimensions contrôlées) ;
+  - `PUT` et `DELETE /items/{id}/photo`, propriétaire seul ;
+  - publication JSON inchangée : un échec de la photo laisse l'annonce publiée ;
+  - images servies par le frontend via le backend authentifié ;
+  - image par défaut.
+
+  Ni push ni merge, `gearshare_pgdata` jamais touché, EVOL-004 non commencée.
+- **Branche** `feature/evol-003-photos-annonces`.
+- **Décisions de l'agent** (fiche § 7, plan, ADR-012 proposé) :
+  - table dédiée `item_photos` ;
+  - corps brut pour le `PUT`, donc pas de `python-multipart` dans le backend ;
+  - `DELETE` sans photo → 404 ;
+  - propriétaire reconnu par `GET /users/me`, pour l'affichage seulement ;
+  - type stocké = type réel du contenu ;
+  - réduction à 1 600 px ;
+  - borne de réception du frontend à 2 Mo + 64 Kio.
+- **Revue du plan** (`doc/reviews/PLAN-EVOL-003-review.md`) : 0 critique, I1 à I5 et m1 à m5, tous intégrés au plan et à la fiche.
+- **Erreur dans la revue du plan, détectée par un prototype de l'agent :** la proposition littérale de I2 (`formats=[…, "MPO", …]`) lève `KeyError: 'MPO'` dans Pillow 13. Nous utilisons `formats=["JPEG", "PNG", "WEBP"]`, et un MPO est accepté par `im.format`. Le même prototype a confirmé que l'EXIF (GPS compris) reste dans `info` après `exif_transpose`, d'où l'image neuve construite à partir des pixels.
+- **Implémentation** (commits `49ca8a5`, `895d2eb`, `00b8b33`, `17c6900`, `9d32102`) : tests écrits d'abord et vus au rouge à chaque étape.
+  - **Nouvelle dépendance :** `pillow==13.0.0` (backend seulement), justifiée dans le commit de l'étape 2.
+  - **Mutation, étape 2 :** sans l'image neuve, les 35 tests restaient d'abord verts. Nous avons ajouté `test_profil_icc_non_recopie`, qui détecte la mutation : en PNG, Pillow recopie par défaut le profil ICC.
+- **Tests existants modifiés** (conséquences directes de la nouvelle fonctionnalité, aucun désactivé) :
+  - backend : `test_api_items.py::test_publier_renvoie_201_et_l_objet` et `test_api_recherche.py::test_recherche_par_mot_cle`, pour la nouvelle clé `has_photo` ;
+  - frontend :
+    - `has_photo` ajouté aux objets simulés de 9 fichiers ;
+    - `/users/me` ajouté aux réponses simulées de la page de l'annonce (5 fichiers) et à la séquence attendue de `test_annonce.py` ;
+    - `enctype` dans `test_publier.py` ;
+    - version de la feuille de style (`?v=2`) dans `test_identite_visuelle.py` ;
+    - égalités `Materiel(...)` complétées dans 2 fichiers.
+- **Erreur de l'agent pendant l'étape 5 :** une première relance de la suite frontend, sans `--build`, montrait les mêmes échecs avec l'ancienne image. Relancée avec `--build` : `542 passed`.
+- **Isolation :** toutes les suites et la vérification réelle ont tourné dans le projet Compose `gearshare-evol003` (volume `gearshare-evol003_pgdata`).
+- **Vérification de bout en bout** (pile isolée, ports 18000, 18080 et 18025 ; script de l'agent ; lancée avant la revue du code, puis relancée après les corrections avec le même résultat) :
+  - **publication par le site** d'une JPEG de 3200×1000 avec EXIF GPS et orientation 6 : 303 `?photo=ajoutee` ; en base : `image/jpeg`, 500×1600, 13 429 octets ;
+  - **image servie par le frontend :** 200 `image/jpeg`, `private, no-cache`, `nosniff`. Aucun EXIF (pas même le marqueur `Exif` dans les octets) ; `info` ne contient que les champs JFIF ;
+  - **autre étudiant :** voit l'image (200) mais pas les formulaires ; sa suppression est refusée (303 `?photo=pas_proprietaire`, photo toujours en base) ;
+  - **fichier texte renommé `.jpg`** publié avec l'annonce : 303 `?photo=illisible`, message affiché, annonce publiée sans photo, image par défaut ;
+  - **suppression par le propriétaire :** 303 `?photo=supprimee`, image par défaut, relais 404 ;
+  - **envoi de 5 Mo au frontend :** 413 ;
+  - **journaux :** 0 adresse e-mail.
+- **Revue du code** (`doc/reviews/PR-EVOL-003-review.md`, recopiée telle quelle) : 0 critique, 3 importants, 8 mineurs.
+  - I1, I2, I3, m3, m4, m5 et m7 corrigés ; m1 et m2 couverts par des tests ajoutés (verts sans changement) ; m6 et m8 non corrigés (justifiés).
+  - **Les deux plus sérieux :**
+    - I1 : une connexion à la base restait prise pendant toute la réception du corps. Un test ASGI a relevé `[1, 1, 1]`, puis `[0, 0, 0]` après la correction (`JetonValide` sans base, compte lu après le corps, attente du décodage bornée, 503).
+    - m4 : un PNG 16 bits gris moyen devenait blanc ; c'est un défaut réel, confirmé avant correction.
+  - **Erreur de conception de l'agent, révélée par la revue :** l'ordre « compte avant corps », choisi pour obtenir 401 avant 415 (revue du plan, m1), créait I1.
+- **Suites finales** (après les corrections) : backend `684 passed`, frontend `550 passed`. L'échec intermittent `iat` connu n'est pas réapparu.
+- **Documentation :**
+  - ADR-012 ;
+  - `architecture.md`, `backend-donnees.md`, `user-flows/publier-du-materiel.md`, `runbook.md`, `doc/README.md` ;
+  - avancement du plan, avec les écarts : MPO, redirection `?photo=ajoutee`, ordre des contrôles ;
+  - état de la fiche.
+- **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push ni merge. EVOL-004 n'est pas commencée.
+
+## 2026-12-19 — EVOL-003 : vérification ciblée de la mémoire (après validation de l'équipe)
+
+- **Demande de l'équipe :** fiche § 7, ADR-012 et compromis validés, sous réserve d'une clarification sur la mémoire. Quatre points à vérifier :
+  - comment s'applique la limite de 10 s ;
+  - s'il existe une limite globale aux traitements simultanés ;
+  - si le contrôle des dimensions est assez précoce ;
+  - quelle mémoire maximale réaliste attendre.
+
+  Pas de nouvelle revue complète, pas de changement du code sans nécessité, ni push ni merge.
+- **Lecture du code :**
+  - les 10 s sont le délai d'`acquire` du sémaphore : elles bornent l'attente, pas le décodage. Celui-ci n'est pas interruptible, et aucun décodage ne commence après un 503 ;
+  - `BoundedSemaphore(2)`, au niveau du module `app/images.py`, est appliqué dans `normaliser`. Il est global au backend, qui tourne avec un seul processus uvicorn (`CMD` du Dockerfile, sans `--workers`) ;
+  - le contrôle de la taille (2 Mo) précède Pillow, et les dimensions de l'en-tête (10 000 px de côté, 40 Mpx) sont contrôlées avant tout décodage des pixels.
+- **Mesure réelle** (script de l'agent, conteneur jetable de l'image du backend, un processus neuf par cas, `ru_maxrss`, images de 6324 × 6324 de moins de 2 Mo) :
+
+  ```
+  png_rgba_orient  168865 o -> 1600x1600 image/png  pic +355 Mo
+  png_rgb          132397 o -> 1600x1600 image/png  pic +202 Mo
+  png_16bits       89647 o -> 1600x1600 image/png  pic +383 Mo
+  png_palette      15138 o -> 1600x1600 image/png  pic +393 Mo
+  webp_rgba        1592 o -> 1600x1600 image/webp pic +664 Mo
+  jpeg_orient      627927 o -> 1600x1600 image/jpeg pic +79 Mo
+  ```
+
+- **Erreur de l'agent, révélée par la mesure :** l'ADR-012 annonçait 320 Mo au plus par décodage, environ 640 Mo pour deux. Le pire cas mesuré est 664 Mo pour un seul WebP, soit environ 1,3 Go pour deux. L'ADR est corrigé, avec les mesures. Le code n'est pas modifié.
+- **Erreur d'exploitation de l'agent :** le `docker compose run` de la mesure a recréé le volume `gearshare-evol003_pgdata`, que `down` sans `-v` n'a pas supprimé. Nous l'avons supprimé par `docker volume rm` ; `gearshare_pgdata` n'a pas été touché.
+- **Correction possible, non appliquée :** abaisser la limite de pixels pour le PNG et le WebP seulement. Elle est soumise à la décision de l'équipe, car elle modifie AC-6, déjà validé.
+
+## 2026-12-19 — EVOL-003 : limite de pixels abaissée pour le PNG et le WebP (décision de l'équipe)
+
+- **Décision de l'équipe**, après la mesure de la mémoire : 16 mégapixels au plus pour le PNG et le WebP, 40 mégapixels conservés pour le JPEG. La modification doit rester minimale, avec des tests ciblés ; AC-6 et les documents concernés sont mis à jour ; ni push ni merge.
+- **Tests d'abord** :
+  - `test_limite_de_pixels_exacte_acceptee` : PNG et WebP de 4000 × 4000, JPEG de 8000 × 5000 ;
+  - `test_limite_de_pixels_depassee_refusee_avant_decodage` : une colonne de plus, sur des images réelles, avec `_reencoder` remplacé par une fonction qui fait échouer le test si les pixels sont décodés ;
+  - `test_jpeg_au_dela_de_la_limite_png_accepte` (4001 × 4000) ;
+  - côté API, `test_png_de_plus_de_16_mpx_refuse_422`.
+
+  Au rouge : 3 échecs (PNG, WebP et API au-delà de 16 Mpx), les cas JPEG déjà verts. Après la correction : `77 passed` sur les deux fichiers.
+- **Code :** `PIXELS_MAX` devient un dictionnaire par type dans `app/images.py`. Le contrôle reste dans `_en_tete`, sur les dimensions de l'en-tête, avant l'attente du sémaphore et tout décodage des pixels. Aucun autre fichier de code n'est modifié.
+- **Nouvelle mesure** (même script, conteneur jetable, un processus neuf par cas) :
+
+  ```
+  png_rgba_orient  70821 o -> 1600x1600 image/png  pic +158 Mo
+  png_rgb          56253 o -> 1600x1600 image/png  pic +97 Mo
+  png_16bits       39761 o -> 1600x1600 image/png  pic +154 Mo
+  png_palette      9114 o -> 1600x1600 image/png  pic +173 Mo
+  webp_rgba        680 o -> 1600x1600 image/webp pic +284 Mo
+  jpeg_orient      626663 o -> 1000x1600 image/jpeg pic +79 Mo
+  ```
+
+  Pire cas pour deux décodages : environ 570 Mo, contre 1,3 Go avant.
+- **Documentation :**
+  - AC-6 révisé (marqué « décision de l'équipe »), traitement et R4 de la fiche ;
+  - ADR-012 (contrôle et mesures) ;
+  - tableau des refus du parcours « publier du matériel ».
+- **Suites complètes :** backend `692 passed`, frontend `550 passed`. Le projet isolé `gearshare-evol003` a été démonté par `down -v` ; `gearshare_pgdata` n'a pas été touché.

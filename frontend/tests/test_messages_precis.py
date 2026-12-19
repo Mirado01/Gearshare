@@ -119,7 +119,7 @@ def test_inscription_409_adresse_deja_inscrite(client, backend_simule):
 
 # --- Page de l'annonce : réservation ---
 
-OBJET = {"id": 5, "owner_id": 7, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Perceuse", "description": "Deux batteries.", "created_at": "2026-12-17T10:00:00+00:00"}
 
 
 def _reserver(client, backend_simule, statut, corps):
@@ -131,6 +131,7 @@ def _reserver(client, backend_simule, statut, corps):
         "/items/5/reservations": repondre(200, []),
         "/items/5/suggestions": repondre(200, []),  # EVOL-005
         "/items/5/reviews": repondre(200, {"count": 0, "average": None, "reviews": []}),
+        "/users/me": repondre(200, {"id": 8, "email": "e@exemple.org"}),  # EVOL-003 : pas le propriétaire
         "/reservations": repondre(statut, corps),
     }))
     csrf = jeton_csrf(client, "/materiel/5")

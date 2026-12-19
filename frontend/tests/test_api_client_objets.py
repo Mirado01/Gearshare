@@ -13,7 +13,7 @@ from app.api_client import BackendIndisponible, Materiel, Refus, ReponseInattend
 from app.config import get_settings
 
 JETON = "jeton.temoin.signe"
-OBJET = {"id": 5, "owner_id": 7, "title": "Tente", "description": "Deux places.", "created_at": "2026-12-17T10:00:00+00:00"}
+OBJET = {"id": 5, "owner_id": 7, "has_photo": False, "title": "Tente", "description": "Deux places.", "created_at": "2026-12-17T10:00:00+00:00"}
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def test_lire_materiel_envoie_le_jeton(api, backend_simule):
     [requete] = backend_simule.requetes
     assert (requete.method, requete.url.path) == ("GET", "/items/5")
     assert requete.headers["authorization"] == f"Bearer {JETON}"
-    assert resultat == Materiel(id=5, titre="Tente", description="Deux places.")
+    assert resultat == Materiel(id=5, titre="Tente", description="Deux places.", proprietaire_id=7, a_une_photo=False)
 
 
 @pytest.mark.parametrize(
