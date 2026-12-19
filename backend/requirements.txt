@@ -17,3 +17,6 @@ PyJWT==2.15.1
 # plan T6 ; voie officielle de pydantic). Résolue le 2026-12-17 sous Python 3.12.14 ; dépendances
 # transitives (dnspython 2.9.2, idna 3.22) non épinglées, comme l'existant.
 email-validator==2.4.0
+# Décodage, contrôle et ré-encodage des photos d'annonces (EVOL-003, ADR-012 ; décision de l'équipe du
+# 2026-12-18). Dernière version publiée, constatée par « pip index versions pillow » le 2026-12-19.
+pillow==13.0.0

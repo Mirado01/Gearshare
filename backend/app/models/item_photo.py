@@ -16,12 +16,11 @@ from datetime import datetime
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, Text, exists, select
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
+from app.images import COTE_MAX_STOCKE, TAILLE_MAX_OCTETS
 from app.models import Base
 from app.models.item import Item
 
 TYPES_ACCEPTES = ("image/jpeg", "image/png", "image/webp")
-TAILLE_MAX_OCTETS = 2 * 1024 * 1024
-COTE_MAX_STOCKE = 1600
 
 
 class ItemPhoto(Base):
