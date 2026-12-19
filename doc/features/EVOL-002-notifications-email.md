@@ -1,6 +1,7 @@
 # EVOL-002 — Notifications par e-mail à la confirmation d'une réservation
 
 - **Statut :** rédigée par l'agent le 2026-12-19 et implémentée **sans arrêt intermédiaire**, sur autorisation de l'équipe du 2026-12-19 (prompt : `doc/agent/prompts/2026-12-19-evol-002.md`). Les règles marquées *(équipe)* ont été décidées par l'équipe (plan des évolutions du 2026-12-18, arbitrage A4 et exigence sur l'outbox ; prompt du 2026-12-19). Les règles marquées *(agent)* sont des décisions de détail prises par l'agent par délégation : réversibles, **à relire lors de la validation finale**.
+- **État (2026-12-19) :** implémentée sur la branche, suites vertes, vérification de bout en bout faite ; revue du code recopiée dans [PR-EVOL-002-review](../reviews/PR-EVOL-002-review.md). **Non validée par l'équipe** : relecture humaine et fusion à faire.
 - **Nature :** évolution **facultative** au regard du cahier des charges (§ 2, § 8), retenue par l'équipe. Elle complète FEATURE-004 (réserver) sans en changer le contrat HTTP.
 - **Branche :** `feature/evol-002-notifications-email`, créée depuis `main` `2aab732` (EVOL-001 fusionnée).
 - **Décisions qui s'appliquent :** [ADR-010](../adr/ADR-010-verification-email.md) (SMTP, Mailpit) ; FEATURE-004 (confirmation immédiate, pas d'annulation) ; FEATURE-005 D3 (chaque partie voit déjà l'adresse de l'autre dans son historique). Nouvelle décision : [ADR-011](../adr/ADR-011-outbox-notifications.md).

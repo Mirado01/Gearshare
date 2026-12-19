@@ -100,6 +100,21 @@ Décision : [ADR-010](../adr/ADR-010-verification-email.md) ; fiche : [EVOL-001]
 
 Tests : la vraie connexion SMTP est interdite par `conftest.py` (`SMTPInterdit`) ; la fixture `courriels` capture les envois, sauf dans `test_courriel.py` (faux serveur SMTP local).
 
+## Notifications par e-mail (EVOL-002)
+
+Décision : [ADR-011](../adr/ADR-011-outbox-notifications.md) ; fiche : [EVOL-002](../features/EVOL-002-notifications-email.md).
+
+| Couche | Fichier | Contenu |
+|---|---|---|
+| Model | `app/models/email_outbox.py` | table `email_outbox` : `id`, `kind` (`confirmation_emprunteur`, `confirmation_proprietaire`), `reservation_id` (FK), `status` (`en_attente`, `envoye`, `abandonne`), `attempts` (0 à 5), `next_attempt_at`, `lease_until` (bail), `sent_at`, `created_at`. CHECK `ck_email_outbox_type_connu`, `_statut_connu`, `_essais_bornes`, `_date_si_envoye`, `_bail_si_en_attente` ; UNIQUE `uq_email_outbox_reservation_id` (`reservation_id`, `kind`) ; index partiel `ix_email_outbox_dues` (lignes en attente) |
+| Repository | `app/repositories/outbox.py` | `ajouter` ; `prendre` (`FOR UPDATE OF email_outbox SKIP LOCKED`, sans jointure, puis `attempts + 1` et bail) ; `abandonner_baux_epuises` ; `marquer_envoye`, `replanifier`, `abandonner`, gardés par `id + attempts + status` ; `contexte` (une requête, sans verrou) |
+| Service | `app/services/notifications.py`, `app/services/reservations.py` | `prevoir_confirmation`, appelé par `reserver` dans la transaction de la réservation ; `prendre` (bail de 60 s), `rediger` (texte construit à l'envoi), `enregistrer_succes`, `enregistrer_echec` (1, 5, 15, 60 min ; abandon au 5e échec, `WARNING` avec l'identifiant seul) |
+| Infrastructure | `app/reprise_outbox.py`, `app/main.py`, `app/courriel.py` | `traiter_dus` : pour chaque ligne, transactions courtes par `session_scope` (prendre → rédiger → envoi SMTP hors transaction → enregistrer) ; toute exception de rédaction ou d'envoi compte comme un échec. `TacheDeReprise` : fil démon démarré par le `lifespan` (passage au démarrage puis toutes les `OUTBOX_POLL_SECONDS`), arrêt borné à 15 s. `courriel.envoyer_message` partage la connexion SMTP d'`envoyer_code` |
+| Configuration | `app/config.py`, `app/check_config.py` | `ReglagesOutbox` : `OUTBOX_ENABLED` (vrai), `OUTBOX_POLL_SECONDS` (10, de 1 à 3600) ; seule classe lue par le `lifespan`, `Settings` en hérite |
+| Migration | `alembic/versions/0007_email_outbox.py` | crée la table ; retour arrière : la supprime (notifications en attente perdues, réservations intactes) |
+
+Tests : `OUTBOX_ENABLED=false` dans la suite ; la fixture `messages` capture `courriel.envoyer_message`. La concurrence (bail, garde, `SKIP LOCKED`, absence de blocage avec une réservation en cours) est testée avec deux sessions réelles et `lock_timeout`.
+
 ## Objets à prêter (FEATURE-002)
 
 Parcours et statuts : [user-flows/publier-du-materiel.md](../user-flows/publier-du-materiel.md).
@@ -165,6 +180,7 @@ Parcours : [user-flows/laisser-un-avis.md](../user-flows/laisser-un-avis.md). Mi
 - **`0002_users`** (FEATURE-001, écrite à la main) : crée `users` puis l'index `uq_users_email_lower`. **Son `downgrade()` supprime la table et tous les comptes** : il est destructif. Il n'est exécuté que sur la base de test, par `test_migration_0002_aller_retour`. `test_modele_et_migration_concordent` vérifie que le modèle et les migrations décrivent le même schéma.
 - **`0003_items`** (FEATURE-002, écrite à la main) : crée `items`, sa clé étrangère, ses trois CHECK et l'index `ix_items_owner_id`. Elle ne modifie pas `users`. **Son `downgrade()` supprime la table et toutes les annonces** : il n'est exécuté que sur la base de test (`test_migration_0003_aller_retour`) et sur le clone de vérification. `compare_metadata` ne compare pas les CHECK : leurs noms sont vérifiés par `test_noms_des_contraintes_check`.
 - **`0004_reservations`** (FEATURE-004, écrite à la main) : `CREATE EXTENSION IF NOT EXISTS btree_gist`, puis la table `reservations`, ses contraintes et l'index `ix_reservations_borrower_id`. **Son `downgrade()` supprime la table et toutes les réservations** ; il laisse l'extension. Exécuté seulement sur la base de test (`test_migration_0004_aller_retour`) et sur un clone. La définition réelle de la contrainte d'exclusion est vérifiée par `test_definition_de_la_contrainte_d_exclusion`.
+- **`0007_email_outbox`** (EVOL-002, écrite à la main) : crée `email_outbox`. Son `downgrade()` supprime la table (notifications en attente perdues, jamais les réservations) ; exécuté seulement sur la base de test (`test_migration_0007_aller_retour`) et sur la pile isolée.
 - Les migrations sont appliquées **uniquement au démarrage du serveur** (ADR-004, D7). La procédure de création est dans le runbook.
 
 ## Tests et base de test

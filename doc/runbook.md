@@ -296,6 +296,22 @@ curl -s -w ' %{http_code}\n' -H 'content-type: application/json' \
 - **Comptes créés avant EVOL-001 :** la migration 0006 les a marqués vérifiés. Le retour arrière (`alembic downgrade 0005`) perd l'état de vérification ; après une nouvelle migration montante, **tous** les comptes sont vérifiés.
 - **Tests :** aucun e-mail réel n'est envoyé par la suite du backend. `conftest.py` fait échouer tout test qui ouvrirait une vraie connexion SMTP.
 
+## Notifications par e-mail (EVOL-002)
+
+Décision : [ADR-011](adr/ADR-011-outbox-notifications.md). Une réservation confirmée envoie un e-mail à l'emprunteur et un au propriétaire.
+
+- **Voir les e-mails en développement :** dans Mailpit (<http://127.0.0.1:8025>), au plus `OUTBOX_POLL_SECONDS` (10 s) après la réservation.
+- **État des envois :**
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, kind, status, attempts, next_attempt_at, sent_at FROM email_outbox ORDER BY id DESC LIMIT 10"'
+docker compose logs backend | grep notification     # échecs et abandons (identifiant seul)
+```
+
+- **SMTP en panne :** la réservation reste confirmée ; la ligne reste `en_attente` et est réessayée après 1, 5, 15 puis 60 minutes ; au 5e échec elle passe à `abandonne` (journal `WARNING`). Pour renvoyer une ligne abandonnée, à la main : `UPDATE email_outbox SET status = 'en_attente', attempts = 0, next_attempt_at = now() WHERE id = …`.
+- **Doublon possible** (« au moins une fois ») : si le backend s'arrête juste après l'envoi SMTP, l'e-mail repart à l'expiration du bail (60 s). Avec plusieurs instances, l'exclusivité suppose des horloges synchronisées.
+- **Configuration (`.env`, facultative) :** `OUTBOX_ENABLED` (`true`), `OUTBOX_POLL_SECONDS` (10, de 1 à 3600), vérifiées par `check_config`. La suite de tests désactive la tâche.
+
 ## Matériel : publier, consulter, rechercher, réserver, historique et avis (FEATURE-002 à FEATURE-006)
 
 Parcours, erreurs et matrice d'autorisation : [user-flows/publier-du-materiel.md](user-flows/publier-du-materiel.md).

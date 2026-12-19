@@ -6,9 +6,24 @@
 - **Dépendances :** aucune (bibliothèque standard : `threading`, `smtplib`, `email`). Aucune image ni aucun service Compose ajouté.
 - **Cours :** séance 3, p. 8 (unité de travail) ; séance 4, p. 9 (couches, configuration) ; séance 6, § 7.6, p. 12 (découpage du bas vers le haut).
 
-## Avancement
+## Avancement (2026-12-19)
 
-(rempli au fil des étapes)
+Toutes les suites sont lancées dans le projet Compose isolé `gearshare-evol002` (base de test dans son propre volume), jamais sur `gearshare_pgdata`.
+
+| Étape | Commit | Vérification |
+|---|---|---|
+| Fiche, plan, revue du plan | `8a3ea3d` | 7 remarques intégrées |
+| 1. Migration 0007 et modèle | `4c360cb` | tests vus au rouge (15 échecs), puis `25 passed` |
+| 2. Configuration et envoi générique | `fc3c737` | tests vus au rouge (11 échecs), puis `60 passed` |
+| 3. Repository, service, réservation | `4e34663` | rouge (module absent), puis `16 passed` ; mutation : sans `skip_locked`, `test_ligne_verrouillee_sautee` échoue ; fichiers voisins `94 passed` |
+| 4. Reprise et tâche périodique | `2aa4aa3` | rouge (module absent), puis `44 passed` ; suite complète : 1 échec d'un test existant (voir écarts), corrigé, puis `586 passed` |
+| 5. Compose, ADR-011, vérification de bout en bout | `bd84dc2` | `docker compose config --quiet` ; E2E réel (journal) ; backend `586 passed`, frontend `465 passed` |
+| Corrections de la revue du code | voir le journal | backend `587 passed`, frontend `465 passed` |
+
+Écarts au plan :
+- **Configuration au démarrage :** le `lifespan` lisait d'abord `get_settings()`. Le test existant `test_db.py::test_creation_du_client_de_test_sans_configuration` (configuration paresseuse, EA-2) a échoué. Correction : classe `ReglagesOutbox` (deux variables), seule lue par le `lifespan` ; `Settings` en hérite. Le test existant n'a pas été modifié.
+- Les tests HTTP d'AC-1 et AC-2 (`test_api_reservations.py`) ont été écrits après le code de l'étape 3 : ils n'ont pas été vus au rouge.
+- `docker-compose.yml` : `stop_grace_period: 20s` (revue du code, m2), non prévu au plan.
 
 ## Choix techniques secondaires (agent)
 

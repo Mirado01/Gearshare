@@ -12,6 +12,8 @@ Décisions de l'équipe : créneaux **à la journée**, jours de début et de fi
 4. **Vérification de disponibilité** : l'API vérifie que l'objet existe, qu'il n'est pas le sien, que le début n'est pas passé (date de Paris), puis enregistre ; la base refuse tout jour commun avec une autre réservation de cet objet.
 5. **Confirmation** : 303 vers `/materiel/{id}?reservation=confirmee`, qui affiche « Votre réservation est confirmée. » et la nouvelle période dans la liste.
 
+6. **Notifications (EVOL-002)** : la réservation prévoit, dans la même transaction, un e-mail à l'emprunteur (objet, dates incluses, adresse du propriétaire) et un au propriétaire (objet, dates, adresse de l'emprunteur). Le backend les envoie dans les 10 s environ ; un échec d'envoi ne change rien à la réservation (nouvel essai après 1, 5, 15, 60 min). Aucune notification pour une demande refusée. Décision : [ADR-011](../adr/ADR-011-outbox-notifications.md).
+
 ## Erreurs et refus
 
 | Situation | API | Page de l'annonce |
@@ -48,4 +50,5 @@ Contrainte d'exclusion `excl_reservations_creneau` : `EXCLUDE USING gist (item_i
 - Le formulaire est affiché aussi au propriétaire, qui reçoit alors le refus 403 : le frontend ne connaît pas l'identité du propriétaire et n'en décide pas.
 - Les suggestions (EVOL-005) peuvent être périmées entre leur lecture et l'envoi du formulaire : le 409 tranche. Le texte « 60 prochains jours » recopie la fenêtre du backend.
 - La recherche (FEATURE-003) n'est pas filtrée par créneau : la disponibilité se voit sur l'annonce et se vérifie à la réservation.
+- Notifications (EVOL-002) : livrées « au moins une fois » (doublon possible après une panne au mauvais moment) ; aucune notification pour les réservations antérieures à la migration 0007 ; la page de confirmation n'annonce pas l'e-mail.
 - L'API tolère aussi un horodatage Unix ou `AAAA-MM-JJT00:00:00` comme date (pydantic) ; le formulaire envoie toujours `AAAA-MM-JJ`.
