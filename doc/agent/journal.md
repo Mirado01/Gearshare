@@ -2619,3 +2619,31 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - avancement du plan, avec les écarts : MPO, redirection `?photo=ajoutee`, ordre des contrôles ;
   - état de la fiche.
 - **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push ni merge. EVOL-004 n'est pas commencée.
+
+## 2026-12-19 — EVOL-003 : vérification ciblée de la mémoire (après validation de l'équipe)
+
+- **Demande de l'équipe :** fiche § 7, ADR-012 et compromis validés, sous réserve d'une clarification sur la mémoire. Quatre points à vérifier :
+  - comment s'applique la limite de 10 s ;
+  - s'il existe une limite globale aux traitements simultanés ;
+  - si le contrôle des dimensions est assez précoce ;
+  - quelle mémoire maximale réaliste attendre.
+
+  Pas de nouvelle revue complète, pas de changement du code sans nécessité, ni push ni merge.
+- **Lecture du code :**
+  - les 10 s sont le délai d'`acquire` du sémaphore : elles bornent l'attente, pas le décodage. Celui-ci n'est pas interruptible, et aucun décodage ne commence après un 503 ;
+  - `BoundedSemaphore(2)`, au niveau du module `app/images.py`, est appliqué dans `normaliser`. Il est global au backend, qui tourne avec un seul processus uvicorn (`CMD` du Dockerfile, sans `--workers`) ;
+  - le contrôle de la taille (2 Mo) précède Pillow, et les dimensions de l'en-tête (10 000 px de côté, 40 Mpx) sont contrôlées avant tout décodage des pixels.
+- **Mesure réelle** (script de l'agent, conteneur jetable de l'image du backend, un processus neuf par cas, `ru_maxrss`, images de 6324 × 6324 de moins de 2 Mo) :
+
+  ```
+  png_rgba_orient  168865 o -> 1600x1600 image/png  pic +355 Mo
+  png_rgb          132397 o -> 1600x1600 image/png  pic +202 Mo
+  png_16bits       89647 o -> 1600x1600 image/png  pic +383 Mo
+  png_palette      15138 o -> 1600x1600 image/png  pic +393 Mo
+  webp_rgba        1592 o -> 1600x1600 image/webp pic +664 Mo
+  jpeg_orient      627927 o -> 1600x1600 image/jpeg pic +79 Mo
+  ```
+
+- **Erreur de l'agent, révélée par la mesure :** l'ADR-012 annonçait 320 Mo au plus par décodage, environ 640 Mo pour deux. Le pire cas mesuré est 664 Mo pour un seul WebP, soit environ 1,3 Go pour deux. L'ADR est corrigé, avec les mesures. Le code n'est pas modifié.
+- **Erreur d'exploitation de l'agent :** le `docker compose run` de la mesure a recréé le volume `gearshare-evol003_pgdata`, que `down` sans `-v` n'a pas supprimé. Nous l'avons supprimé par `docker volume rm` ; `gearshare_pgdata` n'a pas été touché.
+- **Correction possible, non appliquée :** abaisser la limite de pixels pour le PNG et le WebP seulement. Elle est soumise à la décision de l'équipe, car elle modifie AC-6, déjà validé.

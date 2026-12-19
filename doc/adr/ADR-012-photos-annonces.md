@@ -83,7 +83,17 @@ Alternatives écartées : se fier au `Content-Type` ou à l'extension (contourna
 
 - **Nouvelle dépendance :** `pillow==13.0.0` dans le backend. Le frontend n'en a pas : il ne décode jamais une image.
 - **Mémoire :**
-  - le backend garde jusqu'à 2 Mo par envoi en mémoire, plus le décodage : 40 Mpx au plus, soit 160 Mo en RGBA, et jusqu'à 320 Mo avec la copie d'une conversion ; deux décodages à la fois, donc environ 640 Mo au pire. Le Compose ne fixe pas de limite mémoire (revue du code, I2) ;
+  - le backend garde jusqu'à 2 Mo par envoi en mémoire pendant la réception (environ 4 Mo un court instant, le temps de la copie en `bytes`). Le nombre d'envois en cours de réception n'est pas borné par l'application ;
+  - le décodage est borné à 40 Mpx, et deux décodages au plus à la fois dans le processus uvicorn (un seul processus). **Pic mesuré le 2026-12-19** (un seul décodage dans un processus neuf, Pillow 13.0.0, image de 6324 × 6324 de moins de 2 Mo, `ru_maxrss`) :
+    - JPEG avec orientation : +79 Mo, grâce à `draft` ;
+    - PNG RGB : +202 Mo ;
+    - PNG RGBA avec orientation : +355 Mo ;
+    - PNG 16 bits : +383 Mo ;
+    - PNG en palette avec transparence : +393 Mo ;
+    - WebP RGBA : +664 Mo (le tampon de libwebp, puis l'image de Pillow, puis la copie prémultipliée de la réduction).
+
+    Pire cas réaliste : deux WebP de 40 Mpx forgés en même temps, soit environ **1,3 Go**, plus la base du processus et les corps en cours de réception. L'estimation précédente (« 320 Mo par décodage, environ 640 Mo », revue du code, I2) était sous-évaluée. Le Compose ne fixe pas de limite mémoire ;
+  - les 10 s bornent seulement l'**attente** d'une place de décodage. Au-delà, la réponse est 503 et aucun décodage n'a commencé. Une fois commencé, le décodage (code C de Pillow, dans un fil du pool) n'est pas interruptible : il va jusqu'au bout, même si le client se déconnecte, et rend ensuite sa place. Il n'existe donc pas de décodage qui continue sans place après un délai ;
   - pendant le décodage (et son attente, 10 s au plus), la requête garde une connexion à la base, prise pour vérifier le propriétaire avant tout décodage ;
   - le frontend garde au plus 2 Mo + 64 Kio par requête ;
   - pas de limite du nombre d'envois par étudiant (hors périmètre, comme pour les autres routes).
