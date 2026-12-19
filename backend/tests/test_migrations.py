@@ -181,3 +181,21 @@ def test_comptes_existants_marques_verifies_par_la_migration(engine, base_vide):
     with engine.connect() as connexion:
         assert connexion.execute(text("SELECT email_verified_at IS NOT NULL FROM users")).scalar_one() is True
     assert "email_verifications" in inspect(engine).get_table_names()
+
+
+def test_migration_0007_aller_retour(engine, base_vide):
+    """EVOL-002, AC-11 : 0007 crée la table email_outbox ; sa descente la supprime sans toucher reservations
+    (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "email_outbox" in inspect(engine).get_table_names()
+    try:
+        # When retour à 0006 (perd les notifications en attente : base de TEST uniquement)
+        command.downgrade(config, "0006")
+        tables = set(inspect(engine).get_table_names())
+        assert "email_outbox" not in tables and {"reservations", "email_verifications"} <= tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006"
+    finally:
+        command.upgrade(config, "head")
+    # Then après upgrade, la table et son unicité sont recréées
+    assert {"uq_email_outbox_reservation_id"} == {u["name"] for u in inspect(engine).get_unique_constraints("email_outbox")}
