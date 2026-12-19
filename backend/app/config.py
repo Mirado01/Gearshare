@@ -31,7 +31,21 @@ def exiger_32_octets(cle: str) -> str:
     return cle
 
 
-class Settings(BaseSettings):
+class ReglagesOutbox(BaseSettings):
+    """EVOL-002 (AC-9, AC-10) : tâche périodique d'envoi des notifications ; désactivée par les tests.
+
+    Classe à part : le lifespan de app/main.py ne lit QUE ces deux variables au démarrage. Entrer dans
+    TestClient(app) ne lit toujours pas la configuration complète (configuration paresseuse, EA-2 ;
+    test_creation_du_client_de_test_sans_configuration). Settings en hérite : check_config les valide.
+    """
+
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
+    outbox_enabled: bool = Field(default=True, alias="OUTBOX_ENABLED")
+    outbox_poll_seconds: int = Field(default=10, alias="OUTBOX_POLL_SECONDS", ge=1, le=OUTBOX_POLL_SECONDS_MAX)
+
+
+class Settings(ReglagesOutbox):
     # S5, T1 : aucune valeur reçue dans le texte d'une erreur de validation (mot de passe, clé).
     model_config = SettingsConfigDict(hide_input_in_errors=True)
 
@@ -51,10 +65,6 @@ class Settings(BaseSettings):
     smtp_starttls: bool = Field(default=True, alias="SMTP_STARTTLS")
     smtp_username: str | None = Field(default=None, alias="SMTP_USERNAME")
     smtp_password: SecretStr | None = Field(default=None, alias="SMTP_PASSWORD")
-
-    # EVOL-002 (AC-9, AC-10) : tâche périodique d'envoi des notifications ; désactivée par les tests.
-    outbox_enabled: bool = Field(default=True, alias="OUTBOX_ENABLED")
-    outbox_poll_seconds: int = Field(default=10, alias="OUTBOX_POLL_SECONDS", ge=1, le=OUTBOX_POLL_SECONDS_MAX)
 
     @field_validator("smtp_username", "smtp_password", mode="before")
     @classmethod

@@ -242,3 +242,65 @@ def test_base_injoignable_503(base_injoignable, caplog, methode, chemin):
     with caplog.at_level(logging.DEBUG, logger="gearshare"), TestClient(app) as client:
         reponse = client.request(methode, chemin, json=corps, headers=_bearer(jeton))
     assert (reponse.status_code, reponse.json()) == (503, {"detail": "Service indisponible"})
+
+
+# --- EVOL-002 : notifications prévues avec la réservation (AC-1, AC-2) ---
+
+MAINTENANT = datetime(2030, 1, 1, 8, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def maintenant_fixe():
+    from app.dependencies import get_maintenant
+
+    app.dependency_overrides[get_maintenant] = lambda: MAINTENANT
+    yield
+    app.dependency_overrides.pop(get_maintenant, None)
+
+
+def _outbox(engine) -> list[tuple]:
+    with engine.connect() as c:
+        return [tuple(l) for l in c.execute(text(
+            "SELECT reservation_id, kind, status, attempts, next_attempt_at FROM email_outbox ORDER BY kind"))]
+
+
+def test_reservation_prevoit_les_notifications(client, scene, engine, maintenant_fixe):
+    # When une réservation est confirmée
+    reponse = _reserver(client, scene["jeton"], scene["objet"], _j(10), _j(12))
+    # Then 201 inchangé, et deux notifications en attente, dues à l'instant de la requête
+    assert reponse.status_code == 201
+    identifiant = reponse.json()["id"]
+    assert _outbox(engine) == [
+        (identifiant, "confirmation_emprunteur", "en_attente", 0, MAINTENANT),
+        (identifiant, "confirmation_proprietaire", "en_attente", 0, MAINTENANT),
+    ]
+
+
+def test_conflit_ne_prevoit_aucune_notification(client, scene, engine):
+    assert _reserver(client, scene["jeton"], scene["objet"], _j(10), _j(12)).status_code == 201
+    assert _reserver(client, scene["jeton"], scene["objet"], _j(11), _j(11)).status_code == 409
+    assert _reserver(client, scene["proprietaire"], scene["objet"], _j(20), _j(21)).status_code == 403
+    assert len(_outbox(engine)) == 2
+
+
+def test_echec_de_l_outbox_annule_la_reservation(scene, engine, monkeypatch):
+    """Revue du plan, I2 : même transaction, vérifiée par une connexion neuve après la réponse."""
+    from app.repositories import outbox
+
+    vraie = outbox.ajouter
+    appels = []
+
+    def ajouter_puis_echouer(*args, **kwargs):
+        appels.append(1)
+        if len(appels) == 2:
+            raise RuntimeError("écriture de l'outbox impossible")
+        return vraie(*args, **kwargs)
+
+    monkeypatch.setattr(outbox, "ajouter", ajouter_puis_echouer)
+    # When la seconde notification ne peut pas être écrite
+    with TestClient(app, raise_server_exceptions=False) as autre_client:
+        reponse = _reserver(autre_client, scene["jeton"], scene["objet"], _j(10), _j(12))
+    # Then pas de succès, ni réservation ni notification enregistrée
+    assert reponse.status_code == 500
+    assert _nombre(engine) == 0
+    assert _outbox(engine) == []
