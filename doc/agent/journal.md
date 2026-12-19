@@ -2538,3 +2538,27 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - backend : `532 passed, 1 error`. L'erreur est survenue à la mise en place de `test_api_reviews.py::test_deposer_avis_donnees_invalides_422[commentaire_nul]`. C'est le même fichier et la même nature que l'échec intermittent connu (`iat`, horloge WSL2), mais la cause n'a pas été rééditée cette fois. Relancé seul, le test paramétré complet donne `23 passed`.
 - `docker compose config --quiet` : OK. La pile isolée de vérification a été démontée ; aucun volume de travail n'a été touché.
 - **État :** branche `feature/evol-001-verification-email` prête pour la relecture humaine et la PR. Ni push, ni merge, ni `/retex` ; EVOL-002 n'est pas commencée.
+
+## 2026-12-19 — EVOL-002 : notifications par e-mail à la confirmation d'une réservation (séquence complète)
+
+- **Demande de l'équipe** (prompt recopié dans `doc/agent/prompts/2026-12-19-evol-002.md`) : séquence complète sur une seule branche (fiche, plan, une revue ciblée du plan, implémentation avec tests d'abord, une revue ciblée du code final, corrections, documentation, commits), sans arrêt pour les décisions mineures. Décisions de l'équipe : e-mail à l'emprunteur et au propriétaire à la confirmation ; pas de rappel, de fin d'emprunt ni d'avis ; outbox persistante ; tâche périodique dans le backend ; bail durable ; « au moins une fois » ; un échec d'envoi n'annule jamais une réservation. Ni push, ni merge ; EVOL-003 n'est pas commencée ; EVOL-001 n'est pas modifiée dans son comportement.
+- **Branche** `feature/evol-002-notifications-email`, créée depuis `main` `2aab732`.
+- **Décisions de l'agent** (fiche § 4 et § 7, plan T1 à T9, ADR-011 proposé) : envoi uniquement par la tâche (10 s), sans `BackgroundTasks` ; destinataire déduit de la réservation (pas de colonne `recipient_id`) ; numéro d'essai comme garde du bail ; délais 1, 5, 15, 60 min et abandon au 5e échec ; outbox sans donnée personnelle ; aucune notification rétroactive pour les réservations antérieures ; frontend non modifié.
+- **Revue du plan** (`doc/reviews/PLAN-EVOL-002-review.md`) : 0 critique, I1 à I3, m1 à m4, tous retenus. Les principaux : verrou limité à `email_outbox`, sans jointure (I1) ; atomicité testée par HTTP (I2) ; R4 corrigé, car l'exclusivité du bail suppose des horloges synchronisées (I3).
+- **Implémentation** (commits `4c360cb`, `fc3c737`, `4e34663`, `2aa4aa3`, `bd84dc2`) : tests écrits d'abord et vus au rouge à chaque étape, sauf les tests HTTP d'AC-1 et AC-2, écrits après le code de l'étape 3 (signalé dans le plan). Mutation vérifiée : sans `skip_locked`, `test_ligne_verrouillee_sautee` échoue.
+- **Changement dans un fichier d'EVOL-001 :** `app/courriel.py` partage désormais sa connexion SMTP entre `envoyer_code` et le nouvel `envoyer_message` (fonction interne `_envoyer`). Le comportement d'`envoyer_code` est inchangé et ses tests existants passent sans modification.
+- **Erreur de l'agent, détectée par un test existant :** le premier `lifespan` lisait toute la configuration (`get_settings()`). `test_db.py::test_creation_du_client_de_test_sans_configuration` a échoué (`1 failed, 585 passed`). Correction : classe `ReglagesOutbox`, seule lue au démarrage ; le test existant n'a pas été modifié.
+- **Isolation :** toutes les suites et la vérification réelle sont lancées dans le projet Compose `gearshare-evol002` (volume `gearshare-evol002_pgdata`), puis démonté par `down -v` sur ce seul projet. `gearshare_pgdata` n'a pas été touché (présent après le démontage).
+- **Vérification de bout en bout** (pile isolée, ports 18000, 18080, 18025, script de l'agent) :
+  - deux comptes créés et vérifiés par l'API (codes lus dans Mailpit), objet publié, connexion de l'emprunteur par le site, réservation par le site → 303 `?reservation=confirmee` ;
+  - outbox : deux lignes `en_attente`, puis `envoye` après moins de 15 s ; Mailpit : un message pour chaque partie, objet « Réservation confirmée — GearShare », avec le titre, les dates incluses et l'adresse de l'autre partie ;
+  - Mailpit arrêté : seconde réservation confirmée (303) ; lignes `en_attente`, 1 essai, nouvel essai prévu plus de 50 s plus tard ; journal « notification 3 : envoi impossible à l'essai 1 (EnvoiImpossible) » ;
+  - Mailpit redémarré : après 80 s, lignes `envoye` (2 essais), et deux messages reçus ;
+  - 0 adresse e-mail dans les journaux du backend ; migration `0006 -> 0007` appliquée au démarrage.
+- **Revue du code** (`doc/reviews/PR-EVOL-002-review.md`) : 0 critique, 0 important, 6 mineurs.
+  - Corrigés : m2 (l'arrêt est consulté avant chaque ligne, `stop_grace_period: 20s` ; le test a été vu au rouge) ; m4 et m5 (tests renforcés, verts sans changer le code).
+  - Documentés dans ADR-011 : m1, m3, m6.
+  - Arrêt réel du backend sur la pile isolée : 1,0 s, code de sortie 0.
+- **Suites finales** (après les corrections) : backend `587 passed`, frontend `465 passed`. Aucune réapparition de l'échec intermittent `iat` cette fois-ci (non corrigé, hors périmètre).
+- **Documentation :** ADR-011 ; `architecture.md`, `backend-donnees.md`, `runbook.md`, `user-flows/reserver-du-materiel.md`, `doc/README.md` ; avancement du plan, état de la fiche.
+- **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push, ni merge. EVOL-003 n'est pas commencée.

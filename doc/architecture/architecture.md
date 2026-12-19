@@ -44,6 +44,8 @@ flowchart LR
 
 **Service de développement (EVOL-001, ADR-010) :** `mailpit` (`axllent/mailpit:v1.35.1`), sur le réseau `application`. Le backend lui envoie les codes de vérification en SMTP (`mailpit:1025`) ; Mailpit les capture sans les transmettre. Son interface web est publiée sur `127.0.0.1:8025`. En production, `SMTP_*` vise un vrai serveur et ce service est inutile.
 
+**Notifications (EVOL-002, ADR-011) :** aucun service ajouté. Le backend écrit les notifications dans la table `email_outbox`, dans la transaction de la réservation ; un fil de fond du même processus les envoie toutes les 10 s par la même configuration SMTP (Mailpit en développement). Plusieurs instances du backend peuvent tourner : un bail en base empêche deux envois simultanés du même message (garantie « au moins une fois »).
+
 ## Responsabilités (CLAUDE.md, ADR-001)
 
 | Composant | Fait | Ne fait jamais |

@@ -113,3 +113,36 @@ def test_delai_smtp_court():
     # Then le délai SMTP, appliqué à CHACUNE des 6 opérations au plus (connexion, EHLO, STARTTLS,
     # login, DATA, QUIT), laisse une marge pour le hachage argon2 (revue de la PR EVOL-001, I1)
     assert courriel.DELAI_SMTP_S * 6 <= 12
+
+
+# --- EVOL-002, étape 2 : envoi générique des notifications (plan, T8) ---
+
+
+def test_envoyer_message_utilise_la_meme_connexion(smtp, monkeypatch):
+    # Given un serveur avec STARTTLS et authentification
+    monkeypatch.setenv("SMTP_HOST", "smtp.exemple.org")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_STARTTLS", "true")
+    monkeypatch.setenv("SMTP_USERNAME", "gearshare")
+    monkeypatch.setenv("SMTP_PASSWORD", "mdp-smtp-de-test")
+    monkeypatch.setenv("SMTP_FROM", "no-reply@gearshare.exemple.org")
+    # When une notification est envoyée
+    courriel.envoyer_message("proprietaire@exemple.org", "Réservation confirmée — GearShare", "Corps\nsur deux lignes")
+    # Then même séquence qu'EVOL-001, avec le sujet et le corps donnés
+    [serveur] = smtp.instances
+    assert (serveur.hote, serveur.port, serveur.timeout) == ("smtp.exemple.org", 587, courriel.DELAI_SMTP_S)
+    assert serveur.appels == ["starttls", ("login", "gearshare", "mdp-smtp-de-test"), "send_message", "quit"]
+    message = serveur.message
+    assert (message["To"], message["From"]) == ("proprietaire@exemple.org", "no-reply@gearshare.exemple.org")
+    assert message["Subject"] == "Réservation confirmée — GearShare"
+    assert message.get_content() == "Corps\nsur deux lignes\n"
+
+
+@pytest.mark.parametrize(
+    "erreur", [smtplib.SMTPException("refus"), OSError("réseau")], ids=["smtp", "reseau"]
+)
+def test_envoyer_message_echec_devient_envoi_impossible(smtp, erreur):
+    smtp.erreur = erreur
+    with pytest.raises(EnvoiImpossible) as leve:
+        courriel.envoyer_message("e@exemple.org", "Sujet", "Corps")
+    assert leve.value.__cause__ is None

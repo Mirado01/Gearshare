@@ -181,3 +181,32 @@ def test_comptes_existants_marques_verifies_par_la_migration(engine, base_vide):
     with engine.connect() as connexion:
         assert connexion.execute(text("SELECT email_verified_at IS NOT NULL FROM users")).scalar_one() is True
     assert "email_verifications" in inspect(engine).get_table_names()
+
+
+def test_migration_0007_aller_retour(engine, base_vide):
+    """EVOL-002, AC-11 : 0007 crée la table email_outbox ; sa descente la supprime sans toucher reservations
+    (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    assert "email_outbox" in inspect(engine).get_table_names()
+    # Given une réservation et sa notification (revue du code, m5 : les lignes, pas seulement la table)
+    with engine.begin() as c:
+        p = c.execute(text("INSERT INTO users (email, password_hash) VALUES ('p@exemple.org','x') RETURNING id")).scalar_one()
+        e = c.execute(text("INSERT INTO users (email, password_hash) VALUES ('e@exemple.org','x') RETURNING id")).scalar_one()
+        o = c.execute(text("INSERT INTO items (owner_id, title, description) VALUES (:p, 'T', 'D') RETURNING id"), {"p": p}).scalar_one()
+        r = c.execute(text("INSERT INTO reservations (item_id, borrower_id, start_date, end_date) "
+                           "VALUES (:o, :e, '2030-01-10', '2030-01-12') RETURNING id"), {"o": o, "e": e}).scalar_one()
+        c.execute(text("INSERT INTO email_outbox (kind, reservation_id, status, attempts, next_attempt_at) "
+                       "VALUES ('confirmation_emprunteur', :r, 'en_attente', 0, now())"), {"r": r})
+    try:
+        # When retour à 0006 (perd les notifications en attente : base de TEST uniquement)
+        command.downgrade(config, "0006")
+        tables = set(inspect(engine).get_table_names())
+        assert "email_outbox" not in tables and {"reservations", "email_verifications"} <= tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT count(*) FROM reservations")).scalar_one() == 1
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006"
+    finally:
+        command.upgrade(config, "head")
+    # Then après upgrade, la table et son unicité sont recréées
+    assert {"uq_email_outbox_reservation_id"} == {u["name"] for u in inspect(engine).get_unique_constraints("email_outbox")}

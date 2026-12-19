@@ -57,6 +57,9 @@ def pytest_configure(config):
     os.environ["SMTP_STARTTLS"] = "false"
     os.environ.pop("SMTP_USERNAME", None)
     os.environ.pop("SMTP_PASSWORD", None)
+    # 5. EVOL-002 (plan, T9) : aucune tâche de reprise de l'outbox pendant les tests ; les tests
+    # appellent eux-mêmes reprise_outbox.traiter_dus() ou démarrent une tâche explicitement.
+    os.environ["OUTBOX_ENABLED"] = "false"
 
 
 class SMTPInterdit:
@@ -84,6 +87,29 @@ def courriels(request, monkeypatch):
         monkeypatch.setattr(courriel, "envoyer_code", lambda destinataire, code: envoyes.append((destinataire, code)))
         monkeypatch.setattr(smtplib, "SMTP", SMTPInterdit)
     return envoyes
+
+
+class MessagesCaptures(list):
+    """Notifications capturées : liste de (destinataire, sujet, corps). `echec = True` fait lever
+    EnvoiImpossible au prochain envoi, comme un serveur SMTP injoignable (EVOL-002)."""
+
+    echec = False
+
+
+@pytest.fixture
+def messages(monkeypatch):
+    """Remplace courriel.envoyer_message par une capture (EVOL-002, plan T9)."""
+    from app import courriel
+
+    captures = MessagesCaptures()
+
+    def envoyer(destinataire, sujet, corps):
+        if captures.echec:
+            raise courriel.EnvoiImpossible()
+        captures.append((destinataire, sujet, corps))
+
+    monkeypatch.setattr(courriel, "envoyer_message", envoyer)
+    return captures
 
 
 @pytest.fixture(scope="session")

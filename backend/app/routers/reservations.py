@@ -8,7 +8,7 @@ L'emprunteur est toujours le titulaire du jeton ; « aujourd'hui » vient de la 
 from fastapi import APIRouter, HTTPException, status
 
 from app.db import SessionDep
-from app.dependencies import AUTHENTIFICATION_REQUISE, Aujourdhui, CompteCourant
+from app.dependencies import AUTHENTIFICATION_REQUISE, Aujourdhui, CompteCourant, Maintenant
 from app.routers.items import OBJET_INTROUVABLE, IdentifiantObjet
 from app.schemas.reservations import EmpruntRead, PeriodeRead, PretRead, ReservationCreate, ReservationRead
 from app.services import reservations
@@ -34,11 +34,13 @@ DATE_DANS_LE_PASSE = "La réservation ne peut pas commencer dans le passé"
     },
 )
 def create_reservation(
-    donnees: ReservationCreate, compte: CompteCourant, session: SessionDep, jour: Aujourdhui
+    donnees: ReservationCreate, compte: CompteCourant, session: SessionDep, jour: Aujourdhui,
+    maintenant: Maintenant,
 ) -> ReservationRead:
+    """Réservation confirmée ; ses deux notifications sont prévues dans la même transaction (EVOL-002)."""
     try:
         reservation = reservations.reserver(
-            session, compte.id, donnees.item_id, donnees.start_date, donnees.end_date, jour
+            session, compte.id, donnees.item_id, donnees.start_date, donnees.end_date, jour, maintenant
         )
     except ObjetIntrouvable as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=OBJET_INTROUVABLE) from exc
