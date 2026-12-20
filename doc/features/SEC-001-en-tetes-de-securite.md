@@ -22,7 +22,7 @@ Aucune réponse du frontend ni du backend ne porte d'en-tête de sécurité. La 
 | AC-7 | Toute réponse de l'API (401, 404, 422) porte les en-têtes, la CSP stricte et `no-store` | `backend/tests/test_en_tetes_securite.py::test_en_tetes_sur_un_401_json`, `::test_en_tetes_sur_un_404_et_un_422` |
 | AC-8 | `/docs` et `/redoc` restent utilisables (pas de CSP bloquante) | `::test_la_documentation_interactive_reste_utilisable` |
 | AC-9 | Un en-tête posé par une route de l'API (photos) est conservé | `::test_un_en_tete_pose_par_la_route_n_est_pas_ecrase` |
-| AC-10 | Les réponses n'ont plus d'en-tête `server: uvicorn` | **Aucun test pytest** (option de lancement) : vérification par commande, voir ci-dessous |
+| AC-10 | Les réponses n'ont plus d'en-tête `server: uvicorn` | **Aucun test pytest** (option de lancement) : vérifié par commande (§ 4) |
 
 ## 3. Plan d'implémentation (réalisé)
 
@@ -35,5 +35,6 @@ Aucune réponse du frontend ni du backend ne porte d'en-tête de sécurité. La 
 ## 4. Vérifications réelles (2026-12-20)
 
 - **Frontend, suite complète :** `637 passed` (628 avant, 9 ajoutés), lancée avec Python 3.13 hors Docker (voir `securite.md`, § environnement).
-- **Backend, middleware seul :** vérifié par un script jetable (en-têtes, CSP absente de `/docs`, `Cache-Control` conservé) : `OK`. **Les tests pytest du backend n'ont PAS été exécutés** : l'image Docker ne se construit pas sur ce poste (erreur de certificat TLS vers PyPI). Ils sont écrits mais non vérifiés.
-- **AC-10 et rendu navigateur : non vérifiés.** À faire : `docker compose up --build -d`, puis `curl -sI http://127.0.0.1:8080/` (en-têtes attendus, pas de `server:`), puis ouvrir le site et lire la console du navigateur (aucune violation CSP, aperçu de photo fonctionnel).
+- **Backend, suite complète dans Docker :** `750 passed in 270.40s` (746 avant, 4 ajoutés).
+- **AC-10, pile lancée (`docker compose up --build -d`, 4 services `healthy`) :** `curl -sI` sur `/health` du frontend et `/users/me` du backend montre tous les en-têtes attendus et **aucune ligne `server:`**. (`-I` envoie HEAD : le 405 reçu est normal, sans rapport.)
+- **Non vérifié :** rendu dans un vrai navigateur (console sans violation CSP, aperçu de photo). À faire par l'équipe.

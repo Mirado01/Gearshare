@@ -7,9 +7,9 @@ Document vivant, rédigé le 2026-12-20 à la demande de l'équipe (« revoir la
 - **Méthode :** lecture ciblée du code de sécurité : `config.py`, `security/`, `dependencies.py`, `routers/auth.py`, `routers/users.py`, `services/accounts.py`, `services/verification.py`, `schemas/users.py`, `errors.py`, `main.py` (backend) ; `main.py`, `session.py`, `config.py`, `limite_corps.py`, gabarits (frontend) ; `docker-compose.yml`, Dockerfiles, `.env.example`, `.gitignore`.
 - **Ce n'est pas un audit exhaustif.** Les repositories d'objets, de réservations et d'avis, la recherche et les routes de photos n'ont pas été relus en entier pour cette revue ; leur sécurité repose sur les revues faites à l'époque (`doc/reviews/`).
 - **Aucune revue indépendante** (sous-agent `reviewer`) n'a été faite sur ces changements : consigne reçue d'avancer seul. C'est un écart avec `CLAUDE.md`, à rattraper par une relecture humaine.
-- **Environnement de vérification (réel, 2026-12-20) :** sur ce poste, la construction des images Docker échoue (`CERTIFICATE_VERIFY_FAILED` vers pypi.org : un composant du poste intercepte le HTTPS), et `pip` local échoue de la même façon. Nous n'avons pas désactivé la vérification TLS pour contourner. Conséquences :
-  - **suite frontend** : exécutée en local sous Python 3.13, avec une copie du paquet pur Python `multipart` prise dans une autre installation (hors dépôt) : `637 passed` ;
-  - **suite backend** : **non exécutée** (psycopg, argon2, PyJWT absents ; pas de base de test). Tout test backend de ce document est « écrit, non exécuté » tant que la ligne correspondante de la section 5 n'est pas cochée.
+- **Environnement de vérification (réel, 2026-12-20) :** sur ce poste, l'antivirus AVG (« Web/Mail Shield », analyse HTTPS) ré-signe le trafic avec son propre certificat racine : `pip install` dans la construction Docker échouait en `CERTIFICATE_VERIFY_FAILED`. Nous n'avons PAS désactivé la vérification TLS ni modifié l'antivirus. Contournement **local et non versionné** : le certificat racine d'AVG, déjà approuvé par Windows, est copié dans le contexte de construction et donné à `pip` (`PIP_CERT`) par `docker-compose.override.yml` et des `Dockerfile.local` exclus de Git (`.git/info/exclude`). Le `Dockerfile` du dépôt est inchangé et reste valable sur un poste sans interception. Résultats réels :
+  - **suite backend** : `docker compose run --build --rm backend pytest` → `750 passed` (746 avant, 4 ajoutés) ;
+  - **suite frontend** : d'abord exécutée en local sous Python 3.13 (`637 passed`) ; la commande Docker officielle n'a pas été relancée depuis.
 
 ## 2. Ce qui est déjà solide (constaté dans le code)
 
@@ -30,7 +30,7 @@ Document vivant, rédigé le 2026-12-20 à la demande de l'équipe (« revoir la
 
 | Id | Constat | Gravité (avis de l'agent) | Réponse | État |
 |---|---|---|---|---|
-| C-1 | Aucun en-tête de sécurité (CSP, `nosniff`, anti-encadrement, `no-store`, HSTS) ; l'en-tête `server: uvicorn` est visible | Moyenne : pas de défense en profondeur contre XSS et clickjacking | SEC-001, [ADR-013](adr/ADR-013-en-tetes-de-securite.md) | **Fait** (frontend vérifié ; backend écrit, non exécuté) |
+| C-1 | Aucun en-tête de sécurité (CSP, `nosniff`, anti-encadrement, `no-store`, HSTS) ; l'en-tête `server: uvicorn` est visible | Moyenne : pas de défense en profondeur contre XSS et clickjacking | SEC-001, [ADR-013](adr/ADR-013-en-tetes-de-securite.md) | **Fait et vérifié** (tests backend et frontend verts ; en-têtes constatés sur la pile lancée) |
 | C-2 | Aucune limite d'essais à la connexion : un mot de passe peut être deviné sans frein (seule la vérification d'adresse a un compteur) | Haute pour un site public | à traiter (SEC-002) | **Non fait** |
 | C-3 | Aucun moyen de changer de mot de passe, et un jeton volé reste valable jusqu'à son expiration (30 min par défaut) : pas de révocation | Moyenne | à traiter (EVOL-006) | **Non fait** |
 | C-4 | Conteneurs sans `no-new-privileges`, sans `cap_drop`, système de fichiers modifiable | Basse à moyenne | à traiter | **Non fait** |
@@ -45,6 +45,6 @@ Voir la fiche [`features/SEC-001-en-tetes-de-securite.md`](features/SEC-001-en-t
 
 ## 5. Vérifications restantes pour l'équipe
 
-- [ ] Faire fonctionner la construction Docker (ajouter le certificat de l'antivirus ou du proxy à Docker Desktop, ou construire hors de ce réseau), puis lancer `docker compose run --build --rm backend pytest -v` et coller la sortie dans le journal.
-- [ ] `curl -sI http://127.0.0.1:8080/` et `curl -sI http://127.0.0.1:8000/users/me` : vérifier les en-têtes et l'absence de `server:`.
+- [x] Suite backend dans Docker : `750 passed` (2026-12-20).
+- [x] `curl -sI` sur le frontend (`/health`) et le backend (`/users/me`) : en-têtes présents, aucun `server:` (2026-12-20).
 - [ ] Ouvrir le site dans un navigateur : console sans violation CSP ; aperçu de photo (publier, profil) fonctionnel.

@@ -2790,5 +2790,6 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - Docker Desktop était arrêté ; démarré par l'agent. La construction de l'image échoue : `CERTIFICATE_VERIFY_FAILED` vers pypi.org (idem avec `pip` local). **Non contourné** (désactiver la vérification TLS aurait affaibli la sécurité du poste).
   - Frontend : suite complète sous Python 3.13 en local, `637 passed` (628 + 9 nouveaux). Il a fallu désactiver le plugin pytest `anyio` (incompatible avec le pytest installé) et fournir `multipart` par `PYTHONPATH` vers une copie temporaire ; rien de cela n'est dans le dépôt.
   - Backend : middleware seul vérifié par un script jetable (`OK`). **Suite backend non exécutée.**
-- **Reste :** AC-10 et rendu navigateur (voir `securite.md`, § 5).
+- **Suite (même jour) :** l'équipe a refusé de modifier AVG. L'agent a identifié la cause par `openssl s_client` (émetteur « AVG Web/Mail Shield Root ») puis exporté ce certificat racine, déjà approuvé par Windows, et l'a fourni à `pip` seulement pour la construction, par des fichiers locaux exclus de Git. Résultats : backend `750 passed`, pile saine, en-têtes et absence de `server:` constatés par `curl -sI`. Les mentions « non exécuté » ci-dessus sont donc caduques, sauf le rendu navigateur.
+- **Reste :** rendu navigateur (voir `securite.md`, § 5).
 
