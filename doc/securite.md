@@ -31,7 +31,7 @@ Document vivant, rédigé le 2026-12-20 à la demande de l'équipe (« revoir la
 | Id | Constat | Gravité (avis de l'agent) | Réponse | État |
 |---|---|---|---|---|
 | C-1 | Aucun en-tête de sécurité (CSP, `nosniff`, anti-encadrement, `no-store`, HSTS) ; l'en-tête `server: uvicorn` est visible | Moyenne : pas de défense en profondeur contre XSS et clickjacking | SEC-001, [ADR-013](adr/ADR-013-en-tetes-de-securite.md) | **Fait et vérifié** (tests backend et frontend verts ; en-têtes constatés sur la pile lancée) |
-| C-2 | Aucune limite d'essais à la connexion : un mot de passe peut être deviné sans frein (seule la vérification d'adresse a un compteur) | Haute pour un site public | à traiter (SEC-002) | **Non fait** |
+| C-2 | Aucune limite d'essais à la connexion : un mot de passe peut être deviné sans frein (seule la vérification d'adresse a un compteur) | Haute pour un site public | SEC-002, [ADR-014](adr/ADR-014-limitation-des-connexions.md) | **Fait et vérifié** (backend 771 passed, frontend 639 passed) ; seuils à valider par l'équipe |
 | C-3 | Aucun moyen de changer de mot de passe, et un jeton volé reste valable jusqu'à son expiration (30 min par défaut) : pas de révocation | Moyenne | à traiter (EVOL-006) | **Non fait** |
 | C-4 | Conteneurs sans `no-new-privileges`, sans `cap_drop`, système de fichiers modifiable | Basse à moyenne | à traiter | **Non fait** |
 | C-5 | `JWT_SECRET` de démonstration publique dans `.env.example` ; rien n'empêche de le garder en production | Moyenne en production, nulle en développement | documenté seulement (`.env.example` le dit déjà) | **Limite connue** |
@@ -43,8 +43,13 @@ Document vivant, rédigé le 2026-12-20 à la demande de l'équipe (« revoir la
 ### SEC-001 — en-têtes de sécurité (commit `security/en-tetes-http`)
 Voir la fiche [`features/SEC-001-en-tetes-de-securite.md`](features/SEC-001-en-tetes-de-securite.md) et l'ADR-013. Comportement fonctionnel inchangé ; un seul test existant ajusté (justifié dans l'ADR).
 
+### SEC-002 — limitation des essais de connexion (branche `security/anti-force-brute`)
+Voir la fiche [`features/SEC-002-limitation-des-connexions.md`](features/SEC-002-limitation-des-connexions.md) et l'ADR-014 : 5 échecs en 15 min → verrou de 15 min par adresse (429). Migration 0010. **Limite assumée :** déni de service ciblé possible sur une adresse connue (ADR-014). Pas de limite ajoutée sur l'inscription ni les renvois de code.
+
 ## 5. Vérifications restantes pour l'équipe
 
 - [x] Suite backend dans Docker : `750 passed` (2026-12-20).
 - [x] `curl -sI` sur le frontend (`/health`) et le backend (`/users/me`) : en-têtes présents, aucun `server:` (2026-12-20).
+- [x] SEC-002 : backend `771 passed`, frontend `639 passed` (2026-12-20).
+- [ ] SEC-002 : valider les seuils (5 essais / 15 min / 15 min) et le compromis de déni de service ciblé.
 - [ ] Ouvrir le site dans un navigateur : console sans violation CSP ; aperçu de photo (publier, profil) fonctionnel.

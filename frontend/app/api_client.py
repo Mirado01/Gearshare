@@ -98,6 +98,7 @@ class Refus(Enum):
     EMAIL_DEJA_UTILISE = "email_deja_utilise"  # 409
     DONNEES_INVALIDES = "donnees_invalides"  # 422
     IDENTIFIANTS_REFUSES = "identifiants_refuses"  # 401 à la connexion
+    CONNEXION_BLOQUEE = "connexion_bloquee"  # 429 à la connexion : trop d'échecs (SEC-002)
     SESSION_REFUSEE = "session_refusee"  # 401 sur une route protégée (FEATURE-002)
     INTROUVABLE = "introuvable"  # 404, ou 422 sur un identifiant que l'API refuse (FEATURE-002)
     PROPRE_OBJET = "propre_objet"  # 403 à la réservation de son propre objet (FEATURE-004)
@@ -258,6 +259,8 @@ def se_connecter(client: httpx2.Client, email: str, mot_de_passe: str) -> str | 
     reponse = _envoyer(client, "POST", "/auth/login", json={"email": email, "password": mot_de_passe})
     if reponse.status_code == 401:
         return Refus.IDENTIFIANTS_REFUSES
+    if reponse.status_code == 429:
+        return Refus.CONNEXION_BLOQUEE  # SEC-002 (AC-12) : le frontend ne compte rien, l'API décide
     if reponse.status_code == 403 and _corps_egal(reponse, CORPS_NON_VERIFIE):
         return Refus.NON_VERIFIE  # EVOL-001 (AC-19)
     if reponse.status_code == 422:

@@ -31,7 +31,9 @@ from app.models.email_verification import EmailVerification  # noqa: E402
 from app.models.email_outbox import EmailOutbox  # noqa: E402
 from app.models.item_photo import ItemPhoto  # noqa: E402
 from app.models.user_avatar import UserAvatar  # noqa: E402
+from app.models.login_throttle import LoginThrottle  # noqa: E402
 
 __all__ = [
-    "Base", "EmailOutbox", "EmailVerification", "Item", "ItemPhoto", "Reservation", "Review", "User", "UserAvatar",
+    "Base", "EmailOutbox", "EmailVerification", "Item", "ItemPhoto", "LoginThrottle", "Reservation", "Review", "User",
+    "UserAvatar",
 ]

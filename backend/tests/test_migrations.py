@@ -251,3 +251,23 @@ def test_migration_0009_aller_retour(engine, base_vide):
     finally:
         command.upgrade(config, "head")
     assert "user_avatars" in inspect(engine).get_table_names()
+
+
+def test_migration_0010_aller_retour(engine, base_vide):
+    """SEC-002, AC-9 : 0010 crée login_throttle ; sa descente la supprime (compteurs perdus) sans toucher
+    users (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO users (email, password_hash) VALUES ('p@exemple.org','x')"))
+        c.execute(text("INSERT INTO login_throttle VALUES ('p@exemple.org', 1, now(), NULL)"))
+    try:
+        command.downgrade(config, "0009")
+        tables = set(inspect(engine).get_table_names())
+        assert "login_throttle" not in tables and "users" in tables
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT count(*) FROM users")).scalar_one() == 1
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0009"
+    finally:
+        command.upgrade(config, "head")
+    assert "login_throttle" in inspect(engine).get_table_names()
+

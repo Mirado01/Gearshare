@@ -2793,3 +2793,16 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Suite (même jour) :** l'équipe a refusé de modifier AVG. L'agent a identifié la cause par `openssl s_client` (émetteur « AVG Web/Mail Shield Root ») puis exporté ce certificat racine, déjà approuvé par Windows, et l'a fourni à `pip` seulement pour la construction, par des fichiers locaux exclus de Git. Résultats : backend `750 passed`, pile saine, en-têtes et absence de `server:` constatés par `curl -sI`. Les mentions « non exécuté » ci-dessus sont donc caduques, sauf le rendu navigateur.
 - **Reste :** rendu navigateur (voir `securite.md`, § 5).
 
+## 2026-12-20 — Revue de sécurité : SEC-002, limitation des essais de connexion (séquence 2)
+
+- **Contexte :** suite de SEC-001. L'équipe a refusé de toucher à AVG ; l'agent a contourné l'interception TLS localement (voir la séquence 1, suite). Branche `security/anti-force-brute`, créée depuis `security/en-tetes-http`.
+- **Décisions proposées par l'agent (non validées) :** compteur par adresse en base, 5 échecs / 15 min, verrou 15 min, mot de passe non examiné pendant le verrou, même comportement pour une adresse inconnue (ADR-014). Options écartées : par IP, en mémoire, délai progressif.
+- **Piège anticipé, pas une erreur subie :** une exception levée dans la route annule la transaction (`session_scope`) et effacerait l'échec compté. Le dépôt avait déjà documenté ce piège pour la vérification d'adresse ; nous avons repris son principe (résultat renvoyé, `JSONResponse`). Un test lit la base pour le prouver (AC-10).
+- **Fait :** table et migration 0010, repository, service `connexions`, route réécrite (mêmes corps 401 et 403 qu'avant), message 429 côté frontend, 15 tests backend et 2 frontend, ADR-014, fiche.
+- **Vérifications réelles :**
+  - premier lancement ciblé (6 fichiers de tests) : `86 passed` ;
+  - frontend complet dans Docker : `639 passed` ;
+  - backend complet dans Docker : `771 passed in 376.37s` (750 + 21).
+- **Limite de la vérification :** les tests ont réussi du premier coup ; nous n'avons pas fait de test de mutation (retirer la règle et constater l'échec) pour confirmer qu'ils détectent bien une régression. Aucun test de concurrence sur le verrou `FOR UPDATE`.
+- **Reste :** validation humaine des seuils ; rendu navigateur.
+

@@ -26,12 +26,14 @@ MESSAGES = {
     Refus.EMAIL_DEJA_UTILISE: "Cette adresse e-mail possède déjà un compte.",
     Refus.DONNEES_INVALIDES: "Données invalides : vérifiez les champs du formulaire.",
     Refus.IDENTIFIANTS_REFUSES: "Adresse e-mail ou mot de passe incorrect.",
+    Refus.CONNEXION_BLOQUEE: "Trop de tentatives de connexion. Patientez 15 minutes avant de réessayer.",  # SEC-002
 }
 STATUTS = {
     Refus.EMAIL_DEJA_UTILISE: status.HTTP_409_CONFLICT,
     Refus.DONNEES_INVALIDES: status.HTTP_422_UNPROCESSABLE_CONTENT,
     # 400 et non 401 : un 401 exigerait WWW-Authenticate (fiche AC-12 ; revue du plan, m1).
     Refus.IDENTIFIANTS_REFUSES: status.HTTP_400_BAD_REQUEST,
+    Refus.CONNEXION_BLOQUEE: status.HTTP_429_TOO_MANY_REQUESTS,  # SEC-002
 }
 
 
