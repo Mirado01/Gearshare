@@ -53,6 +53,12 @@ services:
       # Notifications (EVOL-002, ADR-011) : tâche de reprise de l'outbox, intégrée au backend.
       OUTBOX_ENABLED: "${OUTBOX_ENABLED:-true}"
       OUTBOX_POLL_SECONDS: "${OUTBOX_POLL_SECONDS:-10}"
+    # SEC-003 (ADR-016) : le processus ne peut pas obtenir de privilèges en plus (setuid) et n'a aucune
+    # capacité Linux : l'API n'écoute que sur le port 8000 et n'en a besoin d'aucune.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # EVOL-002 : laisse finir l'envoi SMTP en cours (au plus 6 × 2 s ; arrêt du fil borné à 15 s),
     # au lieu des 10 s par défaut de « docker stop » (revue du code, m2).
     stop_grace_period: 20s
@@ -79,6 +85,11 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8000"
+    # SEC-003 (ADR-016) : mêmes restrictions que le backend.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       # Adresse interne du backend, par son nom DNS Compose (cours p. 3) ; obligatoire (S4-D5).
       BACKEND_URL: "http://backend:8000"

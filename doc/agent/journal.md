@@ -2821,3 +2821,18 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Limites de la vérification :** pas de test de mutation ; pas de test de concurrence (deux changements simultanés) ; pas de parcours dans un navigateur réel.
 - **Reste :** validation humaine des ADR-013 à ADR-015 ; durcissement des conteneurs (C-4) non fait ; relecture par un pair.
 
+## 2026-12-20 — SEC-003 : durcissement des conteneurs et vérification de bout en bout (séquence 4)
+
+- **Contexte :** dernier groupe. Branche `security/durcissement-conteneurs`, créée depuis `feature/evol-006-mot-de-passe`.
+- **Décision proposée (non validée) :** `no-new-privileges` et `cap_drop: ALL` sur backend et frontend (ADR-016). `read_only` écarté : pytest écrit son cache dans `/app` et le projet erige les avertissements en erreurs ; `db` et `mailpit` non touchés (l'image PostgreSQL a besoin de ses privilèges au démarrage).
+- **Vérifications réelles :**
+  - `docker compose config -q` valide ; 4 services `healthy` ; `CapEff`/`CapBnd` à zéro et `NoNewPrivs: 1` dans les deux conteneurs ; `id -u` = 1000.
+  - Parcours réel sur la pile (script jetable) : toute la chaîne de SEC-001, SEC-002 et EVOL-006 fonctionne sur la vraie base (migration à `0011`), y compris le verrou d'une adresse sans compte.
+  - Suites complètes sous restrictions : backend `803 passed in 437.49s`, frontend `653 passed in 16.48s`.
+- **Erreurs de l'agent :**
+  - Le script de parcours lisait les en-têtes avec la casse « Retry-After » alors que HTTP/uvicorn les renvoie en minuscules : il affichait `None`. Fausse alerte, constatée puis levée par un `curl -i` direct (`retry-after: 900`).
+  - Deux notifications « tâche terminée » étaient celles de l'enveloppe shell (la commande s'était mise en arrière-plan elle-même), pas celles des tests : l'agent a attendu les lignes de résultat réelles dans les fichiers de sortie avant de conclure.
+- **Données de test laissées :** le parcours réel a créé des comptes `smoke…@exemple.org` et un compteur d'échecs dans la base de développement locale (volume `pgdata`). Sans conséquence pour le dépôt ; `docker compose down -v` (accord humain requis) les efface.
+- **Environnement local non versionné :** `docker-compose.override.yml`, `backend/` et `frontend/Dockerfile.local`, `avg-root.pem` (contournement de l'interception TLS d'AVG) sont exclus par `.git/info/exclude`. Ils ne font partie d'aucun commit.
+- **Bilan des quatre groupes :** SEC-001 (en-têtes), SEC-002 (essais de connexion), EVOL-006 (mot de passe et jetons), SEC-003 (conteneurs). Rien n'est fusionné dans `main` ; rien n'est validé par l'équipe.
+

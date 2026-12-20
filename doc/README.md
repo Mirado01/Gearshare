@@ -23,6 +23,7 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-013](adr/ADR-013-en-tetes-de-securite.md) : en-têtes de sécurité HTTP, CSP stricte (SEC-001, proposé le 2026-12-20, non validé).
    - [ADR-014](adr/ADR-014-limitation-des-connexions.md) : limitation des essais de connexion par adresse (SEC-002, proposé le 2026-12-20, non validé).
    - [ADR-015](adr/ADR-015-revocation-des-jetons.md) : révocation des jetons par version de compte, changement de mot de passe (EVOL-006, proposé le 2026-12-20, non validé).
+   - [ADR-016](adr/ADR-016-durcissement-des-conteneurs.md) : durcissement des conteneurs, `no-new-privileges` et `cap_drop` (SEC-003, proposé le 2026-12-20, non validé).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
