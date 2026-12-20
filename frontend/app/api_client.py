@@ -99,6 +99,7 @@ class Refus(Enum):
     DONNEES_INVALIDES = "donnees_invalides"  # 422
     IDENTIFIANTS_REFUSES = "identifiants_refuses"  # 401 à la connexion
     CONNEXION_BLOQUEE = "connexion_bloquee"  # 429 à la connexion : trop d'échecs (SEC-002)
+    MOT_DE_PASSE_ACTUEL_INCORRECT = "mot_de_passe_actuel_incorrect"  # 403, corps exact (EVOL-006)
     SESSION_REFUSEE = "session_refusee"  # 401 sur une route protégée (FEATURE-002)
     INTROUVABLE = "introuvable"  # 404, ou 422 sur un identifiant que l'API refuse (FEATURE-002)
     PROPRE_OBJET = "propre_objet"  # 403 à la réservation de son propre objet (FEATURE-004)
@@ -272,6 +273,38 @@ def se_connecter(client: httpx2.Client, email: str, mot_de_passe: str) -> str | 
     if corps.get("token_type") != "bearer" or not isinstance(jeton, str) or not _FORME_JETON.fullmatch(jeton):
         raise _inattendue("corps inattendu (statut 200)")
     return jeton
+
+
+CORPS_ACTUEL_INCORRECT = {"detail": "Mot de passe actuel incorrect"}
+
+
+def changer_mot_de_passe(
+    client: httpx2.Client, jeton: str, actuel: str, nouveau: str
+) -> str | Refus | DonneesInvalides:
+    """PUT /users/me/password (EVOL-006). Le NOUVEAU jeton (200) : l'ancien ne vaut plus rien ; sinon le refus
+    prévu (401 session refusée, 403 mot de passe actuel incorrect, 429 verrou, 422 détaillé). Le frontend ne
+    vérifie aucune règle : ni la longueur, ni l'égalité des deux mots de passe (ADR-001)."""
+    if not _FORME_JETON.fullmatch(jeton):
+        return Refus.SESSION_REFUSEE
+    reponse = _envoyer(
+        client, "PUT", "/users/me/password", headers=_entetes(jeton),
+        json={"current_password": actuel, "new_password": nouveau}, timeout=DELAI_ENVOI_SECONDES,
+    )
+    if reponse.status_code == 401:
+        return Refus.SESSION_REFUSEE
+    if reponse.status_code == 403 and _corps_egal(reponse, CORPS_ACTUEL_INCORRECT):
+        return Refus.MOT_DE_PASSE_ACTUEL_INCORRECT
+    if reponse.status_code == 429:
+        return Refus.CONNEXION_BLOQUEE
+    if reponse.status_code == 422:
+        return _donnees_invalides(reponse)
+    if reponse.status_code != 200:
+        raise _inattendue(f"statut {reponse.status_code}")
+    corps = _corps_json(reponse)
+    nouveau_jeton = corps.get("access_token")
+    if corps.get("token_type") != "bearer" or not isinstance(nouveau_jeton, str) or not _FORME_JETON.fullmatch(nouveau_jeton):
+        raise _inattendue("corps inattendu (statut 200)")
+    return nouveau_jeton
 
 
 def lire_profil(client: httpx2.Client, jeton: str) -> Profil | None:

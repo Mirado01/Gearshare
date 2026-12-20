@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titre %}Changer mon mot de passe — GearShare{% endblock %}
+{% block contenu %}
+  <div class="page-centree">
+    <p class="surtitre">Mon compte</p>
+    <h2>Changer mon mot de passe</h2>
+    <p class="chapo">Après le changement, tous les autres appareils connectés seront déconnectés.</p>
+    <div class="panneau">
+      {% if message %}<p role="alert">{{ message }}</p>{% endif %}
+      <form method="post" action="/profil/mot-de-passe">
+        <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
+        <p>
+          <label for="mot_de_passe_actuel">Mot de passe actuel</label>
+          <input type="password" id="mot_de_passe_actuel" name="mot_de_passe_actuel" autocomplete="current-password">
+        </p>
+        <p>
+          <label for="nouveau_mot_de_passe">Nouveau mot de passe</label>
+          <input type="password" id="nouveau_mot_de_passe" name="nouveau_mot_de_passe" autocomplete="new-password">
+        </p>
+        <p><button type="submit">Changer mon mot de passe</button></p>
+      </form>
+    </div>
+    <p class="discret"><a href="/profil">Retour à mon profil</a></p>
+  </div>
+{% endblock %}

@@ -8,6 +8,7 @@ import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from tests import db_guard
 from tests.alembic_helpers import alembic_config_pour
@@ -270,4 +271,27 @@ def test_migration_0010_aller_retour(engine, base_vide):
     finally:
         command.upgrade(config, "head")
     assert "login_throttle" in inspect(engine).get_table_names()
+
+
+def test_migration_0011_aller_retour(engine, base_vide):
+    """EVOL-006, AC-9 : 0011 ajoute users.token_version (défaut 0, CHECK >= 0) ; sa descente la retire sans
+    perdre le compte (base de TEST uniquement)."""
+    config = alembic_config_pour(os.environ["TEST_DATABASE_URL"])
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO users (email, password_hash) VALUES ('p@exemple.org','x')"))
+    with engine.connect() as c:
+        assert c.execute(text("SELECT token_version FROM users")).scalar_one() == 0  # défaut appliqué
+    with pytest.raises(IntegrityError) as erreur, engine.begin() as c:
+        c.execute(text("UPDATE users SET token_version = -1"))
+    assert erreur.value.orig.diag.constraint_name == "ck_users_version_jeton_positive"
+    try:
+        command.downgrade(config, "0010")
+        colonnes = {c["name"] for c in inspect(engine).get_columns("users")}
+        assert "token_version" not in colonnes and "email" in colonnes
+        with engine.connect() as connexion:
+            assert connexion.execute(text("SELECT count(*) FROM users")).scalar_one() == 1
+            assert connexion.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0010"
+    finally:
+        command.upgrade(config, "head")
+    assert "token_version" in {c["name"] for c in inspect(engine).get_columns("users")}
 

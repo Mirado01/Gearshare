@@ -2806,3 +2806,18 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
 - **Limite de la vérification :** les tests ont réussi du premier coup ; nous n'avons pas fait de test de mutation (retirer la règle et constater l'échec) pour confirmer qu'ils détectent bien une régression. Aucun test de concurrence sur le verrou `FOR UPDATE`.
 - **Reste :** validation humaine des seuils ; rendu navigateur.
 
+## 2026-12-20 — EVOL-006 : changer son mot de passe, révocation des jetons (séquence 3)
+
+- **Contexte :** troisième groupe de la revue de sécurité (évolution facultative demandée par l'équipe). Branche `feature/evol-006-mot-de-passe`, créée depuis `security/anti-force-brute`.
+- **Décisions proposées par l'agent (non validées) :** version de compte plutôt que liste noire ou horodatage (ADR-015) ; claim `tv` omis à la version 0 pour garder valides les jetons et les tests existants ; le mot de passe actuel est exigé et ses erreurs comptent dans le verrou de SEC-002 ; nouveau jeton renvoyé au succès.
+- **Constat qui a motivé l'ADR :** le code de déconnexion et le parcours documentaient « jeton non révocable (ADR-005) ». La nouvelle fonction en révise un point ; la mise à jour a été reportée dans ADR-005 et dans le parcours, sans réécrire l'historique.
+- **Erreurs de l'agent, détectées par les tests :**
+  1. Un test lisait le compteur d'échecs après une connexion réussie (qui le remet à zéro) : assertion réordonnée. Défaut du test.
+  2. Après correction, l'agent a relancé la suite SANS `--build` : l'image contenait encore l'ancien test, l'échec s'est reproduit. Relancé avec `--build`.
+  3. Une assertion du frontend cherchait « l'actuel » alors que Jinja2 écrit `l&#39;actuel` : assertion corrigée, l'échappement est le comportement voulu.
+  4. J'avais laissé `or True` dans une assertion en écrivant le test ; relevé avant tout lancement et corrigé (une assertion qui ne peut pas échouer ne prouve rien).
+- **Modification d'un test existant, signalée :** `test_users_table.py::test_colonnes_users_non_nulles` énumère les colonnes de `users` ; `token_version` y est ajoutée. Rien n'a été supprimé ni désactivé.
+- **Vérifications réelles :** premier lancement ciblé `125 passed, 1 failed` ; puis `19 passed` (fichier du mot de passe) ; frontend complet dans Docker `653 passed` ; backend complet dans Docker `803 passed in 320.64s`.
+- **Limites de la vérification :** pas de test de mutation ; pas de test de concurrence (deux changements simultanés) ; pas de parcours dans un navigateur réel.
+- **Reste :** validation humaine des ADR-013 à ADR-015 ; durcissement des conteneurs (C-4) non fait ; relecture par un pair.
+

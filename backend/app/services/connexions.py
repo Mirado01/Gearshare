@@ -22,6 +22,8 @@ from app.models.login_throttle import ECHECS_MAX
 from app.models.user import User
 from app.repositories import SessionBD
 from app.repositories import login_throttle as depot
+from app.repositories import users as depot_comptes
+from app.security.passwords import hash_password, verify_password
 from app.services import accounts
 from app.services.exceptions import CompteNonVerifie, IdentifiantsInvalides
 
@@ -81,3 +83,20 @@ def _compter_un_echec(session: SessionBD, cle: str, maintenant: datetime) -> Iss
     verrou = maintenant + VERROUILLAGE if echecs >= ECHECS_MAX else None
     depot.enregistrer(session, ligne, echecs, debut, verrou)
     return Issue(Etat.REFUSEE)
+
+
+def changer_mot_de_passe(session: SessionBD, compte: User, actuel: str, nouveau: str, maintenant: datetime) -> Issue:
+    """EVOL-006 : change le mot de passe d'un compte déjà authentifié. Le mot de passe ACTUEL est exigé : un
+    jeton volé ne suffit pas à prendre le compte. Une erreur sur le mot de passe actuel compte comme un échec
+    de connexion (même compteur, mêmes seuils, SEC-002) : sinon la route servirait à deviner le mot de passe
+    sans limite. Succès : le compteur est supprimé et tous les jetons existants cessent de valoir (ADR-015)."""
+    cle = _cle(compte.email)
+    ligne = depot.lire(session, cle)
+    if ligne is not None and ligne.locked_until is not None and ligne.locked_until > maintenant:
+        return Issue(Etat.BLOQUEE, attente_secondes=_attente(ligne.locked_until, maintenant))
+    if not verify_password(actuel, compte.password_hash):
+        return _compter_un_echec(session, cle, maintenant)
+    depot.supprimer(session, cle)
+    depot_comptes.remplacer_mot_de_passe(session, compte, hash_password(nouveau))
+    return Issue(Etat.REUSSIE, compte=compte)
+

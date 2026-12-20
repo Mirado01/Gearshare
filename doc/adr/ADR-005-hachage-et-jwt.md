@@ -57,7 +57,7 @@ Paramètres par défaut d'`argon2-cffi` 25.1.0 (`t=3`, `m=65536` Kio, `p=4`, env
 
 - Le `.env` de chaque poste doit contenir `JWT_SECRET` (sinon Compose refuse de démarrer, avec un message explicite) ; un `.env` antérieur à S5 doit être complété.
 - Les tests fixent leur propre clé : ils ne dépendent pas du `.env` du poste.
-- Pas de révocation ni de rafraîchissement de jeton : un jeton reste valide jusqu'à son expiration (limite connue, à revoir si FEATURE-001 en a besoin).
+- Pas de révocation ni de rafraîchissement de jeton : un jeton reste valide jusqu'à son expiration (limite connue, à revoir si FEATURE-001 en a besoin). **Mise à jour du 2026-12-20 :** un changement de mot de passe révoque désormais les jetons du compte, voir [ADR-015](ADR-015-revocation-des-jetons.md) (proposé, non validé) ; la déconnexion, elle, ne révoque toujours rien.
   *Suite (2026-12-17) :* FEATURE-001 garde cette limite, acceptée par l'équipe (fiche, § 5 et AC-14). La déconnexion efface le cookie du navigateur sans révoquer le jeton ; un jeton copié avant reste accepté jusqu'à son expiration (constaté sur un clone de vérification). Voir [ADR-007](ADR-007-session-frontend-et-csrf.md), « Limites ».
 - La qualité aléatoire de la clé n'est pas vérifiable : seules sa longueur et l'absence d'une clé faite d'espaces le sont. La clé de démonstration publique reste acceptée (voir § 2).
 - Toute nouvelle version de PyJWT ou d'argon2-cffi doit repasser les tests de S5 (refus de `none`, causes des refus, hachés illisibles).

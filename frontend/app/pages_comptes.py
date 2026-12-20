@@ -182,7 +182,7 @@ MESSAGES_PHOTO_PROFIL = {
 
 
 @router.get("/profil", response_class=HTMLResponse)
-def page_profil(request: Request, photo: str = "", api: httpx2.Client = Depends(get_api_client)) -> Response:
+def page_profil(request: Request, photo: str = "", mdp: str = "", api: httpx2.Client = Depends(get_api_client)) -> Response:
     """Profil du titulaire de la session. La validité de la session est décidée par l'API
     (GET /users/me) : le frontend ne décode pas le jeton. API indisponible → 503 (cookie conservé)."""
     jeton = session.lire_session(request)
@@ -196,9 +196,89 @@ def page_profil(request: Request, photo: str = "", api: httpx2.Client = Depends(
     contexte = {
         "identifiant": profil.id, "email": profil.email, "a_une_photo": profil.a_une_photo,
         "message_photo": MESSAGES_PHOTO_PROFIL.get(photo),
+        # EVOL-006 : seule la valeur « change » affiche la confirmation fixe ; rien de la requête n'est réaffiché.
+        "mot_de_passe_change": mdp == "change",
     }
     reponse = _formulaire(request, "profil.html", contexte)
     # Données personnelles : ni cache du navigateur ni cache partagé (bouton Précédent après déconnexion).
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
+
+
+# --- EVOL-006 : changer son mot de passe (AC-10 à AC-14 ; ADR-015) ---
+
+MESSAGES_MOT_DE_PASSE = {
+    Refus.MOT_DE_PASSE_ACTUEL_INCORRECT: "Le mot de passe actuel est incorrect.",
+    Refus.CONNEXION_BLOQUEE: MESSAGES[Refus.CONNEXION_BLOQUEE],
+    Refus.DONNEES_INVALIDES: MESSAGES[Refus.DONNEES_INVALIDES],
+}
+STATUTS_MOT_DE_PASSE = {
+    Refus.MOT_DE_PASSE_ACTUEL_INCORRECT: status.HTTP_400_BAD_REQUEST,  # comme IDENTIFIANTS_REFUSES (revue F1, m1)
+    Refus.CONNEXION_BLOQUEE: status.HTTP_429_TOO_MANY_REQUESTS,
+    Refus.DONNEES_INVALIDES: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+
+
+def _phrase_mot_de_passe(erreur: ErreurChamp) -> str | None:
+    if erreur.champ == "new_password" and erreur.type == "string_too_short":
+        if erreur.min_length is None:
+            return "Le nouveau mot de passe est trop court."
+        return f"Le nouveau mot de passe doit contenir au moins {erreur.min_length} caractères."
+    if erreur.champ == "new_password" and erreur.type == "string_too_long":
+        if erreur.max_length is None:
+            return "Le nouveau mot de passe est trop long."
+        return f"Le nouveau mot de passe doit contenir au plus {erreur.max_length} caractères."
+    if erreur.champ == "new_password" and erreur.type == "value_error":
+        return "Le nouveau mot de passe doit être différent de l'actuel."
+    if erreur.champ == "current_password":
+        return "Saisissez votre mot de passe actuel."
+    return None
+
+
+@router.get("/profil/mot-de-passe", response_class=HTMLResponse)
+def page_mot_de_passe(request: Request) -> Response:
+    """Formulaire de changement. La validité de la session est décidée par l'API à l'envoi."""
+    if session.lire_session(request) is None:
+        return _vers_la_connexion(effacer=False)
+    reponse = _formulaire(request, "mot_de_passe.html", {"message": None})
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
+
+
+@router.post("/profil/mot-de-passe", response_class=HTMLResponse)
+def changer_mot_de_passe(
+    request: Request,
+    csrf: str = Form(""),
+    mot_de_passe_actuel: str = Form(""),
+    nouveau_mot_de_passe: str = Form(""),
+    api: httpx2.Client = Depends(get_api_client),
+) -> Response:
+    """CSRF d'abord, puis l'API décide. Succès : le NOUVEAU jeton remplace le cookie de session (l'ancien est
+    révoqué par l'API), jeton anti-CSRF renouvelé, puis PRG vers le profil. Aucun mot de passe n'est réaffiché."""
+    if not session.csrf_valide(request, csrf):
+        return _refuse_csrf(request)
+    jeton = session.lire_session(request)
+    if jeton is None:
+        return _vers_la_connexion(effacer=False)
+    resultat = api_client.changer_mot_de_passe(api, jeton, mot_de_passe_actuel, nouveau_mot_de_passe)
+    if resultat is Refus.SESSION_REFUSEE:
+        return _vers_la_connexion(effacer=True)
+    if isinstance(resultat, str):
+        reponse = RedirectResponse("/profil?mdp=change", status_code=status.HTTP_303_SEE_OTHER)
+        session.poser_session(reponse, resultat)
+        session.renouveler_csrf(reponse)
+        return reponse
+    if isinstance(resultat, DonneesInvalides):
+        phrases = []
+        for erreur in resultat.erreurs:
+            phrase = _phrase_mot_de_passe(erreur)
+            if phrase and phrase not in phrases:
+                phrases.append(phrase)
+        message = " ".join(phrases) or MESSAGES_MOT_DE_PASSE[Refus.DONNEES_INVALIDES]
+        statut = STATUTS_MOT_DE_PASSE[Refus.DONNEES_INVALIDES]
+    else:
+        message, statut = MESSAGES_MOT_DE_PASSE[resultat], STATUTS_MOT_DE_PASSE[resultat]
+    reponse = _formulaire(request, "mot_de_passe.html", {"message": message}, statut)
     reponse.headers["Cache-Control"] = "no-store"
     return reponse
 
@@ -211,8 +291,9 @@ def deconnexion(request: Request, csrf: str = Form("")) -> Response:
     """POST seulement (un GET reçoit 405 de FastAPI). Jeton anti-CSRF d'abord : sans lui, 403 et la
     session est conservée (contre la déconnexion forcée depuis un autre site, AC-10).
 
-    Idempotente : sans session, même réponse. L'API n'est pas appelée : le jeton n'est pas révocable
-    (ADR-005) ; il reste valide auprès de l'API jusqu'à son expiration s'il a été copié avant.
+    Idempotente : sans session, même réponse. L'API n'est pas appelée : la déconnexion n'efface que le cookie ;
+    le jeton reste valide auprès de l'API jusqu'à son expiration s'il a été copié avant (ADR-005). Seul un
+    changement de mot de passe le révoque (EVOL-006, ADR-015).
     """
     if not session.csrf_valide(request, csrf):
         return _refuse_csrf(request)

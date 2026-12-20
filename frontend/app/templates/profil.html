@@ -34,6 +34,8 @@
       <dt>Adresse e-mail</dt>
       <dd>{{ email }}</dd>
     </dl>
+    {% if mot_de_passe_change %}<p role="status">Votre mot de passe a été changé. Les autres appareils connectés ont été déconnectés.</p>{% endif %}
+    <p><a href="/profil/mot-de-passe">Changer mon mot de passe</a></p>
     <form method="post" action="/deconnexion">
       <input type="hidden" name="{{ champ_csrf }}" value="{{ csrf }}">
       <button type="submit" class="bouton-secondaire">Se déconnecter</button>

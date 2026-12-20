@@ -22,7 +22,7 @@ def test_colonnes_users_non_nulles(engine):
     colonnes = {c["name"]: c for c in inspect(engine).get_columns("users")}
     # Then ses quatre colonnes d'origine existent et sont NOT NULL (AC-15) ; EVOL-001 ajoute
     # email_verified_at, seule colonne nullable (NULL = adresse non vérifiée)
-    assert set(colonnes) == {"id", "email", "password_hash", "created_at", "email_verified_at"}
+    assert set(colonnes) == {"id", "email", "password_hash", "created_at", "email_verified_at", "token_version"}  # EVOL-006
     assert [n for n, c in colonnes.items() if c["nullable"]] == ["email_verified_at"]
 
 

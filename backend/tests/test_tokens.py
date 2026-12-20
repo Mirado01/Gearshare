@@ -184,3 +184,37 @@ def test_create_access_token_refuse_un_sujet_qui_n_est_pas_une_chaine_non_vide(s
     # When / Then la création est refusée tout de suite
     with pytest.raises(erreur):
         create_access_token(sujet)
+
+
+# --- EVOL-006 : version du jeton (AC-8) ---
+
+
+def test_version_zero_sans_claim_et_version_positive_avec_claim():
+    # Given un jeton de version 0 et un de version 3, Then seul le second porte « tv » (ADR-015)
+    from app.config import get_settings
+    from app.security.tokens import decode_access_claims
+
+    cle = get_settings().jwt_secret.get_secret_value()
+    zero, trois = create_access_token(SUJET), create_access_token(SUJET, 3)
+    assert "tv" not in jwt.decode(zero, cle, algorithms=["HS256"])
+    assert jwt.decode(trois, cle, algorithms=["HS256"])["tv"] == 3
+    assert decode_access_claims(zero) == (SUJET, 0) and decode_access_claims(trois) == (SUJET, 3)
+
+
+@pytest.mark.parametrize("version", [-1, 1.5, True, "2", None], ids=["negative", "decimale", "booleen", "texte", "none"])
+def test_version_invalide_refusee_a_l_emission(version):
+    with pytest.raises((ValueError, TypeError)):
+        create_access_token(SUJET, version)
+
+
+@pytest.mark.parametrize("valeur", [-1, 1.5, True, "2", None, [1]], ids=["negative", "decimale", "booleen", "texte", "none", "liste"])
+def test_claim_tv_invalide_refuse_au_decodage(valeur):
+    # Given un jeton signé avec la bonne clé mais un « tv » qui n'est pas un entier >= 0, Then InvalidAccessToken
+    from app.config import get_settings
+
+    maintenant = datetime.now(UTC)
+    jeton = jwt.encode({"sub": SUJET, "iat": maintenant, "exp": maintenant + timedelta(minutes=5), "tv": valeur},
+                       get_settings().jwt_secret.get_secret_value(), algorithm="HS256")
+    with pytest.raises(InvalidAccessToken):
+        decode_access_token(jeton)
+

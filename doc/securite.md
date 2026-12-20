@@ -32,7 +32,7 @@ Document vivant, rédigé le 2026-12-20 à la demande de l'équipe (« revoir la
 |---|---|---|---|---|
 | C-1 | Aucun en-tête de sécurité (CSP, `nosniff`, anti-encadrement, `no-store`, HSTS) ; l'en-tête `server: uvicorn` est visible | Moyenne : pas de défense en profondeur contre XSS et clickjacking | SEC-001, [ADR-013](adr/ADR-013-en-tetes-de-securite.md) | **Fait et vérifié** (tests backend et frontend verts ; en-têtes constatés sur la pile lancée) |
 | C-2 | Aucune limite d'essais à la connexion : un mot de passe peut être deviné sans frein (seule la vérification d'adresse a un compteur) | Haute pour un site public | SEC-002, [ADR-014](adr/ADR-014-limitation-des-connexions.md) | **Fait et vérifié** (backend 771 passed, frontend 639 passed) ; seuils à valider par l'équipe |
-| C-3 | Aucun moyen de changer de mot de passe, et un jeton volé reste valable jusqu'à son expiration (30 min par défaut) : pas de révocation | Moyenne | à traiter (EVOL-006) | **Non fait** |
+| C-3 | Aucun moyen de changer de mot de passe, et un jeton volé reste valable jusqu'à son expiration (30 min par défaut) : pas de révocation | Moyenne | EVOL-006, [ADR-015](adr/ADR-015-revocation-des-jetons.md) | **Fait et vérifié** (backend 803 passed, frontend 653 passed) ; révoque seulement au changement de mot de passe, pas à la déconnexion |
 | C-4 | Conteneurs sans `no-new-privileges`, sans `cap_drop`, système de fichiers modifiable | Basse à moyenne | à traiter | **Non fait** |
 | C-5 | `JWT_SECRET` de démonstration publique dans `.env.example` ; rien n'empêche de le garder en production | Moyenne en production, nulle en développement | documenté seulement (`.env.example` le dit déjà) | **Limite connue** |
 | C-6 | L'inscription révèle si une adresse existe (409) | Basse | déjà décidé et documenté (`accounts.authentifier`, revue F1-I6) ; non modifié car cela changerait le comportement | **Limite connue** |
@@ -46,10 +46,15 @@ Voir la fiche [`features/SEC-001-en-tetes-de-securite.md`](features/SEC-001-en-t
 ### SEC-002 — limitation des essais de connexion (branche `security/anti-force-brute`)
 Voir la fiche [`features/SEC-002-limitation-des-connexions.md`](features/SEC-002-limitation-des-connexions.md) et l'ADR-014 : 5 échecs en 15 min → verrou de 15 min par adresse (429). Migration 0010. **Limite assumée :** déni de service ciblé possible sur une adresse connue (ADR-014). Pas de limite ajoutée sur l'inscription ni les renvois de code.
 
+### EVOL-006 — changer son mot de passe, révocation des jetons (branche `feature/evol-006-mot-de-passe`)
+Voir la fiche [`features/EVOL-006-changer-son-mot-de-passe.md`](features/EVOL-006-changer-son-mot-de-passe.md) et l'ADR-015 : colonne `users.token_version`, claim `tv`, migration 0011, route `PUT /users/me/password`, page `/profil/mot-de-passe`. Le mot de passe actuel est exigé et ses erreurs comptent dans le verrou de SEC-002. **Limites :** pas de « mot de passe oublié », pas d'e-mail de notification, la déconnexion ne révoque rien.
+
 ## 5. Vérifications restantes pour l'équipe
 
 - [x] Suite backend dans Docker : `750 passed` (2026-12-20).
 - [x] `curl -sI` sur le frontend (`/health`) et le backend (`/users/me`) : en-têtes présents, aucun `server:` (2026-12-20).
 - [x] SEC-002 : backend `771 passed`, frontend `639 passed` (2026-12-20).
+- [x] EVOL-006 : backend `803 passed`, frontend `653 passed` (2026-12-20).
+- [ ] EVOL-006 : valider la décision de révoquer au changement de mot de passe seulement (ADR-015) et décider du « mot de passe oublié ».
 - [ ] SEC-002 : valider les seuils (5 essais / 15 min / 15 min) et le compromis de déni de service ciblé.
 - [ ] Ouvrir le site dans un navigateur : console sans violation CSP ; aperçu de photo (publier, profil) fonctionnel.

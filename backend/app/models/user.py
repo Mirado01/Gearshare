@@ -10,7 +10,7 @@ Le mot de passe en clair n'est jamais stocké : seulement son haché argon2 (ADR
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Identity, Index, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Identity, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models import Base
@@ -22,6 +22,7 @@ EMAIL_LONGUEUR_MAX = 254
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("token_version >= 0", name="version_jeton_positive"),)
     # EVOL-004 : User.has_avatar, column_property différée, est définie dans app/models/user_avatar.py
     # (après les deux modèles, comme Item.has_photo).
 
@@ -30,6 +31,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     # EVOL-001 : NULL = adresse non vérifiée ; un compte non vérifié n'accède à aucune route protégée.
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # EVOL-006 : numéro de version des jetons du compte. Un changement de mot de passe l'augmente : tout jeton
+    # émis avec une version plus ancienne est refusé (ADR-015).
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

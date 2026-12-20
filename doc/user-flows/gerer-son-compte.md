@@ -74,6 +74,26 @@ Vérifié le 2026-12-18 sur une pile isolée `gearshare-verif`, avec Mailpit (jo
 
 Limites (ADR-010) : force brute répartie dans le temps (5 essais par code, un code par minute) ; le 409 révèle qu'une adresse a un compte vérifié ; un courriel dont l'envoi échoue n'est pas rejoué.
 
+## Changer son mot de passe (EVOL-006, SEC-002)
+
+Évolutions facultatives de l'agent du 2026-12-20, **non validées par l'équipe** : [fiche EVOL-006](../features/EVOL-006-changer-son-mot-de-passe.md), [ADR-014](../adr/ADR-014-limitation-des-connexions.md), [ADR-015](../adr/ADR-015-revocation-des-jetons.md).
+
+1. Depuis son profil, l'étudiant ouvre « Changer mon mot de passe » (`/profil/mot-de-passe`).
+2. Il saisit son mot de passe actuel et le nouveau, puis envoie. Le navigateur envoie le formulaire avec le jeton anti-CSRF.
+3. Le frontend appelle `PUT /users/me/password` avec le jeton de session. L'API vérifie le mot de passe actuel, enregistre le nouveau haché et augmente la version des jetons du compte.
+4. L'API renvoie un nouveau jeton ; le frontend remplace le cookie de session et renouvelle le jeton anti-CSRF, puis redirige (303) vers le profil avec la confirmation.
+5. Tous les **autres** jetons du compte (autres appareils, jeton volé) sont refusés dès cet instant : ces appareils reviennent à la connexion.
+
+| Situation | Résultat |
+|---|---|
+| Mot de passe actuel faux | page rendue en 400, « Le mot de passe actuel est incorrect. » ; l'échec compte pour le verrou |
+| 5 échecs en 15 min (connexion et changement confondus) | 429, « Trop de tentatives de connexion… » ; la connexion est bloquée aussi (SEC-002) |
+| Nouveau mot de passe trop court, trop long ou identique à l'actuel | 422, phrase précise |
+| Jeton expiré ou déjà révoqué | cookie effacé, retour à la connexion |
+| Sans jeton anti-CSRF valide | 403, aucun appel à l'API |
+
+**Connexion limitée (SEC-002) :** 5 échecs de connexion en 15 minutes pour une adresse (qu'elle ait un compte ou non) verrouillent la connexion de cette adresse 15 minutes ; la page affiche « Trop de tentatives de connexion. Patientez 15 minutes avant de réessayer. » (429).
+
 ## Variantes et erreurs
 
 ### Inscription
@@ -173,4 +193,4 @@ Pour `POST /inscription`, `POST /connexion` et `POST /deconnexion` : **403** « 
 | Tout navigateur | `GET /deconnexion` | 405 | `test_deconnexion_par_get_renvoie_405` |
 
 - **Aucune route ne permet d'agir sur le compte d'un autre :** le compte vient toujours du jeton, jamais d'un identifiant envoyé par le client, et il n'existe pas de route `/users/{id}`. L'API n'a donc pas de 403 dans ce MVP (fiche, § 4).
-- **Limite connue (ADR-005, ADR-007) :** après la déconnexion, un jeton **copié avant** reste accepté par l'API jusqu'à son expiration (30 min par défaut). Constaté sur le clone : `GET /users/me` → 200.
+- **Limite connue (ADR-005, ADR-007) :** après la déconnexion, un jeton **copié avant** reste accepté par l'API jusqu'à son expiration (30 min par défaut). Constaté sur le clone : `GET /users/me` → 200. **Depuis EVOL-006**, un changement de mot de passe révoque tous les jetons du compte (voir ci-dessous).

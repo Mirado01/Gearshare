@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import JSONResponse
 
 from app.db import SessionDep
 from app.dependencies import ADRESSE_NON_VERIFIEE, AUTHENTIFICATION_REQUISE, CompteCourant, JetonValide, Maintenant
@@ -15,8 +16,11 @@ from app.routers.photos_communs import (
     refus_d_image_en_http,
     reponse_image,
 )
-from app.schemas.users import UserCreate, UserRead
-from app.services import accounts, avatars
+from app.schemas.auth import TokenRead
+from app.schemas.users import PasswordChange, UserCreate, UserRead
+from app.security.tokens import create_access_token
+from app.services import accounts, avatars, connexions
+from app.services.connexions import Etat
 from app.services.exceptions import EmailDejaUtilise, PhotoIntrouvable
 
 router = APIRouter(tags=["users"])
@@ -47,6 +51,36 @@ def read_current_user(compte: CompteCourant) -> UserRead:
     """Profil du titulaire du jeton, et de lui seul (AC-7). Route littérale : aucune route
     paramétrée « /users/{id} » n'existe dans ce MVP (fiche, § 4)."""
     return UserRead.model_validate(compte)
+
+
+MOT_DE_PASSE_ACTUEL_INCORRECT = "Mot de passe actuel incorrect"
+
+
+@router.put(
+    "/users/me/password",
+    response_model=TokenRead,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": AUTHENTIFICATION_REQUISE},
+        status.HTTP_403_FORBIDDEN: {"description": MOT_DE_PASSE_ACTUEL_INCORRECT},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "Trop d'essais : même verrou que la connexion (SEC-002)"},
+    },
+)
+def change_my_password(donnees: PasswordChange, compte: CompteCourant, session: SessionDep, maintenant: Maintenant):
+    """Change son mot de passe (EVOL-006, ADR-015). Renvoie un NOUVEAU jeton : tous les anciens, celui qui
+    sert à cette requête compris, sont désormais refusés. Les refus sont renvoyés, jamais levés : l'échec
+    compté doit rester validé (comme /auth/login)."""
+    issue = connexions.changer_mot_de_passe(
+        session, compte, donnees.current_password, donnees.new_password, maintenant
+    )
+    if issue.etat is Etat.BLOQUEE:
+        return JSONResponse(
+            {"detail": "Trop de tentatives de connexion : réessayez plus tard"},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(issue.attente_secondes)},
+        )
+    if issue.etat is Etat.REFUSEE:
+        return JSONResponse({"detail": MOT_DE_PASSE_ACTUEL_INCORRECT}, status_code=status.HTTP_403_FORBIDDEN)
+    return TokenRead(access_token=create_access_token(str(compte.id), compte.token_version))
 
 
 # --- EVOL-004 : photo de profil (AC-1 à AC-7 ; ADR-012) ---

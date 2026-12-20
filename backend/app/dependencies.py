@@ -14,14 +14,14 @@ Une base injoignable pendant la lecture du compte donne 503 (gestionnaire global
 
 import re
 from datetime import UTC, date, datetime
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.db import SessionDep
 from app.models.user import User
-from app.security.tokens import InvalidAccessToken, decode_access_token
+from app.security.tokens import InvalidAccessToken, decode_access_claims
 from app.services import accounts, reservations
 from app.services.exceptions import CompteNonVerifie
 
@@ -41,29 +41,42 @@ def _non_authentifie() -> HTTPException:
     )
 
 
-def get_sujet_du_jeton(
+class JetonLu(NamedTuple):
+    sujet: int
+    version: int  # EVOL-006 : token_version du compte à l'émission du jeton
+
+
+def get_jeton(
     identifiants: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> int:
-    """Identifiant du compte lu dans un jeton valide, SANS accès à la base (EVOL-003, revue du code I1).
+) -> JetonLu:
+    """Sujet et version lus dans un jeton valide, SANS accès à la base (EVOL-003, revue du code I1).
     Une route qui lit un corps long la déclare avant le corps : 401 d'abord, mais aucune connexion à la
-    base n'est prise tant que le corps n'est pas reçu."""
+    base n'est prise tant que le corps n'est pas reçu. Mis en cache par FastAPI : un seul décodage par requête."""
     if identifiants is None:
         raise _non_authentifie()
     try:
-        sujet = decode_access_token(identifiants.credentials)
+        sujet, version = decode_access_claims(identifiants.credentials)
     except InvalidAccessToken:
         raise _non_authentifie() from None
     if not _SUJET_VALIDE.fullmatch(sujet) or int(sujet) > _BIGINT_MAX:
         raise _non_authentifie()
-    return int(sujet)
+    return JetonLu(int(sujet), version)
+
+
+def get_sujet_du_jeton(jeton: Annotated[JetonLu, Depends(get_jeton)]) -> int:
+    return jeton.sujet
 
 
 JetonValide = Annotated[int, Depends(get_sujet_du_jeton)]
 
 
-def get_current_user(session: SessionDep, sujet: JetonValide) -> User:
-    compte = accounts.obtenir_compte(session, sujet)
+def get_current_user(session: SessionDep, jeton: Annotated[JetonLu, Depends(get_jeton)]) -> User:
+    compte = accounts.obtenir_compte(session, jeton.sujet)
     if compte is None:
+        raise _non_authentifie()
+    if compte.token_version != jeton.version:
+        # EVOL-006 : le mot de passe a changé depuis l'émission du jeton, ou le jeton vient d'un autre état
+        # du compte. Même 401 que tous les autres refus : rien ne dit pourquoi (T5).
         raise _non_authentifie()
     try:
         accounts.exiger_verifie(compte)  # EVOL-001 (AC-12) : aucune route protégée sans vérification

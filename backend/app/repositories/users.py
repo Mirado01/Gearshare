@@ -59,3 +59,13 @@ def par_email_pour_maj(session: Session, email: str) -> User | None:
 def marquer_verifie(session: Session, compte: User, instant: datetime) -> None:
     compte.email_verified_at = instant
     session.flush()
+
+
+def remplacer_mot_de_passe(session: Session, compte: User, hache: str) -> None:
+    """EVOL-006 : nouveau haché ET token_version + 1, dans la même écriture. L'incrément est fait par la base
+    (expression SQL) : deux changements simultanés ne se perdent pas."""
+    compte.password_hash = hache
+    compte.token_version = User.token_version + 1
+    session.flush()
+    session.refresh(compte)
+

@@ -27,12 +27,17 @@ class InvalidAccessToken(Exception):
         super().__init__("jeton d'accès invalide")
 
 
-def create_access_token(sujet: str) -> str:
-    """Crée un jeton signé pour le sujet (une chaîne non vide : PyJWT refuse un sub entier au décodage)."""
+def create_access_token(sujet: str, version: int = 0) -> str:
+    """Crée un jeton signé pour le sujet (une chaîne non vide : PyJWT refuse un sub entier au décodage).
+
+    EVOL-006 : `version` est le token_version du compte. Le claim « tv » n'est écrit que s'il est > 0 : un
+    jeton sans « tv » vaut version 0, ce qui garde valides les jetons émis avant EVOL-006 (ADR-015)."""
     if not isinstance(sujet, str):
         raise TypeError("le sujet du jeton doit être une chaîne")
     if not sujet:
         raise ValueError("le sujet du jeton ne doit pas être vide")
+    if type(version) is not int or version < 0:
+        raise ValueError("la version du jeton doit être un entier positif ou nul")
     settings = get_settings()
     maintenant = datetime.now(UTC)
     charge = {
@@ -40,11 +45,19 @@ def create_access_token(sujet: str) -> str:
         "iat": maintenant,
         "exp": maintenant + timedelta(minutes=settings.jwt_expire_minutes),
     }
+    if version > 0:
+        charge["tv"] = version
     return jwt.encode(charge, settings.jwt_secret.get_secret_value(), algorithm=ALGORITHME)
 
 
 def decode_access_token(jeton: str) -> str:
-    """Vérifie le jeton et renvoie son sujet ; lève InvalidAccessToken sinon.
+    """Vérifie le jeton et renvoie son sujet ; lève InvalidAccessToken sinon (version ignorée)."""
+    return decode_access_claims(jeton)[0]
+
+
+def decode_access_claims(jeton: str) -> tuple[str, int]:
+    """Vérifie le jeton et renvoie (sujet, version) ; lève InvalidAccessToken sinon (EVOL-006).
+    Un claim « tv » qui n'est pas un entier positif ou nul (booléen compris) rend le jeton invalide.
 
     Seul HS256 est accepté (refuse « none » et tout autre algorithme). Aucune tolérance d'horloge :
     un jeton dont exp vaut l'instant présent est déjà refusé.
@@ -58,4 +71,7 @@ def decode_access_token(jeton: str) -> str:
         )
     except jwt.PyJWTError as erreur:
         raise InvalidAccessToken() from erreur
-    return charge["sub"]
+    version = charge.get("tv", 0)
+    if type(version) is not int or version < 0:
+        raise InvalidAccessToken()
+    return charge["sub"], version
