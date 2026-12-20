@@ -2733,3 +2733,48 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - `architecture.md`, `backend-donnees.md`, `user-flows/gerer-son-compte.md` (parcours, tableau des refus, matrice d'autorisation), `runbook.md`, `doc/README.md` ;
   - avancement du plan, état de la fiche.
 - **État :** branche prête pour la relecture humaine et la fusion manuelle. Ni push ni merge. Ni RETEX ni autre évolution commencés.
+
+## 2026-12-19 — `/retex` : squelette du retour d'expérience
+
+- **Demande de l'équipe :** lancer `/retex` après la fin du développement. La commande demande un squelette de `doc/retour-experience.md` construit à partir de `doc/agent/` et de `doc/reviews/`, sans rien inventer. Les analyses sont rédigées par l'équipe, et les questions lui sont posées pour ce que les traces ne disent pas. Consignes : code fonctionnel non modifié, ni push ni merge.
+- **Sources lues par l'agent :** ce journal (en entier pour les étapes, et par extraits ciblés pour les détails du socle), `cadrage-initial.md` § 7, en-têtes et sections « Relecture humaine » des revues, liste des fusions de `main` (`git log --merges`), ADR-005 (tolérance `iat`).
+- **Produit :** `doc/retour-experience.md`.
+  - Il suit, pour chaque feature, les rubriques de la commande (spécification, plan et changements, implémentation et tests, défauts de revue, décision finale), avec des renvois aux traces.
+  - Il contient six questions à l'équipe et des blocs « Analyse — à rédiger par nous » laissés vides.
+- **Vérifications documentaires :**
+  - chaque fichier `.md` cité existe ;
+  - chaque hash de fusion cité existe ;
+  - les commandes citées existent dans `.claude/commands/`.
+
+  Aucun test relancé : les comptes de tests sont recopiés des sorties consignées.
+- **Limite :** les revues n'ont été lues que par leurs bilans tels que le journal les rapporte, pas en entier. Les détails de chaque revue restent dans `doc/reviews/`.
+- **État :** branche `docs/retex`, fichiers non commités : le squelette attend les réponses et les analyses de l'équipe. La commande ne prévoit pas de commit, et nous gardons la pratique de ne commiter un document qu'après sa validation. Ni push ni merge.
+
+## 2026-12-19 — `/retex` : intégration des réponses de l'équipe
+
+- **Demande de l'équipe :** intégrer ses réponses aux six questions, en distinguant les faits établis de ce qui reste inconnu, et rédiger les analyses des parties 6 à 9 à partir des points qu'elle a fournis. Aucun code ni test ; pas de commit avant sa relecture complète.
+- **Fait par l'agent :** réponses intégrées dans les parties 1, 2, 3, 4, 5 et 7, chacune classée en « établi », « déclaré par nous » ou « inconnu ». Analyses des parties 6 à 9 rédigées et marquées « à relire ». Les analyses des parties 1 à 5 restent vides : elles n'étaient pas demandées.
+- **Écarts relevés par l'agent entre les réponses et les traces,** consignés dans le document sans modifier le sens des réponses :
+  - Plusieurs éléments ne figurent pas dans le journal. Ils sont marqués « déclaré par nous, non consigné au moment des faits » :
+    - le rendu jugé « ok pour le moment » ;
+    - la demande que l'approbation d'EVOL-001 soit documentée ;
+    - l'acceptation des trois décisions de détail d'EVOL-002.
+  - L'arbitrage sur les pixels (16 et 40 Mpx), cité par l'équipe pour EVOL-004, a été pris après EVOL-003. EVOL-004 le reprend tel quel.
+  - Pour l'échec intermittent `iat`, le journal d'EVOL-001 parlait de « cause : l'horloge du conteneur recule ». L'équipe considère cette cause comme une hypothèse non confirmée : les deux points de vue sont indiqués.
+- **Vérifications :** aucune question restante dans le document ; documentation seulement, aucun test relancé. Branche `docs/retex`, rien de commité ; ni push ni merge.
+
+## 2026-12-19 — `/retex` : analyses des parties 1 à 5 et contrôle de cohérence
+
+- **Demande de l'équipe :** compléter les quatre analyses restées vides (autonomie par feature, socle construit depuis zéro, bilan des revues du MVP, mode « une seule revue ») à partir des seules traces et décisions consignées. Vérifier ensuite la cohérence, les répétitions et les contradictions. Aucun code ni test, aucun commit.
+- **Fait par l'agent :**
+  - Quatre analyses rédigées, appuyées sur les entrées du journal et les bilans des revues. Elles ne contiennent aucune durée autre que les dates des fusions, et aucune validation non consignée.
+  - Sources relues pour les secondes revues : entrées S3a (seconde revue, test m2) et S3b (seconde revue indépendante).
+- **Corrections de cohérence :**
+  - en-tête mis à jour (le document n'est plus un squelette) ;
+  - EVOL-001 : « car l'horloge recule » contredisait la réponse de l'équipe. La phrase renvoie désormais à « cause non confirmée » ;
+  - le paragraphe sur les exécutions concurrentes après FEATURE-004 était en double ; il est fusionné ;
+  - la validation de l'identité visuelle est placée sous l'identité visuelle ;
+  - partie 6 : « chaque migration relue » n'était pas établi. Il est remplacé par les tests d'aller-retour réels, vérifiés par `grep` dans `backend/tests` : 0002 à 0005 et 0007 à 0009, plus 0006 sur la pile isolée ;
+  - partie 7 : « à chaque vérification » devient « lors des vérifications consignées ». Les piles isolées commencent dès l'étape 8 de FEATURE-001. La lecture de la base de travail par le `reviewer` est mentionnée ;
+  - partie 8 : « l'agent ne les a jamais pris » contredisait l'erreur de S2 (`httpx2` décidé seul). La phrase est nuancée.
+- **Vérifications :** plus aucun bloc « à rédiger » ni « Question » ouvert. Rien n'est commité ; ni push ni merge.
