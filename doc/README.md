@@ -20,9 +20,11 @@ Ce dossier explique ce que nous construisons, pourquoi, comment nous l'avons fai
    - [ADR-010](adr/ADR-010-verification-email.md) : vérification de l'adresse e-mail par code, envoi SMTP direct et Mailpit (EVOL-001, proposé le 2026-12-18).
    - [ADR-011](adr/ADR-011-outbox-notifications.md) : notifications par e-mail, outbox transactionnelle et reprise dans le backend (EVOL-002, proposé le 2026-12-19).
    - [ADR-012](adr/ADR-012-photos-annonces.md) : photos des annonces et photo de profil, contrôle et ré-encodage par Pillow, stockage BYTEA, relais par le frontend (EVOL-003 et EVOL-004, proposé le 2026-12-19).
+   - [ADR-013](adr/ADR-013-en-tetes-de-securite.md) : en-têtes de sécurité HTTP, CSP stricte (SEC-001, proposé le 2026-12-20, non validé).
 4. [`features/`](features/) : fiches (PRD) du socle et des fonctionnalités.
 5. [`implementation-plans/`](implementation-plans/) : plans d'implémentation validés.
 6. [`reviews/`](reviews/) : critiques du reviewer et reviews de PR, recopiées telles quelles.
+6bis. [`securite.md`](securite.md) : audit de sécurité du 2026-12-20, mesures prises, limites et vérifications restantes.
 7. [`runbook.md`](runbook.md) : installation, démarrage, tests, migrations, dépannage.
 8. [`architecture/`](architecture/) : [les trois services, leurs responsabilités et leurs réseaux](architecture/architecture.md) ; [backend : couches, comptes, objets, accès aux données et migrations](architecture/backend-donnees.md).
 9. [`user-flows/`](user-flows/) : [gérer son compte](user-flows/gerer-son-compte.md) (inscription, vérification de l'adresse, connexion, profil et photo de profil, déconnexion, erreurs, matrice d'autorisation) ; [publier du matériel](user-flows/publier-du-materiel.md) (publication, photo de l'annonce, erreurs, matrice d'autorisation) ; [rechercher du matériel](user-flows/rechercher-du-materiel.md) (recherche, pagination, erreurs, limites) ; [réserver du matériel](user-flows/reserver-du-materiel.md) (créneaux à la journée, conflits, autorisation, notifications par e-mail, limites) ; [historique des prêts](user-flows/historique-des-prets.md) (emprunts et prêts, statuts, autorisation, limites) ; [laisser un avis](user-flows/laisser-un-avis.md) (dépôt après un emprunt terminé, consultation anonyme, refus, limites).

@@ -36,7 +36,7 @@
       {% endif %}
       <div class="panneau">
         {# Sauts de ligne conservés par CSS : jamais |safe, Markup ni nl2br (revue du plan, m8). #}
-        <p class="sans-marge" style="white-space: pre-line">{{ materiel.description }}</p>
+        <p class="sans-marge texte-multiligne">{{ materiel.description }}</p>
       </div>
     </div>
 
@@ -97,7 +97,7 @@
         {% for a in avis.avis %}
           <li>
             <span class="avis-note">{{ a.note }} / 5</span> <span class="discret">— le {{ a.date.astimezone(paris).strftime("%d/%m/%Y") }}</span>
-            {% if a.commentaire %}<p class="avis-texte" style="white-space: pre-line">{{ a.commentaire }}</p>{% endif %}
+            {% if a.commentaire %}<p class="avis-texte texte-multiligne">{{ a.commentaire }}</p>{% endif %}
           </li>
         {% endfor %}
         </ul>

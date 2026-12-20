@@ -2778,3 +2778,17 @@ Les entrées précédentes ne donnaient pas les hashes. Le récapitulatif ci-des
   - partie 7 : « à chaque vérification » devient « lors des vérifications consignées ». Les piles isolées commencent dès l'étape 8 de FEATURE-001. La lecture de la base de travail par le `reviewer` est mentionnée ;
   - partie 8 : « l'agent ne les a jamais pris » contredisait l'erreur de S2 (`httpx2` décidé seul). La phrase est nuancée.
 - **Vérifications :** plus aucun bloc « à rédiger » ni « Question » ouvert. Rien n'est commité ; ni push ni merge.
+
+## 2026-12-20 — Revue de sécurité : SEC-001, en-têtes HTTP (séquence 1)
+
+- **Demande de l'équipe :** cloner le dépôt, revoir et durcir la sécurité sans changer les fonctionnalités, ajouter une ou deux évolutions pertinentes, committer chaque groupe séparément, soigner la documentation (TP présenté au professeur). Elle a aussi dit avoir interrompu le travail et demandé de voir où il en était.
+- **État constaté :** dépôt cloné et propre sur `main` (`f55b7cd`), EVOL-001 à EVOL-005 et le retex fusionnés ; aucun travail de sécurité commencé (aucune branche, aucun fichier non suivi).
+- **Écart de démarche, assumé par l'agent :** la demande est de faire seul, donc les arrêts « fiche » et « plan » de `CLAUDE.md` n'ont pas eu lieu et aucune critique du `reviewer` n'a été demandée. Fiche et plan sont réunis dans `features/SEC-001-...`. Rien n'est présenté comme validé.
+- **Fait :** audit par lecture ciblée (`securite.md`, § 1 pour la liste des fichiers lus), middleware d'en-têtes dans les deux services, style en ligne remplacé par une classe CSS, `--no-server-header`, ADR-013, fiche, tests.
+- **Erreur de l'agent corrigée en cours de route :** le remplacement d'un style en ligne a d'abord produit deux attributs `class` sur le même élément (HTML invalide) ; vu en relisant le résultat, fusionné en un seul attribut.
+- **Vérifications réelles :**
+  - Docker Desktop était arrêté ; démarré par l'agent. La construction de l'image échoue : `CERTIFICATE_VERIFY_FAILED` vers pypi.org (idem avec `pip` local). **Non contourné** (désactiver la vérification TLS aurait affaibli la sécurité du poste).
+  - Frontend : suite complète sous Python 3.13 en local, `637 passed` (628 + 9 nouveaux). Il a fallu désactiver le plugin pytest `anyio` (incompatible avec le pytest installé) et fournir `multipart` par `PYTHONPATH` vers une copie temporaire ; rien de cela n'est dans le dépôt.
+  - Backend : middleware seul vérifié par un script jetable (`OK`). **Suite backend non exécutée.**
+- **Reste :** AC-10 et rendu navigateur (voir `securite.md`, § 5).
+

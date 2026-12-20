@@ -1,8 +1,8 @@
 /* GearShare — identité visuelle (feature/identite-visuelle, 2026-12-18).
    Inspiration : esthétique épurée et monochrome (grands titres, espaces généreux, grilles de cartes,
    boutons sobres). Aucune police externe : pile système, servie sans appel réseau tiers.
-   Les gabarits n'utilisent que des classes ; seule exception, « white-space: pre-line » en ligne
-   pour les textes multilignes, que des tests existants vérifient. */
+   Les gabarits n'utilisent que des classes (aucun style en ligne : la politique CSP de SEC-001 les
+   refuserait) ; les textes multilignes passent par la classe .texte-multiligne. */
 
 :root {
   --encre: #111111;
@@ -111,6 +111,7 @@ h3 { font-size: 1.15rem; letter-spacing: -.01em; margin: 40px 0 14px; }
 .panneau-etroit { max-width: 480px; }
 .panneau-moyen { max-width: 680px; }
 .sans-marge { margin: 0; }
+.texte-multiligne { white-space: pre-line; }
 .resultats { margin-top: 28px; }
 .page-centree { max-width: 480px; margin: 24px auto 0; }
 

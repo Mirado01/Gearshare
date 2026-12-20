@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import errors, reprise_outbox
+from app.en_tetes import EnTetesSecurite
 from app.config import ReglagesOutbox
 from app.routers import auth, health, items, reservations, reviews, users, verification
 
@@ -35,6 +36,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="GearShare API", lifespan=lifespan)
+app.add_middleware(EnTetesSecurite)  # SEC-001 (ADR-013)
 app.include_router(health.router)
 app.include_router(users.router)
 app.include_router(auth.router)

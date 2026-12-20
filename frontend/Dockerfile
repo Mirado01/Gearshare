@@ -23,4 +23,4 @@ USER appuser
 EXPOSE 8000
 # Vérifie la configuration avant toute commande (S4-D5), puis exécute la commande.
 ENTRYPOINT ["sh", "./entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]

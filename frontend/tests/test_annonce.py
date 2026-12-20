@@ -30,7 +30,7 @@ def test_annonce_affiche_titre_et_description_echappes(client, backend_simule):
     assert page.status_code == 200
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text and "<script>alert" not in page.text
     assert "Ligne 1\nLigne 2 &amp; fin" in page.text
-    assert "white-space: pre-line" in page.text
+    assert 'texte-multiligne"' in page.text  # SEC-001 : plus de style en ligne (CSP)
     # And pas de mise en cache (annonce réservée aux étudiants connectés ; revue du plan, m9)
     assert page.headers["cache-control"] == "no-store"
 
